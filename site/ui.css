@@ -1527,3 +1527,6 @@
 .k-geo[data-mode="street"] .k-map-player path { fill:#3d6880; stroke:#fff9e8; }
 .k-atlas .k-legend .k-you { background:#7896ac; }
 .k-handset-log, .k-order-paper { overflow-wrap:anywhere; }
+svg:not([data-zoom]) .k-map-winter,
+svg[data-zoom="0"] .k-map-winter,
+svg[data-zoom="1"] .k-map-winter { display: none; }

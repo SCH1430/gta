@@ -117,6 +117,7 @@ exports.tramSupports = [
 exports.freightWagons = [-18, -6, 6].map(z => ({ x: 120.85, z, w: 2.59, d: 9.64, h: 2.99 }));
 exports.obstacles = [
     neighborhoodKiosk,
+    ...require('./kanalsk-snow-maze-layout.js').mazeSolids,
     ...require('./district-winter-details.js').streetSolids,
     ...placeWalls,
     ...transitSolids, ...serviceSolids, ...industrySolids,

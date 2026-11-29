@@ -106,7 +106,7 @@ function paintMap(svg, state) {
     if (!previousPins || previousPins.marks !== marks || previousPins.destinations !== destinations) {
         pinsShown.set(pins, { marks, destinations });
         const glyph = { car: 'M-1.9-3.3h3.8l-.45-1.5h-2.85Z', place: 'm0-5 1.5 1.6L0-2l-1.5-1.4Z', return: 'm-.9-4.8 2.3 1.5-2.3 1.5Z' };
-        const activities = (destinations ?? []).map(p => `<g transform="translate(${p.x} ${p.z})" data-map-place="${escapeLabel(p.label)}" style="cursor:pointer"><title>${escapeLabel(p.label)}</title><g class="k-map-symbol"><circle r="5" fill="#28362e" stroke="#f1d48d" stroke-width="1.1"/><path d="M0-2.9 2.9 0 0 2.9-2.9 0Z" fill="#f1d48d"/></g></g>`).join('');
+        const activities = (destinations ?? []).map(p => `<g transform="translate(${p.x} ${p.z})" class="${p.walk?'k-map-winter':''}" data-map-place="${escapeLabel(p.label)}" style="cursor:pointer"><title>${escapeLabel(p.label)}</title><g class="k-map-symbol"><circle r="${p.walk?3.6:5}" fill="#28362e" stroke="#f1d48d" stroke-width="1.1"/><path d="M0-2.9 2.9 0 0 2.9-2.9 0Z" fill="#f1d48d"/></g></g>`).join('');
         pins.innerHTML = activities + (marks ?? []).map(m => `<g transform="translate(${m.x} ${m.z}) scale(${large ? 1 : .70})" fill="${ui_navigation_js_1.markColors[m.kind]}" stroke="#172923" stroke-width=".8"><title>${escapeLabel(m.label || ui_navigation_js_1.markNames[m.kind])}</title><g class="k-map-symbol"><path d="M0 2.8C-1.5 .6-3.6-1.4-3.6-3.5a3.6 3.6 0 1 1 7.2 0C3.6-1.4 1.5 .6 0 2.8Z"/><path d="${glyph[m.kind]}" fill="#22332b" stroke="none"/></g></g>`).join('');
     }
     const search = one('.k-search-circle');

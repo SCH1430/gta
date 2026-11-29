@@ -567,9 +567,26 @@ class GameAudio {
                 this.onDialogueResume?.(line.subtitle);
         }
     }
+    startFieldRecording(id) {
+        if(this.ctx) this.fieldRecording={id,start:this.ctx.currentTime,events:[]};
+    }
+    captureFieldSound(kind,from,to,seconds,level,delay) {
+        const tape=this.fieldRecording;
+        if(!tape || tape.events.length>=10) return;
+        const time=this.ctx.currentTime+delay-tape.start;
+        if(time<0 || time>2 || level<.007) return;
+        tape.events.push([kind,Math.round(from),Math.round(to),Math.round(seconds*100),Math.round(time*100)]);
+    }
+    fieldRecordingText(id,finish=false) {
+        const tape=this.fieldRecording;
+        if(!tape || tape.id!==id) return '[]';
+        if(finish) this.fieldRecording=undefined;
+        return JSON.stringify(tape.events);
+    }
     tone(from, to, seconds, level, type = 'sine', delay = 0, output = this.master) {
         if (!this.ctx || !output)
             return;
+        this.captureFieldSound(0,from,to,seconds,level,delay);
         const ctx = this.ctx;
         const at = ctx.currentTime + delay;
         const g = gainNode(ctx, output);
@@ -588,6 +605,7 @@ class GameAudio {
     burst(hz, seconds, level, delay = 0, q = .8, output = this.master) {
         if (!this.ctx || !output || !this.noise)
             return;
+        this.captureFieldSound(1,hz,hz,seconds,level,delay);
         const ctx = this.ctx;
         const at = ctx.currentTime + delay;
         const g = gainNode(ctx, output);

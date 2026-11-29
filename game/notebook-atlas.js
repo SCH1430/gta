@@ -41,14 +41,12 @@ const views = [
     { name:'Столовая «Причал»', caption:'Вход со стороны гаражной площадки', eye:[-6,39], aim:[-6,44.91,1.7] },
     { name:'Раздевалка депо', caption:'Служебная дверь со стороны путей', eye:[-.7,-27], aim:[-4.08,-26.90,1.7] }
 ];
-function createGuidePhotos(renderer, canvas, scene, world, restoreCamera, restoreScene) {
+function createStreetPhotographer(renderer, canvas, scene, world, restoreCamera, restoreScene) {
     const cache = new Map();
-    return index => {
-        if (!views[index]) return null;
-        if (cache.has(index)) return cache.get(index);
-        const {eye, aim} = views[index], aspect = canvas.width / Math.max(1,canvas.height);
+    function snapshotAt(eye, aim) {
+        const aspect = canvas.width / Math.max(1,canvas.height);
         const shot = new T.PerspectiveCamera(62, aspect, .1, 180);
-        shot.position.set(eye[0], groundHeight(...eye)+1.65, eye[1]);
+        shot.position.set(eye[0], groundHeight(eye[0],eye[1])+(eye[2]??1.65), eye[1]);
         shot.lookAt(aim[0], groundHeight(aim[0],aim[1])+aim[2], aim[1]);
         shot.updateMatrixWorld();
         const thumb = document.createElement('canvas');
@@ -60,13 +58,23 @@ function createGuidePhotos(renderer, canvas, scene, world, restoreCamera, restor
             renderer.render(scene, shot);
             const w = Math.min(canvas.width,canvas.height * 16/9), h = w * 9/16;
             painter.drawImage(canvas, (canvas.width-w)/2, (canvas.height-h)/2, w, h, 0, 0, 320, 180);
-            const src = thumb.toDataURL('image/jpeg',.82);
-            cache.set(index,src);
-            return src;
+            return thumb.toDataURL('image/jpeg',.82);
+        } catch {
+            return null;
         } finally {
             world.cull(restoreCamera);
             renderer.render(restoreScene(), restoreCamera);
         }
-    };
+    }
+    function guidePhoto(index) {
+        if (!views[index]) return null;
+        if (!cache.has(index)) {
+            const {eye, aim} = views[index], photo = snapshotAt(eye,aim);
+            if (photo) cache.set(index,photo);
+        }
+        return cache.get(index)??null;
+    }
+    return { guidePhoto, snapshotAt };
 }
-module.exports = { approach, views, createGuidePhotos };
+function createGuidePhotos(...args) { return createStreetPhotographer(...args).guidePhoto; }
+module.exports = { approach, views, createGuidePhotos, createStreetPhotographer };

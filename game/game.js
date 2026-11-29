@@ -133,7 +133,7 @@ async function start(boot, listen) {
     canvas.insertAdjacentElement('afterend', threshold);
     const follow = new camera_js_1.FollowCamera(Number.isFinite(saved?.yaw) ? saved.yaw : sim.hero.yaw);
     const camera = follow.camera;
-    const guidePhoto = require('./notebook-atlas.js').createGuidePhotos(renderer, canvas, scene, world, camera,
+    const { guidePhoto, snapshotAt } = require('./notebook-atlas.js').createStreetPhotographer(renderer, canvas, scene, world, camera,
         () => sim.home.inside && house ? house.scene : scene);
     const { ShiftJournal } = require('./shift-journal.js');
     let journal = new ShiftJournal(saved?.shiftJournal);
@@ -161,14 +161,15 @@ async function start(boot, listen) {
     const ui = (0, ui_js_1.createUI)(document.querySelector('#hud'), action);
     const districtPlay = require('./district-play.js').createDistrictPlay(scene, ui, (dt, conditions) => ({
         sim, player:sim.player, car:sim.activeCar() ?? null, dt, minutes:clockMinutes(), calendarMinutes:calendarMinutes(),
-        waitUntil(minute) {
-            if (!Number.isInteger(minute) || minute < 0 || minute >= 1440 || sim.wanted || sim.transition || sim.home.door || sim.tramRider.onboard || Math.abs(sim.player.speed) >= .45)
+        waitUntil(minute, extraDays = 0) {
+            if (!Number.isInteger(minute) || minute < 0 || minute >= 1440 || !Number.isInteger(extraDays) || extraDays < 0 || extraDays > 31 || sim.wanted || sim.transition || sim.home.door || sim.tramRider.onboard || Math.abs(sim.player.speed) >= .45)
                 return false;
             garage.setTime(minute, clockMinutes());
+            if (extraDays) garage.advanceWait(extraDays * 1440);
             return true;
         },
         weather:conditions ?? (0, weather_js_1.weatherAt)(sim.elapsed, clockMinutes()),
-        scene, camera, ui, world, follow, guidePhoto, hero, people, cars, audio, garage, jobs, parcels, zone:sim.home.zone, indoorScene:house?.scene, interiorScene:house?.scene
+        scene, camera, renderer, ui, world, follow, guidePhoto, snapshotAt, hero, people, cars, audio, garage, jobs, parcels, zone:sim.home.zone, indoorScene:house?.scene, interiorScene:house?.scene
     }), () => persist());
     districtPlay.restore(saved?.districtPlay);
     ui.update({ districtDestinations: districtPlay.destinations });

@@ -1053,9 +1053,26 @@ class GameAudio {
                 this.onDialogueResume?.(line.subtitle);
         }
     }
+    startFieldRecording(id) {
+        if(this.ctx) this.fieldRecording={id,start:this.ctx.currentTime,events:[]};
+    }
+    captureFieldSound(kind,from,to,seconds,level,delay) {
+        const tape=this.fieldRecording;
+        if(!tape || tape.events.length>=10) return;
+        const time=this.ctx.currentTime+delay-tape.start;
+        if(time<0 || time>2 || level<.007) return;
+        tape.events.push([kind,Math.round(from),Math.round(to),Math.round(seconds*100),Math.round(time*100)]);
+    }
+    fieldRecordingText(id,finish=false) {
+        const tape=this.fieldRecording;
+        if(!tape || tape.id!==id) return '[]';
+        if(finish) this.fieldRecording=undefined;
+        return JSON.stringify(tape.events);
+    }
     tone(from, to, seconds, level, type = 'sine', delay = 0, output = this.master) {
         if (!this.ctx || !output)
             return;
+        this.captureFieldSound(0,from,to,seconds,level,delay);
         const ctx = this.ctx;
         const at = ctx.currentTime + delay;
         const g = gainNode(ctx, output);
@@ -1074,6 +1091,7 @@ class GameAudio {
     burst(hz, seconds, level, delay = 0, q = .8, output = this.master) {
         if (!this.ctx || !output || !this.noise)
             return;
+        this.captureFieldSound(1,hz,hz,seconds,level,delay);
         const ctx = this.ctx;
         const at = ctx.currentTime + delay;
         const g = gainNode(ctx, output);
@@ -7703,6 +7721,7 @@ const outskirts = require("./district-outskirts.js");
 const deliveries = require("./district-deliveries.js");
 const venues = require("./district-venues.js");
 const winterShifts = require('./winter-shifts.js');
+const kanalsk = require('./kanalsk-walks.js');
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const destinationGuides = [...outskirts.guides, ...deliveries.guides, ...venues.guides, ...winterShifts.guides];
 const baseGuides = [
@@ -7759,18 +7778,19 @@ exports.createDistrictPlay = function(scene, ui, context, persist) {
         deliveries: deliveries.createDistrictDeliveries(scene),
         venues: venues.createDistrictVenues(scene),
         winter: winterShifts.createWinterShifts(scene),
+        walks: kanalsk.createWalks(scene),
         world: worldLife
     };
     const models = [...worldLife.peopleGuides, ...worldLife.vehicleGuides];
     const atlas = require('./notebook-atlas.js');
     const approaches = new Map(models.map(p => [p, atlas.approach({ x: p[1], z: p[2] })]));
     let photoIndex = -1, photo = null;
-    const guides = [...baseGuides, ...worldLife.guides, ...models], atlasGuides = [...destinationGuides, ...worldLife.guides, ...models];
-    let notes, parking, driven, selection, menuTitle, menuBody;
+    const guides = [...baseGuides, ...worldLife.guides, ...models, ...kanalsk.guides], atlasGuides = [...destinationGuides, ...worldLife.guides, ...models, ...kanalsk.guides];
+    let notes, parking, driven, selection, menuTitle, menuBody, menuPhoto;
     function restore(data) {
         notes = Array.isArray(data?.notes) ? data.notes.filter(n => typeof n === 'string').slice(-64).map(n=>n.slice(0,320)) : [];
         parking = data?.parking && Number.isFinite(data.parking.x) && Number.isFinite(data.parking.z) ? data.parking : null;
-        driven = null; selection = []; menuTitle = ''; menuBody = '';
+        driven = null; selection = []; menuTitle = ''; menuBody = ''; menuPhoto = null;
         for (const [key, mod] of Object.entries(modules)) mod.restore?.(data?.[key]);
     }
     function record(text) {
@@ -7783,9 +7803,10 @@ exports.createDistrictPlay = function(scene, ui, context, persist) {
             sound?.burst(3900, .085, .024, .09);
         }
     }
-    function choose(title, items, body = '') {
+    function choose(title, items, body = '', photo = null) {
         menuTitle = String(title);
         menuBody = String(body);
+        menuPhoto = photo;
         selection = items.filter(item => item && typeof item.run === 'function');
         ui.open('district-choice');
     }
@@ -7812,11 +7833,20 @@ exports.createDistrictPlay = function(scene, ui, context, persist) {
         const nearby = here(c), button = (action,label,sub='') => '<button type="button" class="k-panel-row k-book-row" data-action="'+escape(action)+'"><span>'+escape(label)+(sub?'<small>'+escape(sub)+'</small>':'')+'</span><b aria-hidden="true">›</b></button>';
         const rows = (list, offset = 0) => list.map((p, i) => button('district:guide:' + (offset + i), p[0], [p[3], approaches.get(p)].filter(Boolean).join(' · '))).join('');
         const firstModel = baseGuides.length + worldLife.guides.length;
+        let walkIndex=firstModel+models.length;
+        const chapters=kanalsk.chapters.map(([name,stories])=>{
+            const contents=stories.map(story=>{
+                const i=walkIndex++, p=guides[i];
+                return button('district:guide:'+i,p[0],(modules.walks.visited(story.id)?'Уже бывали · ':'')+p[3]);
+            }).join('');
+            return '<details class="k-book-models"><summary>'+escape(name)+'</summary>'+contents+'</details>';
+        }).join('');
         return '<div class="k-list k-city-book"><h3>Открытое дело</h3><p>'+escape(goal?.title)+' · '+escape(goal?.goal ?? c.sim.objective().goal)+'</p>'+
             (obligations.length ? '<h3>Договорённости</h3>'+obligations.map(o=>'<p><strong>'+escape(o.title)+'</strong><br>'+escape(o.goal)+'</p>').join('') : '')+
             (notes.length ? '<h3>Последняя запись</h3><p>'+escape(notes.at(-1))+'</p>' : '')+
             (parking ? '<p>Последняя стоянка · '+escape(nav.districtAt(parking.x,parking.z))+'</p>'+button('district:park','Показать машину') : '')+
             '<h3>Рядом</h3>'+ (nearby.map(a=>button(a.id,a.label)).join('') || '<p>Здесь пока нет дворовых дел.</p>')+
+            '<h3>Зимний Канальск</h3>'+chapters+
             '<h3>Новые модели</h3><details class="k-book-models"><summary>Персонажи · '+worldLife.peopleGuides.length+'</summary>'+rows(worldLife.peopleGuides, firstModel)+'</details>'+
             '<details class="k-book-models"><summary>Машины и техника · '+worldLife.vehicleGuides.length+'</summary>'+rows(worldLife.vehicleGuides, firstModel + worldLife.peopleGuides.length)+'</details>'+
             '<details class="k-book-models"><summary>Фотографии входов</summary>'+atlas.views.map((v,i) => button('district:photo:'+i,v.name,v.caption)).join('')+'</details>'+
@@ -7833,10 +7863,11 @@ exports.createDistrictPlay = function(scene, ui, context, persist) {
     ui.registerPanel('district-choice',() => menuTitle.length <= 42 ? menuTitle : 'Городской блокнот',
         () => '<div class="k-list k-city-book">'+(menuTitle.length>42?'<p>'+escape(menuTitle)+'</p>':'')+
             menuBody.split('\n').filter(Boolean).map(line=>'<p>'+escape(line)+'</p>').join('')+
+            (menuPhoto?'<figure class="k-entry-photo"><img src="'+escape(menuPhoto.src)+'" alt="'+escape(menuPhoto.caption)+'"></figure>':'')+
             selection.map((a,i)=>'<button type="button" class="k-panel-row k-book-row" data-action="district:pick:'+i+'"><span>'+escape(a.label)+'</span><b aria-hidden="true">›</b></button>').join('')+'</div>', true);
     return {restore, save() {
         return {notes:notes.slice(),parking,...Object.fromEntries(Object.entries(modules).map(([key,mod])=>[key,mod.save?.()]))};
-    }, destinations: atlasGuides.map(p => ({ label:p[0], x:p[1], z:p[2], area:nav.districtAt(p[1],p[2]), approach:approaches.get(p) })),
+    }, destinations: atlasGuides.map(p => ({ label:p[0], x:p[1], z:p[2], area:nav.districtAt(p[1],p[2]), approach:approaches.get(p), walk:kanalsk.guides.includes(p) })),
     get lookout() { return worldLife.lookout; },
     radio() {
         const c = ctx();
@@ -9581,7 +9612,7 @@ async function start(boot, listen) {
     canvas.insertAdjacentElement('afterend', threshold);
     const follow = new camera_js_1.FollowCamera(Number.isFinite(saved?.yaw) ? saved.yaw : sim.hero.yaw);
     const camera = follow.camera;
-    const guidePhoto = require('./notebook-atlas.js').createGuidePhotos(renderer, canvas, scene, world, camera,
+    const { guidePhoto, snapshotAt } = require('./notebook-atlas.js').createStreetPhotographer(renderer, canvas, scene, world, camera,
         () => sim.home.inside && house ? house.scene : scene);
     const { ShiftJournal } = require('./shift-journal.js');
     let journal = new ShiftJournal(saved?.shiftJournal);
@@ -9609,14 +9640,15 @@ async function start(boot, listen) {
     const ui = (0, ui_js_1.createUI)(document.querySelector('#hud'), action);
     const districtPlay = require('./district-play.js').createDistrictPlay(scene, ui, (dt, conditions) => ({
         sim, player:sim.player, car:sim.activeCar() ?? null, dt, minutes:clockMinutes(), calendarMinutes:calendarMinutes(),
-        waitUntil(minute) {
-            if (!Number.isInteger(minute) || minute < 0 || minute >= 1440 || sim.wanted || sim.transition || sim.home.door || sim.tramRider.onboard || Math.abs(sim.player.speed) >= .45)
+        waitUntil(minute, extraDays = 0) {
+            if (!Number.isInteger(minute) || minute < 0 || minute >= 1440 || !Number.isInteger(extraDays) || extraDays < 0 || extraDays > 31 || sim.wanted || sim.transition || sim.home.door || sim.tramRider.onboard || Math.abs(sim.player.speed) >= .45)
                 return false;
             garage.setTime(minute, clockMinutes());
+            if (extraDays) garage.advanceWait(extraDays * 1440);
             return true;
         },
         weather:conditions ?? (0, weather_js_1.weatherAt)(sim.elapsed, clockMinutes()),
-        scene, camera, ui, world, follow, guidePhoto, hero, people, cars, audio, garage, jobs, parcels, zone:sim.home.zone, indoorScene:house?.scene, interiorScene:house?.scene
+        scene, camera, renderer, ui, world, follow, guidePhoto, snapshotAt, hero, people, cars, audio, garage, jobs, parcels, zone:sim.home.zone, indoorScene:house?.scene, interiorScene:house?.scene
     }), () => persist());
     districtPlay.restore(saved?.districtPlay);
     ui.update({ districtDestinations: districtPlay.destinations });
@@ -17331,6 +17363,2644 @@ function extraInterior(scene, rooms) {
             step(f);
     };
 }
+
+},
+"game/kanalsk-arts.js": function(require, module, exports) {
+'use strict';
+const {wood,steel,cream,snow,red,green,blue,yellow,clamp,since,entry,option,part,plaque,bench,flag,boat,figure,result,go,choices}=require('./kanalsk-leisure-tools.js');
+
+const shadow=entry(71,'Театр теней столовой','За простынёй на обеденном перерыве работает крошечный порт: кран, буксир и поклон после финальной реплики.',
+    [[499.7,.85,'Встать за ширму','canteen']],a=>{
+        const step=a.s.beat??0, lines=['«К причалу подходит буксир…»','«И стрелу опускает портовый кран…»','«Груз на берегу. Артисты!»'];
+        choices(a,lines[step]+' Какую фигуру вывести?', ['Вывести буксир','Опустить стрелу','Поклониться'],k=>{
+            const hit=k===step;
+            result(a,{beat:hit?(step+1)%3:step,move:k,at:a.elapsed,shows:(a.s.shows??0)+(hit&&step===2?1:0)},
+                hit?(step===2?'Кораблик кланяется вместе с краном. Из первого ряда кричат «Ещё!»':'Реплика и тень совпали. Рассказчик перевернул страницу.'):'Дети засмеялись: фигура вышла не в свою реплику.',hit?[392,523]:[261]);
+        });
+    },v=>{
+        part(v,'Полотняная ширма',b=>{
+            for(const x of [-1.25,1.25])b.rod([x,0,-1.5],[x,2.05,-1.5],.044,wood);
+            b.box(0,1.45,-1.55,2.46,1.15,.038,'#e4d5ad');b.box(0,.69,-1.45,2.5,.37,.12,blue);
+            for(const x of [-.85,-.5,.74])figure(b,x,0,1.45,1.55,green,.14);
+        });
+        const littleBoat=part(v,'Картонный буксир',b=>{b.box(0,0,0,.5,.11,.04,steel);b.box(-.05,.11,0,.22,.14,.04,steel);b.rod([.12,.07,0],[.12,.25,0],.03,steel);});
+        const crane=part(v,'Картонная стрела',b=>{b.rod([0,0,0],[.62,.31,0],.039,steel);b.rod([.62,.31,0],[.62,.02,0],.014,steel);});
+        return a=>{const t=clamp(since(a)/1.8),bow=a.s.move===2?Math.sin(t*Math.PI):0;
+            littleBoat.position.set(-.85+(a.s.beat||a.s.move===2?.68:0)*(a.s.move===0?t:1),1.22-.1*bow,-1.49);littleBoat.rotation.z=-.22*bow;
+            crane.position.set(.37,1.46,-1.48);crane.rotation.z=a.s.move===1?-.56*t:-.22*bow;};
+    });
+
+const typeLetters=['М','И','Р','А'],desired='АРИМ';
+function glyph(b,char,x,y,z,k,color,mirror){
+    const lines={М:[[0,0,0,1],[0,1,.5,.4],[.5,.4,1,1],[1,1,1,0]],И:[[0,0,0,1],[0,0,1,1],[1,1,1,0]],
+        Р:[[0,0,0,1],[0,1,.9,1],[.9,1,.9,.55],[.9,.55,0,.55]],А:[[0,0,.5,1],[.5,1,1,0],[.2,.4,.8,.4]]};
+    for(const [sx,sy,ex,ey] of lines[char])b.rod([x+(mirror?1-sx:sx)*k,y+sy*k,z],[x+(mirror?1-ex:ex)*k,y+ey*k,z],k*.065,color);
+}
+const press=entry(72,'Литеры районной типографии','Наберите название улицы Мира зеркальными литерами. На оттиске порядок перевернётся.',
+    [[-153,38,'Набрать строку на прессе']],a=>{
+        const set=a.s.set??'',opts=typeLetters.map(l=>option('Поставить «'+l+'»',()=>a.change({set:set+l},'В кассе: '+set+l+'.')));
+        if(set.length>0)opts.push(option('Вынуть последнюю литеру',()=>a.change({set:set.slice(0,-1)},'Последняя литера снята.')));
+        if(set.length===4)opts.splice(0,4,option('Опустить рычаг',()=>{
+            const print=[...set].reverse().join('');
+            result(a,{print,set:'',at:a.elapsed},'Оттиск «'+print+'». '+(set===desired?'Адрес набран верно.':'На бумаге видна опечатка. Можно оставить его на память.'),[150]);
+        }));
+        a.menu('В заявке «МИРА». Верстатка читается справа налево. В кассе: '+(set||'пусто')+'. Последний оттиск: '+(a.s.print||'—')+'.',opts);
+    },v=>{
+        bench(v,1.86);part(v,'Ручной печатный пресс',b=>{b.box(-.43,1.03,-1.16,.68,.2,.53,steel);b.rod([-.68,1.05,-1.35],[-.68,1.63,-1.35],.033,steel);
+            b.box(-.43,1.60,-1.30,.6,.07,.17,steel);b.rod([-.43,1.55,-1.24],[-.16,1.78,-1.03],.031,wood);b.box(.34,1.24,-1.34,.85,.46,.05,cream);});
+        const printed=Array.from({length:4},(_,pos)=>typeLetters.map(l=>part(v,'Буква '+l,b=>glyph(b,l,-.006+pos*.18,1.15,-1.30,.12,steel,false))));
+        const sorts=Array.from({length:4},(_,pos)=>typeLetters.map(l=>part(v,'Литера '+l,b=>{b.box(-.66+pos*.15,1.16,-1.03,.137,.17,.14,wood);glyph(b,l,-.71+pos*.15,1.1,-.95,.10,cream,true);})));
+        return a=>{printed.forEach((row,i)=>row.forEach((m,k)=>m.visible=a.s.print?.[i]===typeLetters[k]));sorts.forEach((row,i)=>row.forEach((m,k)=>m.visible=a.s.set?.[i]===typeLetters[k]));};
+    });
+
+const patches=['зубчатое колесо литейной','якорь дока','сосна лесозавода'];
+const tapestry=entry(73,'Гобелен из рабочих нашивок','Из трёх нашивок разных бригад складывается панно. Порядок стежков останется в ДК.',
+    [[278.2,1.26,'Подойти к пяльцам','metal-hall'],[-105,-109,'Взять нашивку литейщиков'],[96,310,'Взять нашивку докеров'],[156,679,'Взять нашивку лесозавода']],
+    a=>{
+        const bag=a.s.bag??'',cloth=a.s.cloth??'';
+        if(a.i){
+            const mark=String(a.i);
+            if(cloth.includes(mark)||bag.includes(mark))return a.menu('Эта бригада уже передала лоскут.',[option('К пяльцам',()=>a.pin(0))]);
+            return go(a,0,{bag:bag+mark},'Рабочий отпорол запасную нашивку: '+patches[a.i-1]+'.');
+        }
+        const opts=[];
+        for(let i=1;i<=3;i++){
+            if(bag.includes(i))opts.push(option('Пришить · '+patches[i-1],()=>a.change({bag:bag.replace(i,''),cloth:cloth+i},cloth.length===2?'Гобелен закончен. Узор остаётся в ДК.':'Ещё один кусочек пришит к общей ткани.')));
+            else if(!cloth.includes(i))opts.push(option('Найти · '+patches[i-1],()=>a.pin(i)));
+        }
+        return a.menu('На пяльцах '+cloth.length+' из трёх лоскутов. '+(cloth.length?'Слева направо: '+[...cloth].map(n=>patches[n-1]).join(', ')+'.':''),opts);
+    },(v,i)=>{
+        if(i){v.person(2+i,-.65,-1.15,.25,i===1?'mechanic':'resident');part(v,'Цеховая нашивка',b=>b.box(-.43,1.28,-1.09,.14,.15,.07,[red,blue,green][i-1]));return;}
+        part(v,'Рама гобелена',b=>{b.box(0,1.34,-1.42,1.97,.97,.08,wood);b.box(0,1.34,-1.36,1.83,.84,.028,'#af9d7c');for(const x of [-.9,.9])b.box(x,.62,-1.47,.06,1.23,.07,wood);});
+        const panels=Array.from({length:3},(_,pos)=>[1,2,3].map(k=>part(v,'Ткань с вышивкой',b=>{
+            const x=(pos-1)*.56;b.box(x,1.34,-1.33,.5,.59,.025,[red,blue,green][k-1]);
+            if(k===1){for(let j=0;j<8;j++){const ang=j*Math.PI/4;b.rod([x+Math.sin(ang)*.06,1.34+Math.cos(ang)*.06,-1.31],[x+Math.sin(ang)*.14,1.34+Math.cos(ang)*.14,-1.31],.014,cream);}}
+            if(k===2){b.rod([x,1.5,-1.31],[x,1.19,-1.31],.015,cream);for(const side of [-1,1])b.rod([x,1.19,-1.31],[x+side*.14,1.30,-1.31],.017,cream);}
+            if(k===3)b.tri([x,1.51,-1.31],[x-.15,1.23,-1.31],[x+.15,1.23,-1.31],cream);
+        })));
+        return a=>panels.forEach((row,j)=>row.forEach((p,k)=>p.visible=a.s.cloth?.[j]===String(k+1)));
+    });
+
+const automaton=entry(74,'Механическая витрина универмага','Ручка вращает вал с жестяными рабочими. В середине оборота один возвращается за шапкой.',
+    [[24,-671,'Повернуть ручку витрины']],a=>{
+        choices(a,'Риска на маховике: '+(a.s.gear??0)+' из 8. Как крутить?', ['На одну риску','Быстро на три риски','Вернуть на одну риску'],k=>{
+            const n=((a.s.gear??0)+[1,3,-1][k]+8)%8;
+            result(a,{gear:n,at:a.elapsed,slow:k===0},n===4&&k===0?'Один жестяной рабочий идёт обратно. Его шапка осталась у ворот.':n===5?'Шапка нашлась. Фигурка догоняет смену.':'Шестерня щёлкнула. Колонна сдвинулась к трамваю.',[230]);
+        });
+    },v=>{
+        bench(v,2.4);part(v,'Витрина',b=>{b.box(0,1.26,-1.48,2.4,.72,.045,cream);b.box(-.83,1.15,-1.27,.45,.5,.26,steel);b.box(.87,1.08,-1.21,.48,.32,.27,red);
+            for(let j=0;j<3;j++)b.box(.70+j*.14,1.13,-1.065,.11,.10,.014,cream);});
+        const crowd=Array.from({length:4},(_,k)=>part(v,'Жестяной рабочий',b=>figure(b,0,0,0,.43,k===2?red:blue)));
+        const hat=part(v,'Забытая шапка',b=>b.ball(0,0,0,.065,.042,.06,red));
+        return a=>{const g=a.s.gear??0;crowd.forEach((p,j)=>{const t=j===2&&g===4?.15:((g/8+j*.125)%1);p.position.set(-.69+1.45*t,.937,-1.06);p.rotation.y=j===2&&g===4?-1.2:.8;});
+            hat.position.set(g<5?-.65:crowd[2].position.x,g<5?.951:1.167,-1.05);};
+    });
+
+const obscura=entry(75,'Камера-обскура','За чёрной занавеской движется перевёрнутая улица. Знакомый готов выйти и помахать большой варежкой.',
+    [[-173,-20,'Заглянуть за занавеску'],[-172,-12,'Позвать знакомого в кадр']],a=>{
+        if(a.i===1)return go(a,0,{wave:true,at:a.elapsed},'Знакомый поднял красную варежку. Вернитесь к белому экрану.');
+        a.menu(a.s.wave?'Красная варежка машет вниз головой. Если закрыть отверстие, картинка погаснет.':'На стене движется перевёрнутая улица. У рамы есть шторка.',
+            [option(a.s.shut?'Открыть отверстие':'Задвинуть шторку',()=>a.change({shut:!a.s.shut},a.s.shut?'Улица снова появилась на белой стене.':'Свет исчез. Остался пустой белый экран.')),option('Позвать знакомого',()=>a.pin(1))]);
+    },(v,i)=>{
+        if(i){
+            v.person(8,-1.13,-.4,2.7);
+            const mitten=part(v,'Огромная варежка',b=>{b.ball(0,0,0,.25,.33,.16,red);b.ball(.12,-.025,0,.1,.13,.10,red);});
+            return a=>{mitten.visible=!!a.s.wave;mitten.position.set(-.87+Math.sin(a.elapsed*3)*.1,1.72,-.4);};
+        }
+        part(v,'Тёмная кабина с экраном',b=>{b.box(0,1.46,-1.65,2.64,2.7,.08,'#343837');b.box(0,1.43,-1.60,2.1,1.32,.04,cream);b.box(-1.3,1.46,-.97,.08,2.65,1.4,'#373b39');b.box(0,2.77,-.97,2.64,.08,1.42,'#343837');});
+        const puppet=part(v,'Перевёрнутая проекция',b=>{figure(b,0,0,0,.76,blue,.44);b.ball(.13,.53,0,.09,.12,.06,red);});
+        puppet.rotation.z=Math.PI;
+        const paperStreet=part(v,'Перевёрнутый фасад в проекции',b=>{
+            b.box(0,.38,0,2.02,.43,.009,'#acb5b3');b.box(-.48,-.17,0,.99,.64,.009,'#b19a84');
+            for(let j=0;j<5;j++)for(let k=0;k<2;k++)b.box(-.85+j*.18,-.30+k*.20,.009,.105,.15,.008,'#586f72');
+            for(const x of [-.87,-.33])b.box(x,-.48,0,.075,.26,.008,'#9c776a');
+        },0,1.43,-1.542);
+        const shadows=Array.from({length:6},(_,j)=>part(v,'Движение улицы в проекции',b=>{
+            if(j<3)figure(b,0,0,0,1,j%2?steel:blue);else {b.box(0,.13,0,.66,.22,.07,green);b.box(-.06,.3,0,.36,.17,.07,blue);}
+        }));
+        for(const p of shadows)p.rotation.z=Math.PI;
+        const T=v.T,display=new T.Mesh(new T.PlaneGeometry(2.04,1.26),new T.MeshBasicMaterial({color:'#ffecd2',toneMapped:false}));
+        v.resource?.(display.geometry);v.resource?.(display.material);
+        display.position.set(0,1.43,-1.567);display.rotation.z=Math.PI;v.root.add(display);
+        const camera=new T.PerspectiveCamera(47,2.04/1.26,.15,100);
+        const target=new T.Vector3(-173.13,1.35,-12.4);
+        let texture,last=-Infinity,enabled=false,inPass=false,failed=false;
+        display.onBeforeRender=(renderer,scene)=>{
+            if(!enabled||!renderer.isWebGLRenderer||inPass||failed)return;
+            if(!texture){texture=new T.WebGLRenderTarget(256,160);v.resource?.(texture);display.material.map=texture.texture;display.material.needsUpdate=true;}
+            const now=performance.now();if(now-last<220)return;last=now;
+            const previous=renderer.getRenderTarget(), shadow=renderer.shadowMap.autoUpdate;
+            const viewport=renderer.getViewport(new T.Vector4()),scissor=renderer.getScissor(new T.Vector4()),test=renderer.getScissorTest();
+            inPass=true;display.visible=false;renderer.shadowMap.autoUpdate=false;
+            try{camera.position.copy(v.root.position);camera.position.y+=1.55;camera.position.z+=.55;target.y=v.root.position.y+1.55;camera.lookAt(target);
+                renderer.setRenderTarget(texture);renderer.setScissorTest(false);renderer.clear();renderer.render(scene,camera);
+            }catch{failed=true;texture=null;display.material.map=null;display.material.needsUpdate=true;
+            }finally{renderer.setRenderTarget(previous);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(test);renderer.shadowMap.autoUpdate=shadow;display.visible=true;inPass=false;}
+        };
+        return a=>{
+            enabled=!a.s.shut;display.visible=enabled;const fallback=enabled&&!texture;
+            paperStreet.visible=fallback;puppet.visible=fallback&&!!a.s.wave;puppet.position.set(Math.sin(a.elapsed*2)*.10,1.78,-1.51);
+            const people=a.c.sim?.people??[],cars=a.c.sim?.cars??[];
+            shadows.forEach((m,j)=>{
+                if(!fallback){m.visible=false;return;}
+                const list=j<3?people:cars, index=j%3;
+                const inView=list.filter(p=>p.z>v.root.position.z+2&&p.z<v.root.position.z+60&&Math.abs(p.x-v.root.position.x)<(p.z-v.root.position.z)*.66);
+                const p=inView[index];m.visible=!!p;
+                if(!p)return;
+                const depth=p.z-v.root.position.z,s=clamp(2.7/depth,.07,.7);
+                m.scale.setScalar(s);m.position.set(-(p.x-v.root.position.x)*1.15/depth,1.56+1.92/depth,-1.516);
+            });
+        };
+    });
+
+const horns=entry(76,'Хор заводских гудков','С трёх труб звучит юбилейная мелодия. Двор, где её сочинили, равноудалён от труб.',
+    [[-111,-90,'Послушать мелодию во дворе'],[-125,-101,'Послушать литейный гудок'],[-97,-102,'Послушать гудок мастерских'],[-111,-64,'Послушать низкий гудок']],a=>{
+        const notes=[[0,196],[1,247],[2,294],[0,196],[2,294],[1,247],[0,196]];
+        notes.forEach(([n,hz],j)=>{if(!a.i||n===a.i-1)a.sound(hz,.39,j*.42);});
+        a.menu(a.i?'При таком ветре рядом отчётливо слышна лишь своя партия.':'Три голоса сходятся в одну семинотную фразу.',[
+            option(a.i?'Найти середину двора':'Отметить исполнение в блокноте',()=>a.i?a.pin(0):a.change({heard:true},'Жители попросили повторить хор на следующем юбилее.'))]);
+    },(v,i)=>{if(!i){plaque(v,'ЗДЕСЬ СЛУШАЮТ ГУДКИ');return;}
+        part(v,'Рупор над цехом',b=>{b.rod([0,0,-1.7],[0,3.1,-1.7],.1,steel);b.rod([0,2.95,-1.7],[.57,3.06,-1.7],.15,green);b.ball(.55,3.07,-1.7,.13,.48,.45,green);});});
+
+const wrappersArrived=a=>Number.isInteger(a.s.printDay)&&a.day*1440+a.minutes>=(a.s.printDay+1)*1440+360;
+const wrapper=entry(77,'Фантик местного эскимо','Типография печатает рисунок двумя красками. Сдвиг второй формы попадёт в киоск вместе с тиражом.',
+    [[-167,38,'Совместить печатные формы'],[39,60,'Рассмотреть эскимо в киоске']],a=>{
+        if(a.i){
+            if(!wrappersArrived(a))return a.menu('Киоск принимает местное мороженое утренней машиной в 06:00.',[option(a.s.printDay===undefined?'К печатным формам':'Дождаться поставки',()=>a.s.printDay===undefined?a.pin(0):a.wait(360,Math.max(0,a.s.printDay+1-a.day-(a.minutes>360?1:0))))]);
+            return a.change({kept:true},a.s.offset?'На партии виден двойной контур. Дети отложили редкий фантик для альбома.':'У всей партии ровный синий контур. Продавщица оставила вам первый фантик.');
+        }
+        const offset=a.s.dial??1;
+        a.menu('На форме белый мишка. Смещение второго слоя: '+offset+' дел. Метки должны совместиться.',[
+            option('Сдвинуть влево',()=>a.change({dial:Math.max(-2,offset-1)},'Синяя метка сдвинулась влево.')),
+            option('Сдвинуть вправо',()=>a.change({dial:Math.min(2,offset+1)},'Синяя метка сдвинулась вправо.')),
+            option('Отпечатать партию',()=>go(a,1,{offset,printDay:a.day,kept:false},'Тираж упакован. Новые фантики поступят в киоск завтра.'))]);
+    },(v,i)=>{
+        bench(v,i?1.35:1.7);
+        const sheets=part(v,'Стопка фантиков',b=>{for(let n=0;n<(i?4:8);n++){const x=(n%4-1.5)*.23,z=-1.15+Math.floor(n/4)*.17;
+            b.box(x,.945,z,.2,.04,.14,cream);b.ball(x,.968,z,.11,.019,.075,red);}});
+        const layer=part(v,'Синий слой печати',b=>{for(let n=0;n<4;n++){const x=(n-1.5)*.23;b.ball(x,.977,-1.15,.075,.012,.044,blue);}});
+        return a=>{const arrived=!i||wrappersArrived(a);sheets.visible=layer.visible=arrived;layer.position.x=(i?a.s.offset??0:a.s.dial??1)*.026;};
+    });
+
+const lantern=entry(78,'Снежные фонарики','Сложите купол из снежков. Рисунок просветов виден на снегу до следующего утра.',
+    [[26,-634,'Сложить снежный фонарь']],a=>{
+        choices(a,'Лампа уже приготовлена. Как оставить просветы в стенке?', ['Три луча','Четыре луча','Шесть лучей'],k=>a.change({count:[3,4,6][k],expires:a.day*1440+(a.minutes<360?360:1800)},'Купол сложен. После сумерек на снег лягут '+[3,4,6][k]+' полосы света.'));
+    },v=>{
+        const domes=[3,4,6].map(n=>part(v,'Купол с просветами',b=>{
+            for(let ring=0;ring<3;ring++)for(let j=0;j<12;j++){if(ring===0&&j%(12/n)===0)continue;
+                const r=.36-ring*.105,ang=(j+ring*.4)*Math.PI/6;b.ball(Math.sin(ang)*r,.12+ring*.155,-1.15+Math.cos(ang)*r,.21,.19,.20,snow);}
+            b.ball(0,.55,-1.15,.24,.19,.23,snow);
+        }));
+        const beams=[3,4,6].map(n=>part(v,'Узор света на снегу',b=>{for(let j=0;j<n;j++){const ang=j*Math.PI*2/n;const dx=Math.sin(ang),dz=Math.cos(ang);
+            b.quad([dx*.27-.045*dz,.021,-1.15+dz*.27+.045*dx],[dx*1.28-.11*dz,.021,-1.15+dz*1.28+.11*dx],[dx*1.28+.11*dz,.021,-1.15+dz*1.28-.11*dx],[dx*.27+.045*dz,.021,-1.15+dz*.27-.045*dx],'#f1d38e');}}));
+        return a=>{const idx=[3,4,6].indexOf(a.s.count),on=a.day*1440+a.minutes<(a.s.expires??0);domes.forEach((m,j)=>m.visible=j===idx&&on);
+            beams.forEach((m,j)=>m.visible=j===idx&&on&&(a.minutes>=990||a.minutes<360));};
+    });
+
+const tug=entry(79,'Буксир в масштабе','В модельном бассейне баржа повторяет предыдущий шаг буксира. Заведите её за мол к красному причалу.',
+    [[-184,412,'Взять пульт буксира']],a=>{
+        const x=a.s.x??0,z=a.s.z??0;
+        const dirs=[['Носом к северу',0,-1],['К восточному борту',1,0],['К южному борту',0,1],['К западному борту',-1,0]];
+        const controls=dirs.map(([label,dx,dz])=>option(label,()=>{
+            const X=x+dx,Z=z+dz;
+            if(X<0||X>3||Z<0||Z>2||(X===1&&Z===1))return a.change({},'Корпус упёрся в мол или борт. Баржа осталась на месте.');
+            if((a.s.bx??0)===X&&(a.s.bz??0)===Z)return a.change({},'Корма упёрлась в баржу. Обойдите её носом.');
+            const won=x===3&&z===1;
+            result(a,won?{x:0,z:0,bx:0,bz:0,wins:(a.s.wins??0)+1}:{x:X,z:Z,bx:x,bz:z},won?'Баржа встала к красному причалу. Модели вернули на старт.':'Буксир в клетке '+(X+1)+'×'+(Z+1)+'. Баржа в '+(x+1)+'×'+(z+1)+'.',won?[392,523]:[]);
+        }));
+        controls.push(option('Вернуть модели на старт',()=>a.change({x:0,z:0,bx:0,bz:0},'Модели у старого слипа.')));
+        a.menu('Гавань 4×3. Буксир '+(x+1)+'×'+(z+1)+', причал 4×2, мол 2×2. Подведите баржу на место.',controls);
+    },v=>{
+        bench(v,2.5,0,-1.23,.69);
+        part(v,'Бассейн с молом',b=>{
+            b.box(0,.76,-1.23,2.5,.08,1.35,'#7499a6');for(const side of [-1,1]){b.box(side*1.23,.83,-1.23,.065,.16,1.35,wood);b.box(0,.83,-1.23+side*.66,2.5,.16,.06,wood);}
+            b.box(-.27,.83,-1.23,.31,.11,.19,steel);b.box(1.12,.84,-1.23,.14,.13,.32,red);});
+        const little=part(v,'Буксир на радиоуправлении',b=>boat(b,0,0,0,.36));
+        const barge=part(v,'Модель баржи',b=>{b.box(0,.025,0,.3,.065,.2,wood);b.box(0,.10,0,.24,.09,.13,green);});
+        return a=>{little.position.set(-.83+(a.s.x??0)*.55,.8,-1.65+(a.s.z??0)*.42);barge.position.set(-.86+(a.s.bx??0)*.55,.8,-1.57+(a.s.bz??0)*.42);};
+    });
+
+const roll=entry(80,'Бесконечный рисунок на рулоне','Утро, вечер и ночная смена рисуют на одном рулоне. Дальше знакомых улиц начинается придуманный Канальск.',
+    [[168,678,'Размотать бумажную панораму']],a=>{
+        const n=a.s.panel??0, scenes=['Литейный проезд с двумя трубами','Лесная дорога за мостом','Дом на колёсах у канала','Бумажный поезд между облаками','Сад на спине огромной рыбы'];
+        const options=[];
+        if(n>0)options.push(option('Прокрутить назад',()=>a.change({panel:n-1},scenes[n-1]+'.')));
+        if(n<4)options.push(option('Развернуть дальше',()=>a.change({panel:n+1},scenes[n+1]+'.')));
+        if(n===4)options.push(option('Оставить следующий рисунок',()=>choices(a,'Чего здесь ещё не хватает?', ['Красного солнца','Синего месяца'],k=>a.change({sky:k+1},'Следующая смена увидит ваш рисунок на краю рулона.'))));
+        a.menu('Лист '+(n+1)+' · '+scenes[n]+'.',options);
+    },v=>{
+        part(v,'Два ролика и бумага',b=>{b.box(0,1.32,-1.39,2,.98,.045,cream);for(const x of [-1,1])b.rod([x,.77,-1.38],[x,1.87,-1.38],.077,wood);});
+        const drawings=Array.from({length:5},(_,j)=>part(v,'Рисунок смены',b=>{
+            if(j<3){for(let k=0;k<4;k++) b.box(-.68+.36*k,1.18,-1.35,.25,.31+(k%3)*.1,.025,[red,steel,green][j]);}
+            if(j===0)for(const x of [-.58,.52])b.box(x,1.48,-1.345,.07,.48,.028,red);
+            if(j===1)for(let k=0;k<5;k++)b.tri([-.8+k*.31,1.59,-1.32],[-.94+k*.31,1.25,-1.32],[-.66+k*.31,1.25,-1.32],green);
+            if(j===2)for(const x of [-.44,.31])b.ball(x,.96,-1.32,.16,.16,.03,steel);
+            if(j===3){for(let k=0;k<4;k++){b.box(-.63+.37*k,1.51,-1.33,.31,.19,.05,blue);b.ball(-.62+.37*k,1.13,-1.33,.38,.12,.03,'#b7c9ce');}}
+            if(j===4){b.ball(0,1.22,-1.34,1.16,.42,.03,blue);b.tri([-.51,1.21,-1.32],[-.8,1.43,-1.32],[-.8,1.04,-1.32],blue);for(const x of [-.23,.07,.31])b.tri([x,1.64,-1.32],[x-.14,1.40,-1.32],[x+.14,1.40,-1.32],green);}
+        }));
+        const skies=[red,blue].map(c=>part(v,'Рисунок игрока',b=>b.ball(.65,1.62,-1.3,.23,.23,.025,c)));
+        return a=>{drawings.forEach((m,j)=>m.visible=j===(a.s.panel??0));skies.forEach((m,j)=>m.visible=a.s.panel===4&&a.s.sky===j+1);};
+    });
+module.exports=[shadow,press,tapestry,automaton,obscura,horns,wrapper,lantern,tug,roll];
+
+},
+"game/kanalsk-games.js": function(require, module, exports) {
+'use strict';
+const {wood,steel,cream,snow,red,green,blue,yellow,clamp,since,entry,option,part,plaque,bench,flag,seat,figure,result,go,choices}=require('./kanalsk-leisure-tools.js');
+const {mazeOrigin,mazeSolids}=require('./kanalsk-snow-maze-layout.js');
+
+function sledMesh(v){
+    return part(v,'Финские сани',b=>{
+        for(const x of [-.28,.28]){
+            b.rod([x,.065,-.72],[x,.065,1.12],.024,steel);
+            b.rod([x,.065,-.72],[x,.18,-.92],.024,steel);
+            b.rod([x,.09,.08],[x,1.03,.27],.029,red);
+            b.rod([x,.09,-.38],[x,.43,-.38],.024,red);
+        }
+        seat(b,0,.43,-.28);
+        b.rod([-.35,1.03,.27],[.35,1.03,.27],.033,wood);
+    });
+}
+const sled = entry(61,'Финские сани','Петля Северного посёлка. До флажка один партнёр толкает, обратно роли меняются.',
+    [[-44,-632,'Взяться за сани'],[-61,-632,'Поменяться местами у флага']],
+    a=>{
+        if(a.i===1){
+            if(a.s.leg!==1)return a.menu('Поворотная вешка. За парой саней идите к старту.',[option('Отметить старт',()=>a.pin(0))]);
+            return go(a,0,{leg:2,at:a.elapsed},'Поменялись местами. Возвращайтесь на стартовую линию.');
+        }
+        if(a.s.leg===2){
+            const seconds=Math.round(a.elapsed-a.s.start);
+            return result(a,{leg:0,best:Math.min(a.s.best??Infinity,seconds)},'Время пары — '+seconds+' с. Лучшее записано судьёй.',[392,494]);
+        }
+        if(a.s.leg===1)return a.menu('Напарник ждёт у поворотной вешки.',[option('Показать поворот',()=>a.pin(1))]);
+        choices(a,'Судья держит сани за спинку. Ваш лучший круг: '+(a.s.best!==undefined?a.s.best+' с':'пока пусто')+'. Кто начинает?', ['Толкаю я','Толкает напарник'],k=>go(a,1,{driver:k,leg:1,start:a.elapsed},'Старт! Ведите сани к красному флажку.'));
+    },(v,i)=>{
+        flag(v,-.85,-.65,i?red:green); if(i)return;
+        const rig=sledMesh(v),rider=v.person(6,0,-1,0);
+        return a=>{
+            const moving=!!a.s.leg, p=a.c.player, end=a.s.leg===2;
+            const x=moving?p.x-v.root.position.x:-.2, z=moving?p.z-v.root.position.z:-1.05;
+            const yaw=moving?(end?-Math.PI/2:Math.PI/2):0;
+            rig.position.set(x,0,z); rig.rotation.y=yaw;
+            const seated= moving&&((a.s.driver===0)!==end);
+            rider.root.position.set(x+Math.sin(yaw)*(seated?-.22:.91),seated?-.27:0,z+Math.cos(yaw)*(seated?-.22:.91));
+            rider.root.rotation.y=yaw;
+        };
+    });
+
+const curling=entry(62,'Дворовый кёрлинг','На утреннем льду камень скользит дальше. После смены дорожку припорашивает снегом.',
+    [[-56,-604,'Бросить камень']],
+    a=>{
+        const drag=a.minutes<12*60?1:a.minutes<18*60?.88:.75, distance=7.2;
+        choices(a,'До центра мишени 7,2 м. '+(drag===1?'Лёд гладкий.':drag===.88?'По льду уже ходили в валенках.':'На льду рыхлый снег.')+' Выберите силу толчка.',
+            ['Мягкий · 7,2 м на чистом льду','Средний · 8,2 м','Сильный · 9,6 м'],k=>{
+                const run=[7.2,8.2,9.6][k]*drag;
+                const delta=Math.abs(distance-run);
+                result(a,{run,at:a.elapsed,best:Math.min(a.s.best??10,delta)},delta<.16?'Камень стоит в центре дома.':('Камень остановился '+(run<distance?'перед домом':'за домом')+', до центра '+delta.toFixed(1)+' м.'),[190,230]);
+            });
+    },v=>{
+        part(v,'Ледовая дорожка и дом',b=>{
+            b.box(0,.025,3.15,2.55,.05,9.9,'#9fbcc5');
+            for(const [size,c] of [[1.6,blue],[1.18,cream],[.75,red],[.33,cream]])b.ball(0,.057+(1.7-size)*.009,6.5,size,.026,size,c);
+        });
+        const stone=part(v,'Камень с ручкой',b=>{b.ball(0,.13,0,.37,.21,.37,steel);b.rod([-.09,.23,0],[.09,.26,0],.027,red);});
+        return a=>{stone.position.z=-.7+(a.s.run??0)*(1-Math.pow(1-clamp(since(a)/2.4),2));};
+    });
+
+const pins=entry(63,'Снежные городки','Пять чурок на плотном пятачке. После броска на снегу остаются лунки.',
+    [[-23,-622,'Выбить городки']],
+    a=>{
+        const mask=a.s.mask??0;
+        if(mask===31)return a.menu('Площадка выбита за '+a.s.shots+' броска.',[option('Поставить новую фигуру',()=>a.change({mask:0,shots:0},'Чурки вернули на место.'))]);
+        choices(a,'Бита в руке. На площадке осталось '+[1,2,4,8,16].filter(bit=>!(mask&bit)).length+' чурок. Куда целиться?',
+            ['В левую связку','В середину','В правую связку'],k=>{
+                const next=mask|[3,4,24][k];
+                result(a,{mask:next,shots:(a.s.shots??0)+1,aim:k,at:a.elapsed},next===31?'Последние чурки выбиты!':next===mask?'Бита легла в старый след.':'Чурки разлетелись. На их месте остались лунки.',[165,98]);
+            });
+    },v=>{
+        const positions=[[-.6,0],[-.34,.33],[0,-.2],[.32,.26],[.57,-.01]];
+        const posts=positions.map(([x,z])=>part(v,'Городок',b=>b.rod([0,0,0],[0,.32,0],.085,wood),x,0,z-2));
+        part(v,'Снег вокруг лунок',b=>positions.forEach(([x,z])=>b.ball(x,.013,z-2,.22,.025,.22,'#7e9297')));
+        const bat=part(v,'Бита',b=>b.rod([-.36,.12,0],[.36,.12,0],.045,wood));
+        return a=>{
+            posts.forEach((p,j)=>{const down=Boolean((a.s.mask??0)&(1<<j));p.position.z=positions[j][1]-2-(down?.45+j*.085:0);p.rotation.x=down?-1.3:0;});
+            bat.position.set(((a.s.aim??1)-1)*.5,0,-clamp(since(a)/.7)*1.75);bat.visible=a.s.at!==undefined;
+        };
+    });
+
+const hockey=entry(64,'Лига настольного хоккея','Комната отдыха. Крайний левый нападающий застревает, если тянуть штангу прямо.',
+    [[517.55,-.86,'Сыграть период','locker']],
+    a=>{
+        if(a.s.puck!==1)return choices(a,'Пятёрки расставлены. Соперник закрыл центр. Кому отдать шайбу?',['Центральному','Левому крайнему'],k=>a.change({puck:k,at:a.elapsed},k?'Шайба у левого. Штанга заедает, но есть боковой люфт.':'Защитник перехватил шайбу. Новое вбрасывание.'));
+        choices(a,'Вратарь смещается за шайбой. Выберите движение штанги.', ['Дёрнуть прямо','Отвести вбок и развернуть'],k=>result(a,{puck:0,goals:(a.s.goals??0)+k,at:a.elapsed,goal:k},k?'Гол левым! На табло '+((a.s.goals??0)+1)+'.':'Штанга застряла. Соперник вынул шайбу.',k?[523,659]:[174]));
+    },v=>{
+        bench(v,1.55);
+        part(v,'Настольный хоккей',b=>{
+            b.box(0,.96,-1.15,1.55,.1,.83,cream);
+            for(const z of [-1.58,-.72])b.box(0,1.025,z,1.58,.1,.035,red);
+            for(let j=0;j<6;j++){const x=(j-2.5)*.21; b.rod([x,1,-1.62],[x,1,-.66],.012,steel);figure(b,x,1.016,-1.23+.18*(j%2),.31,j%2?red:blue);}
+        });
+        const puck=part(v,'Шайба',b=>b.ball(0,0,0,.06,.023,.06,'#262c2e'));
+        return a=>{puck.position.set(a.s.puck?-.47:a.s.goal?.64:0,1.025,a.s.puck?-1.40:-1.14);};
+    });
+
+const trackPoints=[[-96,-632,'Получить маршрутную карточку'],[-110,-632,'Пробить ромб'],[-110,-645,'Пробить круг'],[-94,-645,'Пробить крест']];
+const stamps=['','◇','○','+'];
+const shoes=entry(65,'Ориентирование на снегоступах','Три вешки с дыроколами. Порядок выбирает участник, финиш у судьи.',
+    trackPoints,a=>{
+        if(!a.i){
+            if(a.s.card?.length===3)return result(a,{best:a.s.card,card:'',issued:false},'Карточка принята. Порядок отметок: '+a.s.card+'.',[350,440,550]);
+            if(a.s.card)return a.menu('В карточке '+a.s.card+'. До финиша нужны все три штампа.',trackPoints.slice(1).flatMap((p,k)=>a.s.card.includes(stamps[k+1])?[]:[option(p[2],()=>a.pin(k+1))]));
+            return a.menu('Последняя зачтённая петля: '+(a.s.best||'пока нет')+'. Возьмите карточку и пройдите три любых вешки.',[option('Взять карточку',()=>go(a,1,{card:'',issued:true},'Пустая карточка выдана. Выберите первый дырокол.'))]);
+        }
+        if(!a.s.issued)return go(a,0,{},'Для старта нужна карточка судьи.');
+        if((a.s.card||'').includes(stamps[a.i]))return a.menu('Здесь уже пробито '+stamps[a.i]+'.',trackPoints.map((p,k)=>option(p[2],()=>a.pin(k))).filter((_,k)=>k!==a.i));
+        const card=(a.s.card||'')+stamps[a.i], next=card.length===3?0:stamps.findIndex((m,k)=>k&&!card.includes(m));
+        go(a,next,{card},'Дырокол оставил '+stamps[a.i]+'. Карточка: '+card+'.');
+    },(v,i)=>{flag(v,-.5,-.65,[green,red,blue,yellow][i],stamps[i]||'С'); if(i)part(v,'Дырокол и тесёмка',b=>{b.box(-.5,.7,-.6,.18,.065,.12,steel);b.rod([-.5,.72,-.59],[-.43,.8,-.57],.022,red);});});
+
+const dogGame=entry(66,'Найди игрушку по запаху','Клуб собаководов. Следите за ушами и носом собаки, прежде чем выбрать сугроб.',
+    [[-31,-611,'Пройти след с собакой']],a=>{
+        if(!a.s.search)return a.menu('Кинолог прячет игрушку. Отпустите поводок и посмотрите, куда собака поведёт носом.',[option('Дать обнюхать варежку',()=>a.change({search:true,target:((a.s.round??0)+a.day+1)%3,at:a.elapsed},'Собака пошла между тремя сугробами.'))]);
+        choices(a,'Где собака задержалась? Сугробы пронумерованы слева направо.', ['Левый','Средний','Правый'],k=>{
+            if(k!==a.s.target)return a.change({miss:k},'Под снегом пусто. Посмотрите, куда повернулись уши.');
+            result(a,{search:false,round:(a.s.round??0)+1,found:k},'Пёс вынес из сугроба потёртый красный мячик.',[440,520]);
+        });
+    },v=>{
+        for(let k=0;k<3;k++)part(v,'Сугроб',b=>b.ball((k-1)*1.1,.18,-1.8,.91,.65,.8,snow));
+        const dog=part(v,'Разыскная собака',b=>{
+            b.ball(0,.44,0,.30,.35,.55,'#927855'); b.ball(0,.63,-.28,.27,.27,.31,'#9c8059');
+            for(const side of [-1,1]){b.tri([side*.12,.70,-.28],[side*.07,.90,-.24],[side*.02,.72,-.35],steel);
+                for(const z of [-.17,.17])b.rod([side*.09,.40,z],[side*.11,.035,z],.043,'#554d43');}
+            b.ball(0,.60,-.47,.12,.10,.12,'#443e35');b.rod([0,.49,.24],[0,.68,.44],.035,'#786041');
+        });
+        const ball=part(v,'Мяч',b=>b.ball(0,0,0,.14,.14,.14,red));
+        return a=>{const target=(a.s.search?a.s.target:a.s.found??1)-1;dog.position.set(target*clamp(since(a)/1.2)*.95,0,-.9);dog.rotation.y=target*.32;ball.visible=!a.s.search&&a.s.found!==undefined;ball.position.set(dog.position.x,.49,-1.37);};
+    });
+
+const yacht=entry(67,'Буер на заливе','Клуб на размеченной ледовой трассе. Вымпел показывает, какой галс нужен у следующей вешки.',
+    [[268,73,'Выйти на лёд с буером']],a=>{
+        const leg=a.s.leg??0, wind=leg%2;
+        choices(a,'Вымпел тянется '+(wind?'влево':'вправо')+'. '+(leg?'Вы у дальней вешки.':'Старт у жёлтого флага.')+' На каком борту оставить парус?', ['На левом','На правом'],k=>{
+            if(k!==wind)return a.change({luff:true,at:a.elapsed},'Парус заполоскал. Буер потерял ход, вешку ещё можно взять.');
+            const lap=leg===1;
+            result(a,{leg:lap?0:1,trips:(a.s.trips??0)+(lap?1:0),luff:false,at:a.elapsed},lap?'Буер вернулся к старту. Круг зачтён.':'Взяли боковой ветер и обогнули дальнюю вешку. На обратном курсе переложите парус.',[247,330]);
+        });
+    },v=>{
+        for(const [x,z,col] of [[-2,-2,yellow],[6,2,red]])flag(v,x,z,col);
+        const hull=part(v,'Ледовый буер',b=>{
+            b.rod([0,.22,-.93],[0,.22,.93],.095,wood);b.rod([-1,.2,.36],[1,.2,.36],.053,wood);
+            for(const [x,z] of [[-1,.35],[1,.35],[0,-.8]])b.rod([x,.07,z-.28],[x,.07,z+.28],.034,steel);
+            b.rod([0,.21,-.25],[0,2.25,-.25],.025,wood);
+        });
+        const sail=part(v,'Парус',b=>b.tri([0,2.24,-.25],[0,.40,-.25],[0,.50,1.04],cream));hull.add(sail);
+        return a=>{const u=clamp(since(a)/2.8); const t=a.s.at===undefined?0:a.s.luff?(a.s.leg?1:0):a.s.leg?u:1-u;
+            hull.position.set(-1+6.8*t,0,-.9+2.7*t);hull.rotation.y=a.s.leg?1.8:-1.35;sail.rotation.y=a.s.luff?Math.sin(a.elapsed*15)*.28:(a.s.leg?.55:-.55);};
+    });
+
+const relay=entry(68,'Эстафета с фонарями','Сумеречная эстафета Северного посёлка. Передайте цветной фонарь у двух судей.',
+    [[4,-624,'Взять фонарь команды'],[17,-628,'Передать фонарь на вираже'],[12,-641,'Принять фонарь на прямой']],a=>{
+        if(!a.i && !a.s.leg){
+            if(a.minutes<17*60&&a.minutes>=6*60)return a.menu('Команды собираются в сумерках.',[option('Дождаться 17:00',()=>a.wait(1020))]);
+            return choices(a,'Какой фонарь взять на старт?', ['Янтарный','Зелёный','Синий','Красный'],k=>go(a,1,{lamp:k,leg:1,at:a.elapsed},'Фонарь зажжён. Первый участник ждёт на вираже.'));
+        }
+        if(a.i===0&&a.s.leg===3)return result(a,{leg:0,time:Math.round(a.elapsed-a.s.at)},'Команда пересекла линию за '+Math.round(a.elapsed-a.s.at)+' с.',[440,660]);
+        if(a.i===a.s.leg)return go(a,a.i===2?0:2,{leg:a.i+1},'Передача принята. Следующий участник уже бежит.');
+        return a.menu('Судья показывает на следующий участок.',[option('Отметить на карте',()=>a.pin((a.s.leg??0)%3))]);
+    },(v,i)=>{
+        flag(v,-.55,-.55,cream);
+        const colors=[yellow,green,blue,red];
+        const teams=colors.map((col,n)=>part(v,'Участник с фонарём',b=>{figure(b,0,0,0,2.25,col,.19);b.ball(.33,.90,-.03,.16,.18,.16,col);}));
+        return a=>teams.forEach((runner,n)=>{const t=a.elapsed*(.34+n*.017)+n*1.8;runner.visible=a.minutes>=1020||a.minutes<360;runner.position.set(Math.sin(t)*(1.45+i*.16),0,-1.8+Math.cos(t)*.85); runner.rotation.y=-t;});
+    });
+
+const mazePoints=[[-78,-625,'Выбрать роль у лабиринта'],[-75,-630,'Позвать из первого поворота'],[-80,-637,'Позвать из дальнего поворота'],[-85,-631,'Выйти из лабиринта']];
+const maze=entry(69,'Лабиринт на один голос','Пешеход ищет проход по подсказкам. Наблюдатель видит коридоры сверху и подсказывает соседу.',
+    mazePoints,a=>{
+        if(a.i===0 && !a.s.mode)return choices(a,'Где хотите быть?', ['Идти по голосу','Подсказывать с балкона'],k=>k? a.change({mode:'guide',step:1},'С площадки видно: сначала к красной вешке справа, у синей налево, затем прямо к выходу.') :go(a,1,{mode:'walk',step:1},'С балкона: «Сперва направо, у красной вешки окликни меня!»'));
+        if(a.s.mode==='guide'&&!a.i){
+            const step=a.s.step,expected=[0,1,0,2][step];
+            return choices(a,'Сосед в коридоре № '+step+'. В какую сторону его вести?', ['Налево','Направо','Прямо'],k=>{
+                if(k!==expected)return a.change({},'Сосед дошёл до тупика и вернулся к повороту.');
+                a.change(step===3?{mode:'',step:0}:{step:step+1},step===3?'Сосед вышел и машет вам обеими руками.':'Сосед дошёл до следующей вешки.');
+            });
+        }
+        if(a.s.mode==='walk'&&a.i===a.s.step){
+            if(a.i===3)return result(a,{mode:'',step:0},'Вы у выхода. Голос зовёт поменяться местами.',[392,523]);
+            return go(a,a.i+1,{step:a.i+1},a.i===1?'«Теперь влево к синему флажку!»':'«Прямо, потом на выход к верёвке!»');
+        }
+        a.menu('Отсюда слышно соседа у поворота.',[option('Отметить нужное место',()=>a.pin(a.s.mode==='walk'?a.s.step:0))]);
+    },(v,i)=>{
+        if(i){flag(v,.65,-.67,[yellow,red,blue,green][i]);return;}
+        part(v,'Снежные стены лабиринта',b=>{
+            for(const wall of mazeSolids)b.box(wall.x-mazeOrigin.x,wall.h/2,wall.z-mazeOrigin.z,wall.w,wall.h,wall.d,snow);
+            b.box(-1.5,.83,.4,1.12,1.65,1,wood);
+        });
+        const neighbour=part(v,'Сосед в красной шапке',b=>figure(b,0,0,0,2.7,red,.22));
+        return a=>{const t=a.s.mode==='guide'?a.s.step:0;neighbour.position.set([-.8,3,-2,-7][t],0,[1,-5,-12,-6][t]);};
+    });
+
+const jump=entry(70,'Рекорд дворовой горки','Прищепки на верёвке отмечают дальность. На зелёной написано имя дворничихи Нины.',
+    [[-34,-641,'Спрыгнуть с дворовой горки']],a=>{
+        if(a.s.takeoff)return choices(a,'Перед краем трамплина поперёк горки три зарубки. Где оттолкнуться?', ['У первой','На краю','Уже на спуске'],k=>{
+            const length=[2.6,4.8,2.9][k]+a.s.run*.55,best=Math.max(length,a.s.best??0);
+            result(a,{takeoff:false,best,length,at:a.elapsed,nina:false},'Прыжок '+length.toFixed(1)+' м. Прищепка на отметке '+best.toFixed(1)+' м.',[294,392]);
+        });
+        a.menu('Детский рекорд '+((a.s.best??0).toFixed(1))+' м. У Нины прошлогодние 5,7 м.',[
+            option('Короткий разбег',()=>a.change({takeoff:true,run:0},'Коротко разогнались. Выберите точку толчка.')),
+            option('Разбег от забора',()=>a.change({takeoff:true,run:2},'Полный разгон. Внизу дети натянули мерную верёвку.')),
+            option('Позвать дворничиху',()=>a.change({nina:true,length:5.7,at:a.elapsed},'Нина отставила метлу и повторила прошлогодние 5,7 метра.'))]);
+    },v=>{
+        part(v,'Горка и мерная верёвка',b=>{b.tri([-1,0,-.7],[1,0,-.7],[-1,1.25,-3.8],snow);b.tri([1,0,-.7],[1,1.25,-3.8],[-1,1.25,-3.8],snow);
+            b.rod([1.25,.72,-1],[1.25,.72,5.8],.014,steel);for(const z of [-1,5.8])b.rod([1.25,0,z],[1.25,.85,z],.03,wood);b.box(1.25,.66,4.7,.07,.17,.08,green);});
+        const pin=part(v,'Прищепка игрока',b=>b.box(0,0,0,.065,.2,.075,yellow));
+        const jumper=part(v,'Прыгун',b=>figure(b,0,0,0,2.2,red,.22));
+        return a=>{pin.visible=(a.s.best??0)>0;pin.position.set(1.25,.68,-1+(a.s.best??0));const t=clamp(since(a)/1.4);jumper.visible=a.s.at!==undefined;jumper.position.set(0,.15+Math.sin(t*Math.PI)*1.2,-1+t*(a.s.length??0));};
+    });
+
+module.exports=[sled,curling,pins,hockey,shoes,dogGame,yacht,relay,maze,jump];
+
+},
+"game/kanalsk-homes.js": function(require, module, exports) {
+'use strict';
+
+const {pine,iron,white,paper,table,windowFrame,disc,hoop,book,effect,tell,choose,bob,now,tomorrow} = require('./kanalsk-neighbor-tools.js');
+const done = {done:true};
+const light = '#c3ab6b', blue = '#668195', red = '#986655';
+function roof(a) {return Math.floor(Math.max(0,now(a)-(a.s.flightAt??now(a)))/10)%3;}
+
+function piano(v) {
+    return v.mesh(b=>{
+        b.box(0,.84,0,1.3,1.06,.40,'#533e32');
+        b.box(0,.72,.18,1.4,.14,.53,'#765947');
+        for(let j=0;j<27;j++) {
+            b.box((j-13)*.045,.806,.33,.042,.034,.17,paper);
+            if(![2,6].includes(j%7)) b.box((j-12.5)*.045,.828,.293,.025,.033,.099,iron);
+        }
+        for(const x of [-.57,.57]) b.box(x,.27,.1,.089,.47,.26,'#614936');
+    },'Пианино на ремнях');
+}
+
+const homes=[
+    {id:31,title:'Пианино на лестничном развороте',note:'Найдите грузчиков у дома № 23 и поднимитесь по настоящей лестнице перед инструментом.',
+        points:[[-36,19.4,'Встретить грузчиков'],[-1.15,4.42,'Направлять из тамбура','house'],[-.65,-3.30,'Встать над разворотом','house']],
+        interact(a) {
+            const stage=a.s.stage||0;
+            if(stage===3) return tell(a,'Пианино прошло дверной проём. Наверху девочка подбирает первые три ноты.');
+            if(a.i!==stage) return a.menu(['Грузчики пока ждут у подъезда.','Следующий разворот внутри, у подножия лестницы.','Нужно обогнать инструмент и подняться на площадку.'][stage],[['Отметить место',()=>a.pin(stage)]]);
+            if(!stage) return a.menu('Двое держат инструмент на ремнях. Сверху им нужен третий человек.',[['Показать дорогу',()=>{a.change({stage:1},'Грузчики занесли пианино в тамбур. Войдите в дом.');a.pin(1);}]]);
+            choose(a,stage===1?'Клавиатура упирается в правую стойку. Слева достаточно места для узкого торца.':'С площадки видно перила слева и открытую дверь справа. На какой стороне развернуть инструмент?',
+                stage===1?['Повернуть узким торцом налево','Подать клавиатуру к стойке']:['Повернуть в перила','Завести правый торец в дверь'],
+                stage===1?0:1,{stage:stage+1,done:stage===2},stage===1?'Тамбур пройден. Поднимитесь на второй этаж перед грузчиками.':'Пианино встало у окна. Девочка пробует клавиши.', 'Грузчики остановились, чтобы не задеть инструмент.');
+            if(stage===2) effect(a,[262,330,392]);
+        },
+        build(v,i) {
+            const instrument=piano(v), left=v.person(3,-.91,-.65),right=v.person(9,.91,-.65,Math.PI);
+            return a=>{
+                const stage=a.s.stage||0,show=stage===i||(i===2&&stage===3);
+                instrument.visible=left.root.visible=right.root.visible=show;
+                instrument.position.set(0,stage===3?0:.13,-.75);
+                instrument.rotation.y=stage===3?.68:i*.32;
+                if(show){bob(left,a.elapsed,a.c.dt);bob(right,a.elapsed+1,a.c.dt);}
+            };
+        }},
+    {id:32,title:'Ростомер на косяке',note:'У тёплого торца дома № 24 меняют дверную раму. На старом дереве ещё видны даты.',
+        points:[[-8,17.9,'Спасти риски перед ремонтом']],
+        interact(a) {
+            if(a.s.done) return tell(a,'Рейка висит рядом с новой дверью. «Витя, 16 лет, 1971» выше всех остальных.');
+            if(!a.s.copied) return a.menu('На косяке три надписи: Маша — 118, Коля — 146, Витя — 184 см.',[['Приложить рейку и перенести риски',()=>a.change({copied:true},'Все три отметки легли на рейку. Осталось подписать верхнюю.')]]);
+            choose(a,'Кем подписать верхнюю отметку на высоте 184 см?',['Маша, 2008','Витя, 1971','Коля, 1993'],1,done,'Витя оказался дедом. Новая дверь закрывается, а рейка с датами осталась на месте.');
+        },
+        build(v) {
+            v.mesh(b=>{for(const x of [-.52,.52]) b.box(x,1,-1.25,.12,2,.13,pine);b.box(0,2.04,-1.25,1.16,.12,.13,pine);},'Старая дверная коробка');
+            const rail=v.mesh(b=>{b.box(.62,.97,-1.12,.095,1.91,.046,'#d4af77');for(const [i,h] of [1.18,1.46,1.84].entries())b.box(.62,h,-1.09,.092,.014,.014,[red,iron,blue][i]);},'Подписанная рейка');
+            return a=>{rail.visible=!!a.s.copied;rail.position.x=a.s.done?.19:0;};
+        }},
+    {id:33,title:'Ужин для ночной смены',note:'В подъезде общежития у Северного посёлка тарелки ждут даже тех, кто работает ночью.',
+        points:[[-29,-665,'Заглянуть в общую кухню']],
+        interact(a) {
+            if(a.s.done) return tell(a,'Подставка сухая. Сосед оставил записку «Утро у вас, а у меня ужин. Спасибо!»');
+            if(!a.s.ready) return a.menu('На поворотном подносе пустое место. Поставить порцию под эмалированную крышку для ночного дежурного?',[['Накрыть тарелку',()=>a.change({ready:(a.day+(a.minutes>=300?1:0))*1440+300},'Порция под крышкой. Дежурный вернётся к пяти утра.')]]);
+            if(now(a)<a.s.ready) return a.menu('Крышка ещё на месте. Ночная заканчивается в 05:00.',[['Дождаться дежурного',()=>a.wait(300)]]);
+            a.change(done,'Утром вместо тарелки стоят две вымытые кружки и записка от соседа.');
+        },
+        build(v) {
+            table(v,0,-1.1,1.45);
+            const lid=v.mesh(b=>{disc(b,0,.83,-1.1,.29,.05,white);b.ball(0,.87,-1.1,.26,.16,.26,blue);disc(b,0,1.04,-1.1,.045,.055,iron);},'Эмалированный колпак');
+            const cups=v.mesh(b=>{for(const x of [-.25,.23]){disc(b,x,.9,-1.2,.08,.13,white);hoop(b,x+.09,.91,-1.2,.041,white,[0,0,0]);}b.box(.11,.812,-.97,.18,.006,.12,paper);},'Кружки и записка');
+            return a=>{lid.visible=!!a.s.ready&&now(a)<a.s.ready;cups.visible=!!a.s.ready&&!lid.visible;};
+        }},
+    {id:34,title:'Голубятня и белый отстающий',note:'Хозяин знает стаю, даже когда она летит над другой крышей. Попросите его свистнуть.',
+        points:[[-72,60.2,'Подойти к голубятне'],[-7,38,'Понаблюдать за крышами'],[62,-17,'Высмотреть стаю у Портовой']],
+        interact(a) {
+            if(!a.i) return a.menu('Хозяин отбивает свистком два коротких и один долгий. Один белый голубь всегда догоняет остальных.',[['Повторить свист',()=>{effect(a,[1320,1320,1660],.12,.22);a.change({released:true,flightAt:now(a)},'Голуби поднялись над Канальными гаражами. Затем они пролетят над домом № 20 и Портовой.');a.pin(1);}]]);
+            if(!a.s.released) return tell(a,'Сейчас на крыше вороны. За своим сигналом голуби ждут хозяина у гаражей.');
+            if(roof(a)!==a.i) return a.menu('Голуби ещё у другой крыши. Полный круг над тремя районами занимает полчаса.',[['Дождаться стаи',()=>{
+                const phase=Math.max(0,now(a)-a.s.flightAt)%30,delay=(a.i*10-phase+30)%30;
+                a.wait((a.minutes+delay)%1440);
+            }]]);
+            choose(a,'Стая делает круг над крышами. Как узнать птиц с Канальных гаражей?',['Перед стаей летит рыжий','Последним летит белый','Они летят всей шеренгой'],1,done,'Белый догнал остальных. Это голуби из знакомой голубятни.');
+        },
+        build(v,i) {
+            if(!i)v.mesh(b=>{for(const x of [-.62,.62])b.box(x,1,-1.2,.09,2,.09,iron);b.box(0,2.03,-1.2,1.45,1,.84,pine);b.box(0,2.57,-1.2,1.65,.10,1.07,white);for(const x of [-.42,0,.42])b.box(x,2.07,-.765,.24,.23,.027,'#453e37');},'Голубятня');
+            const birds=Array.from({length:6},(_,j)=>v.mesh(b=>{const c=j===5?white:'#78888a';b.ball(0,0,0,.1,.08,.17,c);b.ball(0,.08,.09,.067,.075,.06,c);for(const d of [-1,1])b.tri([d*.02,.02,-.07],[d*.31,.07,-.02],[d*.06,.01,.09],c);},j===5?'Белый отстающий':'Голубь'));
+            return a=>birds.forEach((m,j)=>{const fly=a.s.released; m.visible=fly?roof(a)===i:!i;if(!fly){m.position.set((j%3-1)*.39,2.65+Math.floor(j/3)*.09,-1.11);return;}
+                const t=a.elapsed*.56-j*.12-(j===5?.36:0);m.position.set(Math.sin(t)*5+j*.12,6+i*.8+Math.sin(t*2+j)*.38,-4+Math.cos(t)*3.5);m.rotation.set(0,t+Math.PI/2,Math.sin(t*9)*.18);});
+        }},
+    {id:35,title:'Отпечаток ковра',note:'Проследите за узором на снегу от первого двора до перекладины.',
+        points:[[-63,20.7,'Осмотреть след на снегу'],[-37,-18.7,'Сравнить второй отпечаток'],[-19,-7,'Найти перекладину']],
+        interact(a) {
+            if(a.i===0) return a.menu('На снегу остался прямоугольник с тремя бордовыми ромбами. След от свёрнутого края ведёт на северо-восток.',[['Идти за узором',()=>{a.change({first:true},'Зарисовали ромбы и полосу у края.');a.pin(1);}]]);
+            if(a.i===1) return choose(a,'Какой рисунок совпадает с первым двором?',['Круги с бахромой','Три ромба и полоса'],1,{match:!!a.s.first},a.s.first?'Ковёр понесли к общей перекладине за домом № 31.':'Здесь три ромба. Сверьте их с первым двором.');
+            if(!a.s.match)return tell(a,'Ковры висят рядом. По двум отпечаткам на снегу можно узнать, который принесли из первого двора.');
+            a.change(done,'Хозяева вдвоём скатывают ковёр с тремя ромбами. На снегу остаётся последний отпечаток.');
+        },
+        build(v,i) {
+            v.mesh(b=>{b.box(0,.025,-1.4,1.85,.027,1.21,'#a89384');for(const x of [-.59,0,.59])b.box(x,.047,-1.4,.32,.012,.32,'#94736f',[0,.78,0]);},'Узор выбитого ковра');
+            if(i!==2)return;
+            v.mesh(b=>{for(const x of [-1.15,1.15])b.box(x,.86,-1.6,.065,1.72,.065,iron);b.rod([-1.2,1.7,-1.6],[1.2,1.7,-1.6],.042,iron);},'Перекладина');
+            const rug=v.mesh(b=>{b.box(0,1.18,-1.57,1.95,1.05,.10,red);for(const x of [-.63,0,.63])b.box(x,1.15,-1.50,.25,.25,.018,paper,[0,0,.78]);},'Ковёр с ромбами');
+            return a=>{rug.scale.y=a.s.done?.15:1;rug.position.y=a.s.done?.6:0;};
+        }},
+    {id:36,title:'Санки-коляска в тамбуре',note:'У дома № 23 родителю нужно преодолеть две двери, пока полозья застревают на пороге.',
+        points:[[-36.7,16.3,'Придержать наружную дверь'],[-1.13,5.95,'Помочь с внутренней дверью','house']],
+        interact(a) {
+            if(a.s.done) return tell(a,'Знакомая соседка увидела коляску, сама придержала дверь и пропустила родителя.');
+            if(!a.i) return a.menu('Передние концы полозьев уже в подъезде, но за спиной родителя захлопывается наружная дверь.',[['Придержать створку',()=>{a.change({outside:true},'Коляска прошла наружный порог. Войдите в тамбур.');a.pin(1);}]]);
+            if(!a.s.outside)return tell(a,'Снаружи слышно, как полозья зацепились за порог.');
+            a.menu('Родитель подтянул санки. Можно отпустить наружную дверь и подхватить внутреннюю.',[['Открыть внутреннюю дверь',()=>a.change(done,'Коляска внутри. Соседка запомнила, как помочь в следующий раз.')]]);
+        },
+        build(v,i) {
+            const sled=v.mesh(b=>{for(const x of [-.25,.25]){b.rod([x,.07,-.55],[x,.07,.4],.031,iron);b.rod([x,.07,.4],[x,.16,.57],.027,iron);b.rod([x,.30,-.26],[x,.86,-.55],.022,iron);}b.box(0,.35,0,.55,.17,.70,pine);b.ball(0,.56,0,.28,.34,.39,blue);b.ball(0,.65,.19,.15,.15,.15,paper);},'Санки на полозьях');
+            return a=>{sled.visible=a.s.done?i===1:(a.s.outside?i===1:i===0);sled.position.set(.50,0,a.s.done?-.85:-.38);};
+        }},
+    {id:37,title:'Разговор на полях детектива',note:'Оставьте подозрение в книге и заберите её после следующего обмена между жильцами.',
+        points:[[-2.0,17.3,'Открыть полку книгообмена'],[-.18,-4.6,'Найти вернувшуюся книгу','house']],
+        interact(a) {
+            if(a.s.done)return tell(a,'На последней странице: «Ключ для чердака был у настройщика». Ваша запись: '+a.s.suspect+'. Под ней — ответы троих жильцов.');
+            if(!a.i&&!a.s.suspect)return a.menu('На полях трое спорят о следе мела у рояля. Кого назовёте до развязки?', ['Настройщик','Дворник','Портной'].map(suspect=>[suspect,()=>{a.change({suspect,day:a.day},'Догадка осталась на полях. Завтра книга вернётся на верхнюю площадку дома № 23.');a.pin(1);}]));
+            if(!a.s.suspect)return tell(a,'Сначала оставьте догадку в книге на улице у дома № 24.');
+            if(!a.i) return a.menu('Детектив сейчас у читателей дома № 23.',[['Отметить верхнюю площадку',()=>a.pin(1)]]);
+            if(a.day<=a.s.day)return a.menu('Книга вернётся на следующий день.',[['Подождать до следующего утра',()=>tomorrow(a,480)]]);
+            a.change(done,'Развязка за последней закладкой. Виноват настройщик. Ваша догадка «'+a.s.suspect+'» сохранилась рядом с ответами читателей.');
+        },
+        build(v,i) {
+            const cover=v.mesh(b=>{b.box(0,.91,-.73,1,.07,.38,pine);book(b,0,.974,-.73,blue,true);},'Детектив с карандашными пометками');
+            return a=>{cover.visible=!i?!a.s.suspect:!!a.s.suspect&&a.day>a.s.day;};
+        }},
+    {id:38,title:'Шашки по телефону',note:'У двух приятелей доски разошлись на один ход. Сравните позиции у обоих окон.',
+        points:[[-71,20,'Записать позицию Антона'],[29,56.9,'Сверить ход у Льва']],
+        interact(a) {
+            if(a.s.done)return tell(a,'Обе доски совпадают. Антон уже диктует Льву следующий ход.');
+            if(!a.i)return a.menu('Антон: «Моя белая была на c3. Я сказал c3–d4, а Лёва отвлёкся на чайник».',[['Записать c3–d4',()=>{a.change({heard:true},'Ход записан. Вторая доска у дома № 19.');a.pin(1);}]]);
+            if(!a.s.heard)return tell(a,'Лев перестал слышать телефон и просит сходить к Антону.');
+            choose(a,'Лев не передвинул белую с c3. Куда она пошла?',['b4','d4','e5'],1,done,'Белая шашка заняла d4. Друзья продолжают партию.');
+        },
+        build(v,i) {
+            table(v,0,-1.1,1.05);
+            v.mesh(b=>{for(let r=0;r<8;r++)for(let f=0;f<8;f++)b.box((f-3.5)*.075,.811,-1.1+(r-3.5)*.075,.075,.019,.075,(r+f)%2?pine:paper);
+                for(const [f,r] of [[0,6],[2,6],[4,6],[6,6]])disc(b,(f-3.5)*.075,.839,-1.1+(r-3.5)*.075,.03,.03,iron);},'Шашечная доска');
+            const checker=v.mesh(b=>disc(b,0,.84,0,.032,.031,white),'Белая шашка');
+            return a=>{const f=!i||a.s.done?3:2;checker.position.set((f-3.5)*.075,0,-1.1+(f-3.5)*.075);};
+        }},
+    {id:39,title:'Пельменный стол общежития',note:'Три семьи лепят на одной кухне. Разложите перемешанные порции по подносам.',
+        points:[[-5,-666,'Сесть к пельменному столу']],
+        interact(a) {
+            const stage=a.s.sorted||0;
+            if(stage===3)return tell(a,'Три подноса снова на своих местах. У Савиных защип косичкой, у Марковых гребешок, у Юдиных пельмени кольцом.');
+            const names=['Савиным','Марковым','Юдиным'],shapes=['гребешком','кольцом','косичкой'],target=[1,2,0][stage];
+            choose(a,'Савины плетут край косичкой, Марковы оставляют гребешок, Юдины сводят концы кольцом. Кому порция '+shapes[stage]+'?',names,target,
+                {sorted:stage+1,done:stage===2},'Порция ушла '+names[target]+'. '+(stage===2?'Подносы собраны.':'Остальные ещё на столе.'));
+        },
+        build(v) {
+            table(v,0,-1.3,2.25);
+            const trays=Array.from({length:3},(_,i)=>v.mesh(b=>{b.box(0,.819,0,.59,.025,.48,'#9aa5a0');for(let j=0;j<6;j++){const x=(j%3-1)*.16,z=(Math.floor(j/3)-.5)*.19;
+                if(i===1)hoop(b,x,.853,z,.052,paper);else{b.ball(x,.851,z,.059,.032,.042,paper);for(let k=0;k<4;k++)b.box(x-.035+k*.024,.882,z+(i===2?Math.sin(k)*.015:0),.013,.02,.028,white);}}},'Поднос '+(i+1)));
+            return a=>trays.forEach((t,i)=>t.position.set((i-1)*.70,0,-1.35-(i<(a.s.sorted||0)?.28:0)));
+        }},
+    {id:40,title:'Окно, которое не открылось',note:'У дома № 42 соседка сверяет утро по шторам первого этажа. Однажды привычный знак пропадёт.',
+        points:[[25.4,-55.2,'Посмотреть на утреннее окно']],
+        interact(a) {
+            if(a.s.done)return tell(a,'На стекле появилась бумажная гирлянда. Хозяйка монтировала подарок ко дню рождения двора.');
+            if(a.s.seen==null)return a.menu('Каждое утро хозяйка раздвигает шторы и ставит чайник. Соседка всегда машет ей с улицы.',[['Запомнить окно',()=>a.change({seen:a.day},'Завтра утром здесь будут ждать знакомого знака.')]]);
+            if(a.day===a.s.seen||a.minutes<360||a.minutes>=690)return a.menu('Хозяйка обычно подходит к окну с 06:00 до 11:30.',[['Прийти к семи',()=>a.day===a.s.seen?tomorrow(a,420):a.wait(420)]]);
+            a.menu('Сегодня шторы закрыты. Соседка уже поднялась на крыльцо.',[['Постучать вместе',()=>a.change(done,'Шторы распахнулись. Хозяйка развернула подарочную гирлянду для всего двора.')]]);
+        },
+        build(v) {
+            windowFrame(v,0,1.65,-1.4,1.84,1.32);
+            const curtains=[-1,1].map(k=>v.mesh(b=>b.box(0,1.68,-1.25,.83,1.18,.055,red),'Штора'));
+            const neighbor=v.person(16,1.68,-.62,-1.1);
+            v.mesh(b=>{disc(b,-.38,1.15,-1.17,.105,.14,iron);hoop(b,-.38,1.24,-1.17,.087,iron,[0,0,0]);},'Чайник на подоконнике');
+            const garland=v.mesh(b=>{for(let j=0;j<8;j++){const x=-.72+j*.205,y=1.87+Math.abs(x)*.22;b.tri([x-.07,y,-1.16],[x+.07,y,-1.16],[x,y-.17,-1.16],[light,blue,red][j%3]);}},'Праздничные флажки');
+            return a=>{const shut=a.s.seen!=null&&a.day>a.s.seen&&!a.s.done;
+                neighbor.root.visible=shut&&a.minutes>=360&&a.minutes<690;
+                if(neighbor.root.visible){neighbor.root.position.x=1.68-.92*Math.min(1,(a.minutes-360)/18);bob(neighbor,a.elapsed,a.c.dt);}
+                curtains.forEach((m,i)=>{m.position.x=(i?1:-1)*(shut?.40:.72);m.scale.x=shut?1:.40;});garland.visible=!!a.s.done;};
+        }}
+];
+module.exports=homes;
+
+},
+"game/kanalsk-institutions.js": function(require, module, exports) {
+'use strict';
+
+const {pine,iron,white,paper,room,table,shelf,windowFrame,disc,hoop,book,effect,tell,choose,bob,tomorrow} = require('./kanalsk-neighbor-tools.js');
+const blue='#547d97',gold='#c6a06a',red='#a26b58',done={done:true};
+const routeNames=['Северный','Озёрная слобода','Лесозавод'],routeHours=[540,780,1020];
+const libraryBooks=['Птицы средней полосы','Устройство буксира','Канальские сказки'];
+const inWindow=(minutes,begin,length)=>minutes>=begin&&minutes<begin+length;
+
+function bookBus(v) {
+    const vehicle=v.mesh(b=>{
+        b.box(0,.85,-1.35,4.3,1.12,1.64,'#789180');b.box(0,1.78,-1.41,4.3,1.12,1.52,'#d1c5a8');b.box(0,2.40,-1.41,4.46,.14,1.68,white);
+        for(const x of [-1.70,-.98,-.28,.42,.99,1.65])b.box(x,1.82,-.635,.55,.7,.04,'#788b88');
+        for(const x of [-1.49,1.4])for(const z of [-.55,-2.13]){b.rod([x,.45,z-.045],[x,.45,z+.045],.38,'#454a46');b.rod([x,.45,z-.06],[x,.45,z+.06],.17,iron);}
+        b.box(.05,1.6,-.59,2.38,1.32,.1,pine);
+        for(const y of [1.20,1.77]){for(let i=0;i<18;i++)b.box(-.98+i*.12,y+.15,-.52,.10,[.35,.30,.4][i%3],.16,[blue,red,paper,iron][i%4]);b.box(.02,y+.16,-.43,2.18,.024,.025,'#4c4240');}
+    },'Автобиблиотека с открытой боковой полкой');
+    return vehicle;
+}
+
+function bottle(b,x,y,z,kind) {
+    const c=['#708772','#a4a58c','#89775e'][kind];
+    b.rod([x,y,z],[x,y+.21,z],.067,c);b.ball(x,y+.215,z,.067,.049,.067,c);
+    b.rod([x,y+.21,z],[x,y+.32,z],.033,c);
+    for(let j=0;j<=kind;j++)hoop(b,x,y+.039+j*.044,z,.066,'#b6b290');
+    hoop(b,x,y+.32,z,.039,c);
+}
+
+const institutions=[
+    {id:41,title:'Библиобус дальних улиц',note:'Стоянки длятся час. Северный — 09:00, Озёрная слобода — 13:00, Лесозавод — 17:00.',
+        points:[[-112,-650,'Северный · остановка библиобуса'],[422,-51,'Озёрная · остановка библиобуса'],[157,694,'Лесозавод · остановка библиобуса']],
+        interact(a) {
+            const at=routeHours[a.i];
+            if(!inWindow(a.minutes,at,60))return a.menu('Библиобус встаёт здесь в '+String(at/60).padStart(2,'0')+':00 на один час. Резинки на полках держат книги до следующей стоянки.',[['Дождаться библиобуса',()=>a.wait(at)]]);
+            if(a.s.done)return tell(a,'Книга «'+a.s.book+'» выдана. В формуляре остались две разные остановки.');
+            if(!a.s.book)return a.menu('Какую книгу оставить на имя читателя к следующему рейсу?',libraryBooks.map(bookName=>[bookName,()=>{a.change({book:bookName,from:a.i,ordered:a.c.calendarMinutes},'Заказ «'+bookName+'» принят. Заберите его на другой стоянке.');a.pin((a.i+1)%3);}]));
+            if(a.i===a.s.from)return a.menu('Заказали здесь. Рейсы: Северный 09:00, Слобода 13:00, Лесозавод 17:00.',routeNames.flatMap((n,i)=>i===a.i?[]:[[n,()=>a.pin(i)]]));
+            a.change(done,'Библиотекарь снимает резинку с полки. Книга «'+a.s.book+'» добралась до остановки «'+routeNames[a.i]+'».');
+        },
+        build(v,i){const bus=bookBus(v);v.sign('БИБЛИОБУС',0,1.68,.25,1.14,.27);return a=>{bus.visible=inWindow(a.minutes,routeHours[i],60);};}},
+    {id:42,title:'Жетон городской бани',note:'Гардеробщица старой бани выдаёт номерки, которые завсегдатаи узнают на ощупь.',
+        points:[[-209,174,'Сдать пальто в гардероб']],
+        interact(a) {
+            if(a.s.done)return tell(a,'На крючке освободилось место. Гардеробщица снова раскладывает жестяные номерки.');
+            if(a.s.token==null)return a.menu('Сдайте пальто. На жетонах выбиты круглое, треугольное и квадратное отверстия.',[['Получить жетон',()=>{const token=a.day%3;a.change({token},'Вам достался жетон: '+['круглый вырез','треугольный вырез','квадратный вырез'][token]+'. Запомните его на ощупь.');}]]);
+            choose(a,'После парной очки запотели. Найдите свой жетон по краю выреза.',['Гладкий круг','Три угла','Четыре угла'],a.s.token,done,'Гардеробщица подала ваше зимнее пальто.','У этого жетона другой край. Гардеробщица вернула его на стойку.');
+        },
+        build(v){room(v,'ГОРОДСКАЯ БАНЯ','#92978a');table(v,0,-1.6,2.37,.95);const coat=v.mesh(b=>{for(const x of [-.65,0,.65]){b.rod([x,1.9,-2.87],[x,1.9,-2.66],.032,iron);b.box(x,1.46,-2.7,.33,.74,.15,[blue,red,iron][Math.round(x/.65)+1]);}for(let k=0;k<3;k++){disc(b,-.27+k*.29,1.03,-1.52,.087,.018,gold);}},'Пальто и жетоны');return a=>{coat.visible=!a.s.done;};}},
+    {id:43,title:'Сервиз с синей каймой',note:'В бюро проката можно собрать сервиз и увидеть его в окне юбиляра следующим вечером.',
+        points:[[342,-181,'Выбрать посуду в бюро'],[14,-665,'Заглянуть в праздничное окно']],
+        interact(a) {
+            if(a.s.done)return tell(a,'Хозяева подняли синие чашки. На столе тарелки из бюро проката.');
+            if(!a.i&&!a.s.packed) return choose(a,'Заказ на шесть тарелок. В накладной нарисована двойная синяя кайма, на полке три стопки.', ['Один синий ободок','Две синие линии','Белая с цветами'],1,{packed:true,day:a.day},'Шесть одинаковых тарелок отправились к юбиляру в Северный посёлок. Там их накроют завтра вечером.');
+            if(!a.i)return a.menu('Сервиз уже забрали. Завтра с 18:00 накроют стол у окна в Северном.',[['Отметить окно',()=>a.pin(1)]]);
+            if(!a.s.packed)return tell(a,'Юбилей ещё готовят. В бюро проката подбирают одинаковые тарелки.');
+            if(a.day<=a.s.day||!inWindow(a.minutes,1080,300))return a.menu('Праздничный стол накроют вечером после дня выдачи.',[['Прийти к ужину',()=>a.day===a.s.day?tomorrow(a,1080):a.wait(1080)]]);
+            a.change(done,'За стеклом шесть тарелок. На каждой две знакомые синие линии.');
+        },
+        build(v,i){if(i)windowFrame(v,0,1.4,-1.89,2.4,1.8);else{room(v,'ПРОКАТ ПОСУДЫ','#7b979a');shelf(v,0,-2,2.65);}
+            const china=v.mesh(b=>{for(let k=0;k<6;k++){const x=i?(k%3-1)*.54:(Math.floor(k/2)-1)*.82,z=i?-1.53+Math.floor(k/3)*.34:-1.94;
+                const y=i?1:.50+(k%2)*.52;disc(b,x,y,z,.207,.026,white);hoop(b,x,y+.016,z,.18,blue);if(i||k>1)hoop(b,x,y+.017,z,.149,blue);}},'Сервиз с двойной каймой');
+            return a=>{china.visible=!i||(a.s.packed&&a.day>a.s.day&&inWindow(a.minutes,1080,300));};}},
+    {id:44,title:'Стеклотара на ощупь',note:'В пункте приёма различают бутылки по горлышку и рисунку у самого донышка.',
+        points:[[-274,237,'Разобрать ящик стеклотары']],
+        interact(a) {
+            const n=a.s.count||0;
+            if(n===3)return tell(a,'В ящике три ряда местных бутылок. Приёмщица возвращает игроку жестяной жетон залога.');
+            const from=['Молочный комбинат','Завод лимонада','Пивоварня'],which=[2,0,1][n];
+            choose(a,'У молочной тары одно кольцо на дне, у лимонадной два, у пивной три. В этот раз пальцы нашли '+['три кольца','одно кольцо','два кольца'][n]+'. Какой завод?',
+                from,which,{count:n+1,done:n===2},'Верно, '+from[which]+'. '+(n===2?'Ящик заполнен.':'Приёмщица протягивает следующую бутылку.'));
+        },
+        build(v){room(v,'СТЕКЛОТАРА','#8b9380');table(v,0,-1.41,2.35);const rows=Array.from({length:3},(_,k)=>v.mesh(b=>{for(let j=0;j<4;j++)bottle(b,(k-1)*.66,.82,-1.63+j*.15,k);},'Ряд бутылок'));
+            return a=>rows.forEach((m,k)=>{m.position.y=k<(a.s.count||0)?-.29:0;});}},
+    {id:45,title:'Рукоятка по ладони',note:'Помогите мастеру подогнать рукоятку для переплётного шила и отыщите её у заказчика.',
+        points:[[179,296,'Снять мерку в мастерской'],[197,296,'Зайти к переплётчику']],
+        interact(a){
+            if(a.s.done)return tell(a,'При нажиме ладонь теперь лежит на широкой деревянной спинке. Переплётчик шьёт следующий блок.');
+            if(!a.i&&!a.s.measured)return a.menu('На мягкой глине мастер просит переплётчика сомкнуть руку. Глубокая борозда остаётся у основания большого пальца.',[['Снять слепок ладони',()=>a.change({measured:true},'Слепок готов. Ладони нужна широкая опора.')]]);
+            if(!a.i&&!a.s.fitted)return choose(a,'Какую заготовку оставить под эту ладонь?',['Узкую круглую','Широкую со скруглённой спинкой','С острым ребром'],1,{fitted:true},'Мастер закрепил широкую ручку на шиле и передал его в соседнюю переплётную.');
+            if(!a.i)return a.menu('Заказчик работает через несколько дверей по Доковой.',[['Отметить переплётную',()=>a.pin(1)]]);
+            if(!a.s.fitted)return tell(a,'Переплётчик ждёт новую ручку для шила.');
+            a.change(done,'Переплётчик уверенно прокалывает сложенные тетради новым шилом. Точно такая же выемка была на слепке.');
+        },
+        build(v,i){room(v,i?'ПЕРЕПЛЁТНАЯ':'РУКОЯТКИ ПО ЛАДОНИ',i?'#969079':'#81918a');table(v);const worker=v.person(i?4:13,-1.1,-1.65,.65,'mechanic');
+            const handle=v.mesh(b=>{b.ball(0,.9,-1.32,.115,.08,.21,pine);b.rod([0,.9,-1.49],[0,.9,-1.76],.012,iron);},'Широкая рукоятка шила');
+            v.mesh(b=>{if(i)for(let j=0;j<3;j++)book(b,.4,.85+j*.05,-1.27,red);else b.ball(-.35,.85,-1.23,.21,.054,.15,'#a68c72');},'Рабочая заготовка');
+            return a=>{handle.visible=!!a.s.fitted;handle.position.y=i&&a.s.fitted?.035*Math.sin(a.elapsed*4):0;bob(worker,a.elapsed,a.c.dt);};}},
+    {id:46,title:'Два жеста через стекло',note:'Познакомьтесь с однокурсниками на занятии и объяснитесь с одним из них у автобуса.',
+        points:[[260,-242,'Присоединиться к занятию РЖЯ'],[302,-242,'Узнать знакомого в окне автобуса']],
+        interact(a) {
+            if(a.s.done)return tell(a,'Знакомый улыбается за стеклом и ещё раз отвечает жестом благодарности.');
+            if(!a.i)return a.menu('Преподаватель и два ученика показывают «Где?» и «Спасибо». Повторяйте за ними.',[['Потренировать «Где?»',()=>a.change({where:true,gesture:1},'Жест «Где?» выучен.')],['Потренировать «Спасибо»',()=>a.change({thanks:true,gesture:2},'Жест «Спасибо» выучен.')]]);
+            if(!a.s.where||!a.s.thanks)return a.menu('За стеклом однокурсник. Для разговора пригодятся оба жеста с занятия.',[['Отметить курсы',()=>a.pin(0)]]);
+            if(!a.s.asked)return choose(a,'Автобус ещё стоит, но дверь уже закрыта. Спросите, где следующая остановка.', ['Где?','Спасибо'],0,{asked:true,gesture:1},'Однокурсник показывает направо, на остановку за углом.');
+            choose(a,'Как закончить разговор?',['Где?','Спасибо'],1,{done:true,gesture:2},'Вы поблагодарили знакомого через стекло. Он узнал вас с занятия.');
+        },
+        build(v,i){if(!i)room(v,'ЗАНЯТИЯ РЖЯ');else{v.mesh(b=>{b.box(0,1.1,-2.1,3.1,1.2,.18,blue);for(const x of [-1.45,0,1.45]) b.box(x,1.87,-2.1,.065,.92,.18,iron);b.box(0,2.34,-2.1,3.1,.12,.19,white);},'Окна стоящего автобуса');}
+            const teacher=v.person(6,0,i?-2.21:-1.35,Math.PI);
+            if(!i)v.person(12,1,-.2,-.57);
+            return a=>{const waving=a.s.gesture===2;teacher.update(a.c.dt??0,0,false,{conversation:true,handTargets:[null,[.25,waving?.97+.1*Math.sin(a.elapsed*2):.80,-.27]],glance:.12});};}},
+    {id:47,title:'Планетарий в старой водокачке',note:'Сравните февральский показ в куполе с ночным небом снаружи старой водокачки.',
+        points:[[389,-63,'Войти под купол планетария'],[407,-49,'Выйти к смотровому окуляру']],
+        interact(a){
+            if(!a.i&&!a.s.dark)return a.menu('Через щель в ставне на купол падает полоска света. Показывать звёзды пока рано.',[['Помочь механику прикрыть ставню',()=>a.change({dark:true},'Щель закрыта, механический проектор зажёг семь звёзд ковша.')]]);
+            if(!a.i)return a.menu('Проектор рисует четыре звезды чаши и три в ручке. Уличный окуляр настроен на ту же часть неба.',[['Найти окуляр',()=>a.pin(1)]]);
+            if(!a.s.dark)return tell(a,'Сначала посмотрите схему созвездия на куполе.');
+            if(a.minutes>=390&&a.minutes<1110)return a.menu('В окуляре сейчас только дневное небо.',[['Дождаться тёмного неба',()=>a.wait(1190)]]);
+            choose(a,'Какая фигура видна под окулярной сеткой?',['Три в ряд и четыре чашей','Длинный крест','Пятиугольник'],0,done,'Семь настоящих звёзд совпали с проекцией ковша Большой Медведицы.');
+        },
+        build(v,i){const stars=[[0,0],[.32,-.04],[.45,.20],[.16,.26],[-.13,.3],[-.37,.46],[-.6,.43]];
+            if(!i){room(v,'ПЛАНЕТАРИЙ В ВОДОКАЧКЕ','#4c6268',4.4);v.mesh(b=>{b.ball(0,2.73,-1.5,2.15,.76,1.74,'#6e827e');disc(b,0,.53,-1.7,.18,1,iron);b.ball(0,1.13,-1.7,.27,.23,.25,iron);},'Купол и проектор');}
+            else v.mesh(b=>{b.rod([0,.03,-.8],[0,1.4,-.8],.05,iron);b.rod([0,1.3,-.75],[0,1.62,-1.21],.09,iron);},'Смотровой окуляр');
+            const dots=v.mesh(b=>{const k=i?5:1.7;for(const [x,y] of stars)b.ball(x*k,i?7+y*k:1.85+y*k,i?-12:-2.91,.022*k,.022*k,.022*k,white);},'Ковш из семи точек');
+            return a=>{dots.visible=i?(a.minutes<390||a.minutes>=1110):!!a.s.dark;};
+        }},
+    {id:48,title:'Партия районной парикмахерской',note:'Клиент оставляет один ход. При следующем посещении проверьте ответ следующего посетителя.',
+        points:[[220,-197,'Посмотреть на общую шахматную доску']],
+        interact(a){
+            if(!a.s.move)return a.menu('После стрижки очередь за белыми. Начальная позиция: пешку перед королём можно сдвинуть на e4, перед ферзём — на d4.',[['Сыграть e2–e4',()=>a.change({move:'e4',day:a.day},'Белая пешка на e4. Следующий клиент сыграет чёрными.')],['Сыграть d2–d4',()=>a.change({move:'d4',day:a.day},'Белая пешка на d4. Следующий клиент сыграет чёрными.')]]);
+            if(a.day<=a.s.day)return a.menu('Мастер вписал '+a.s.move+' в тетрадь. Следующий игрок записан на утро.',[['Вернуться завтра',()=>tomorrow(a,540)]]);
+            if(!a.s.done)return a.change(done,a.s.move==='e4'?'Чёрные ответили c7–c5. На доске сицилианская защита.':'Чёрные сыграли d7–d5, встав пешкой напротив вашей.');
+            tell(a,'В тетради два хода: '+(a.s.move==='e4'?'1. e4 c5.':'1. d4 d5.')+' Очередь снова за белыми.');
+        },
+        build(v){room(v,'ПАРИКМАХЕРСКАЯ','#839a94');table(v);v.mesh(b=>{for(let j=0;j<64;j++)b.box((j%8-3.5)*.085,.82,-1.34+(Math.floor(j/8)-3.5)*.085,.085,.013,.085,(j+Math.floor(j/8))%2?pine:paper);},'Шахматная доска');
+            const pieces=[0,1].map(side=>Array.from({length:8},(_,f)=>{const c=side?iron:white,z=-1.34+(side?2.5:-2.5)*.085;
+                v.mesh(b=>{const x=(f-3.5)*.085;disc(b,x,.85,z+(side?.085:-.085),.029,.04,c);b.ball(x,.89,z+(side?.085:-.085),.022,.030+(3-Math.abs(3-f))*.01,.022,c);},'Фигура');
+                return v.mesh(b=>{const x=(f-3.5)*.085;disc(b,x,.845,z,.028,.03,c);b.ball(x,.872,z,.021,.022,.021,c);},'Пешка');}));
+            return a=>{for(let f=0;f<8;f++){pieces[0][f].position.z=(a.s.move==='e4'&&f===4||a.s.move==='d4'&&f===3)?.17:0;pieces[1][f].position.z=a.day>a.s.day&&(a.s.move==='e4'?f===2:f===3)?-.17:0;}};
+        }},
+    {id:49,title:'Настройщик баянов',note:'Подводите язычок к эталону и слушайте, как замедляется биение двух близких нот.',
+        points:[[150,-310,'Подобрать пару язычков']],
+        interact(a){
+            const offset=a.s.offset??8;
+            const play=n=>{a.sound(440,1.3);a.sound(440+n,1.3);};
+            a.menu('Эталон — ля. Второй язычок '+(offset===0?'звучит в унисон.':'даёт '+Math.abs(offset)+' биений за секунду.')+' Сравните ноты и подведите строй.',[
+                ['Сыграть вместе',()=>play(offset)],
+                ...[-2,2].map(step=>[step<0?'Опустить на 2 Гц':'Поднять на 2 Гц',()=>{const n=Math.max(-12,Math.min(12,offset+step));play(n);a.change({offset:n,done:n===0},n===0?'Биения исчезли. Голоса баяна настроены в унисон.':'Слышно '+Math.abs(n)+' биений за секунду.');}])]);
+        },
+        build(v){room(v,'НАСТРОЙКА БАЯНОВ');table(v);const bellows=v.mesh(b=>{for(let j=0;j<12;j++)b.box((j-5.5)*.052,1.04,-1.3,.048,j%2?.39:.34,.29,j%2?red:iron);for(const x of [-.37,.37]){b.box(x,1.04,-1.3,.14,.4,.33,iron);for(let j=0;j<7;j++)b.ball(x,.89+j*.05,-1.127,.013,.013,.013,paper);}},'Баян на стенде');
+            return a=>{bellows.scale.x=1+.035*Math.sin(a.elapsed*(a.s.offset===0?1:2));};}},
+    {id:50,title:'Попугай по старому адресу',note:'Таксисты ещё зовут новую ветстанцию по прежнему назначению здания. Спросите о странном вызове.',
+        points:[[18,120,'Спросить у таксиста старый адрес'],[340,237,'Встретить пассажира у ветстанции']],
+        interact(a) {
+            if(a.s.done)return tell(a,'Попугай выглядывает из шерстяной шапки. Водитель записал новый адрес ветстанции.');
+            if(!a.i)return a.menu('Водитель: «Вызов к старому вытрезвителю, только пассажир говорит, что у него кто-то чирикает в шапке».',[['Сверить адрес с новой вывеской',()=>{a.change({ride:true},'На улице Корабелов по этому адресу работает ветстанция. Водитель повёз пассажира туда.');a.pin(1);}]]);
+            if(!a.s.ride)return tell(a,'Дежурный ветеринар готовит переноску и ждёт пассажира из таксопарка.');
+            a.menu('На вывеске «Ветеринарная станция». У мужчины в шапке кто-то шевелится.',[['Поднести переноску к шапке',()=>{effect(a,[1500,1900,1600],.09,.13);a.change(done,'Из шерстяной шапки высунулась зелёная голова. Пассажир привёз попугая по правильному адресу.');}]]);
+        },
+        build(v,i){if(!i){v.sign('СТОЛ ЗАКАЗОВ',0,1.53,-1.0,1.2,.25);return;}
+            room(v,'ВЕТЕРИНАРНАЯ СТАНЦИЯ','#899786');const customer=v.person(11,.48,-1.34,.13);
+            const pet=v.mesh(b=>{b.ball(0,0,0,.12,.16,.10,'#709b63');b.ball(0,.13,.04,.083,.088,.078,'#bcc376');b.ball(0,.12,.11,.04,.035,.04,gold);b.box(0,-.16,-.035,.055,.22,.04,'#507d6d');},'Попугай');
+            const cap=v.mesh(b=>b.ball(.43,1.02,-1.06,.16,.115,.16,red),'Шерстяная шапка');
+            return a=>{customer.root.visible=cap.visible=!!a.s.ride;pet.visible=!!a.s.done;pet.position.set(.43,1.13+Math.sin(a.elapsed*3)*.017,-1.06);if(a.s.ride)bob(customer,a.elapsed,a.c.dt);};
+        }}
+];
+module.exports=institutions;
+
+},
+"game/kanalsk-leisure-tools.js": function(require, module, exports) {
+'use strict';
+
+const wood = '#996e4a', steel = '#59656a', cream = '#e8dfc4', snow = '#d9e5e8';
+const red = '#bc594d', green = '#568776', blue = '#526f94', yellow = '#d3ad58';
+const clamp = (x, min=0, max=1) => Math.max(min,Math.min(max,x));
+const since = (a,key='at') => Number.isFinite(a.s[key]) ? Math.max(0,a.elapsed-a.s[key]) : Infinity;
+const entry = (id,title,note,points,interact,build) => ({id,title,note,points,interact,build});
+const option = (label,run) => [label,run];
+
+function part(v,name,draw,x=0,y=0,z=0) {
+    const m=v.mesh(draw,name);
+    m.position.set(x,y,z);
+    return m;
+}
+function plaque(v,text,x=0,z=-1.45,width=1.5) {
+    part(v,'Столб с табличкой',b=>b.box(x,.72,z,.075,1.44,.07,wood));
+    return v.sign(text,x,1.33,z+.045,width,.31);
+}
+function bench(v,w=1.7,x=0,z=-1.15,height=.88) {
+    return part(v,'Рабочий стол',b=>{
+        b.box(x,height,z,w,.08,.76,wood);
+        for(const dx of [-1,1]) for(const dz of [-1,1])
+            b.box(x+dx*(w/2-.09),height/2,z+dz*.27,.06,height,.06,steel);
+    });
+}
+function flag(v,x,z,color,letter) {
+    part(v,'Вешка',b=>{
+        b.rod([x,0,z],[x,1.3,z],.025,wood);
+        b.tri([x,1.3,z],[x+.36,1.2,z],[x,1.04,z],color);
+    });
+    if(letter)v.sign(letter,x,.8,z+.035,.25,.21);
+}
+function seat(b,x,y,z,color=wood) {
+    b.box(x,y,z,.45,.08,.45,color);
+    b.box(x,y+.22,z-.19,.45,.43,.06,color);
+}
+function boat(b,x,y,z,k=1) {
+    b.ball(x,y+.11*k,z, .58*k,.29*k,1.30*k,blue);
+    b.box(x,y+.28*k,z+.1*k,.46*k,.15*k,.83*k,cream);
+    b.box(x,y+.47*k,z,.34*k,.28*k,.38*k,red);
+    b.box(x,y+.5*k,z+.2*k,.26*k,.09*k,.025*k,'#384b50');
+    b.rod([x,y+.4*k,z-.33*k],[x,y+.67*k,z-.33*k],.052*k,steel);
+}
+function figure(b,x,y,z,k,color,arm=0) {
+    b.rod([x,y+.17*k,z],[x,y+.38*k,z],.071*k,color);
+    b.ball(x,y+.48*k,z,.15*k,.17*k,.15*k,cream);
+    for(const sign of [-1,1]){
+        b.rod([x+sign*.04*k,y+.17*k,z],[x+sign*.07*k,y,z+.02*k],.035*k,steel);
+        b.rod([x+sign*.05*k,y+.34*k,z],[x+sign*.14*k,y+(.19+(sign>0?arm:0))*k,z],.028*k,color);
+    }
+}
+function result(a,patch,text,notes=[]) {
+    notes.forEach((hz,i)=>a.sound(hz,.17,i*.16));
+    a.change(patch,text);
+}
+function go(a,next,patch,text) {
+    a.change(patch,text);
+    a.pin(next);
+}
+function choices(a,body,labels,select) {
+    return a.menu(body,labels.map((label,i)=>[label,()=>select(i)]));
+}
+module.exports={wood,steel,cream,snow,red,green,blue,yellow,clamp,since,entry,option,part,plaque,bench,flag,seat,boat,figure,result,go,choices};
+
+},
+"game/kanalsk-mysteries.js": function(require, module, exports) {
+'use strict';
+const {wood,steel,cream,snow,red,green,blue,yellow,clamp,since,entry,option,part,plaque,bench,figure,result,go,choices}=require('./kanalsk-leisure-tools.js');
+
+const twoNumbers=entry(81,'Дом с двумя номерами','Уличный адрес не совпадает с дворовым. Сверьте номера и присмотритесь к стыку кладки.',
+    [[60.7,-2,'Прочитать уличный адрес'],[78.9,-1.4,'Проверить номер со двора'],[69.3,6.2,'Осмотреть шов кладки']],a=>{
+        if(a.i<2)return go(a,a.i===0?1:2,{[a.i?'yard':'street']:true},a.i?'На дворовой стороне старинная табличка «7 по Гончарному».':'Синяя табличка говорит «Канальная, 13».');
+        if(!a.s.yard||!a.s.street)return a.menu('Шов делит фасад надвое. Для сравнения понадобятся оба адреса.',[option('К непрочитанной табличке',()=>a.pin(a.s.street?1:0))]);
+        choices(a,'По левую сторону шва кирпич уложен тычком, справа ложком. У каждого края заложен свой дверной проём. Почему два адреса?', ['Раньше здесь стояли два отдельных дома','Номер постоянно меняли из-за опечатки'],k=>a.change({solved:k===0},k?'Старый двор на обороте плана по-прежнему носит имя Гончарного.':'Две постройки сшили дворовым переходом и оштукатурили одним фасадом.'));
+    },(v,i)=>{
+        if(i<2){const east= i?-.98:1.82;
+            v.sign(i?'ГОНЧАРНЫЙ · 7':'КАНАЛЬНАЯ · 13',east,1.91,0,1.16,.31,i?Math.PI/2:-Math.PI/2);
+            return;
+        }
+        part(v,'Стык двух кладок',b=>{for(let row=0;row<6;row++)for(let j=0;j<4;j++){
+            const w=j<2?.20:.34,x=j<2?-.36+j*.19:.12+(j-2)*.33;
+            b.box(x+(row%2)*.024,.44+row*.14,-1.61,w-.013,.123,.06,j<2?'#9b7868':'#a28470');}});
+    });
+
+const reflection=entry(82,'Свет в глухой стене','Придите к нише перед сумерками, затем найдите окно, отражение которого видно из прохода.',
+    [[-140,-5,'Подойти к застеклённой нише'],[-131,-1,'Посмотреть вдоль стены']],a=>{
+        const bright=a.minutes>=1020||a.minutes<390;
+        if(!a.i)return a.menu(bright?'В нише горит прямоугольник. Когда отходишь в сторону, он соскальзывает с тёмной рамы.':'Пока в нише пусто. Хорошо видны стекло и неглубокое кирпичное дно.',[
+            option('Посмотреть под острым углом',()=>go(a,1,{checked:true},'Заметна вторая, более слабая, кромка света.')),
+            option(bright?'Дождаться дневного света':'Дождаться сумерек',()=>a.wait(bright?840:1025))]);
+        choices(a,'Отсюда видны ниша и похожее окно на другой стороне. Где источник?', ['В комнате за заводской стеной','В окне напротив'],k=>a.change({solved:k===1},k?'Если закрыть дальнее окно ладонью, отражение сразу исчезает.':'За стеклом виден раствор сплошной стены. Посмотрите на противоположный корпус.'));
+    },(v,i)=>{
+        if(i){plaque(v,'ОКНО СЧЁТНОЙ КОНТОРЫ',-.65,-1.1,1.8);return;}
+        part(v,'Рама глухой ниши',b=>{b.box(-.98,1.85,-.28,.13,1.17,.81,steel);b.box(-.90,1.85,-.28,.035,.99,.66,'#83959c');});
+        const glow=part(v,'Отражённый свет',b=>b.box(-.873,1.85,-.27,.018,.64,.42,'#efcb88'));
+        return a=>{const dx=a.c.player.x-v.root.position.x,dz=a.c.player.z-v.root.position.z;
+            glow.visible=(a.minutes>=1020||a.minutes<390)&&dx>-.75&&Math.abs(dz)<3.9;glow.position.z=clamp(dz*.12,-.19,.19);};
+    });
+
+const cups=entry(83,'Чья кружка звенит','Три эмалированные кружки. На ручке одной осталось едва заметное колечко.',
+    [[503.12,-1.08,'Проверить кружки на слух','canteen']],a=>{
+        const key=((a.day+1)%3), opts=[0,1,2].map(k=>option('Слегка качнуть кружку '+(k+1),()=>{
+            a.sound(503,.14);if(k===key){a.sound(912,.09,.11);a.sound(837,.11,.22);}
+            a.change({tapped:k,at:a.elapsed},k===key?'После глухого стука слышно два тонких позвякивания.':'Один короткий эмалевый стук.');
+        }));
+        opts.push(option('Назвать хозяйскую кружку',()=>choices(a,'Которую отдать хозяину?', ['Первую','Вторую','Третью'],k=>a.change({solved:k===key},k===key?'Хозяин сразу узнал колечко от старого брелока на ручке.':'Рабочий покачал головой. Эту ручку ничего не задевает.'))));
+        a.menu('У всех трёх одинаковый зелёный ободок. Хозяин просит прислушаться к звуку после первого удара.',opts);
+    },v=>{
+        bench(v,1.3);
+        const mugs=[0,1,2].map(k=>part(v,'Эмалированная кружка',b=>{
+            b.rod([0,0,0],[0,.16,0],.089,cream);b.rod([0,.15,0],[0,.166,0],.092,green);
+            b.ball(.109,.087,0,.075,.105,.023,steel);b.ball(.111,.088,.01,.043,.065,.018,cream);},(k-1)*.33,.93,-1.04));
+        const ring=part(v,'Колечко брелока',b=>{b.ball(0,0,0,.045,.059,.013,steel);b.ball(0,0,.009,.024,.037,.008,cream);});
+        return a=>{const key=(a.day+1)%3,t=Math.min(2,since(a));ring.position.set((key-1)*.33+.144,.986,-1.02);
+            mugs.forEach((m,k)=>m.rotation.z=k===a.s.tapped?Math.sin(t*24)*Math.exp(-t*6):0);};
+    });
+
+const handbill=entry(84,'Афиша на двух воротах','Когда створки закрыты, половинки старой афиши складываются в название клуба.',
+    [[-150,-57,'Присмотреться к воротам']],a=>{
+        const phase=(a.elapsed%18), aligned=phase>=8&&phase<12;
+        if(!aligned)return a.menu('На левой створке «РЕЧ…», на правой «…НИК». Сторож сводит ворота, когда во дворе закончилась погрузка.',[
+            option('Попросить свести створки для чтения',()=>a.change({closed:a.elapsed+12},'Сторож притянул обе створки на несколько секунд.')),
+            ...(a.s.closed>a.elapsed?[option('Прочитать весь заголовок',()=>a.change({read:true},'«Речник» приглашал на танцы в малый зал по субботам.'))]:[])]);
+        a.change({read:true},'Целый заголовок: «КЛУБ РЕЧНИК». Ниже рукой дописано «малый зал».');
+    },v=>{
+        const leaves=[-1,1].map(side=>{
+            const g=v.group('Створка ворот');g.position.set(side*1.15,0,-1.55);
+            const mesh=part(v,'Доски створки',b=>{for(let k=0;k<5;k++)b.box(-side*(k+.5)*.23,1.03,0,.224,2.05,.1,green);
+                b.box(-side*.81,1.29,.064,.67,.49,.024,cream);});g.add(mesh);
+            const half=v.sign(side<0?'РЕЧ':'НИК',-side*.81,1.31,.081,.65,.25);g.add(half);
+            return g;
+        });
+        return a=>{const t=a.elapsed%18,open=a.s.closed>a.elapsed?0:t<8?1-clamp((t-4)/4):t<12?0:clamp((t-12)/3);
+            leaves.forEach((g,k)=>g.rotation.y=(k?1:-1)*open*1.23);};
+    });
+
+const phrases=['В этом доме нас всегда ждали','Снег в ту зиму лежал по окна','Берегите рябину у подъезда'];
+const wallpaper=entry(85,'Письмо под обоями','Три слоя бумаги хранят записки жильцов. Под стекло останется та, которую выберут хозяева.',
+    [[5.9,-.95,'Приподнять край обоев','house']],a=>{
+        const n=a.s.layer??0;
+        const messages=['1968 · «Переехали в субботу. Батарея тёплая».','1987 · «Здесь росла Маша. Стул для отметок у окна».','2004 · «Краску для кухни выбрала бабушка».'];
+        if(n<3)return a.menu('Снимают слой '+(n+1)+' из трёх. Надпись лежит на обороте.',[option('Развернуть бумагу',()=>a.change({layer:n+1},messages[n]))]);
+        if(!a.s.extra)return choices(a,'Какую строку добавить в 2022 году?',phrases,k=>a.change({extra:phrases[k]},'Ваша строка легла рядом со старыми.'));
+        choices(a,'Хозяева предлагают выбрать одну записку для рамки в прихожей.', [...messages,a.s.extra],k=>a.change({framed:k+1},'Под стеклом оставили: '+([...messages,a.s.extra][k])));
+    },v=>{
+        const layers=['#d5bf97','#9cb0a0','#bd9c96'].map((col,k)=>part(v,'Слой обоев',b=>{b.box(0,1.26,-.75-k*.012,.95+(2-k)*.12,.97+(2-k)*.15,.02,col);
+            for(let j=-2;j<=2;j++)b.rod([j*.17-.05,.95,-.733-k*.012],[j*.17+.05,1.54,-.733-k*.012],.009,cream);}));
+        const framed=v.sign('СЕМЕЙНАЯ ЗАПИСКА',0,1.30,-.73,1.1,.39);
+        const notes=['Переехали в субботу','Здесь росла Маша','Краску выбрала бабушка',...phrases].map(txt=>v.sign(txt,0,1.30,-.704,.97,.26));
+        return a=>{layers.forEach((m,k)=>m.visible=k>=(a.s.layer??0));framed.visible=!!a.s.framed;
+            notes.forEach((m,k)=>m.visible=a.s.framed===4?(k===3+phrases.indexOf(a.s.extra)):k===a.s.framed-1);};
+    });
+
+const cabinet=entry(86,'Шкаф длиннее комнаты','Сверьте размеры дверей с бабушкиным шкафом. След на потолке подскажет, как он сюда попал.',
+    [[7.47,-4.80,'Измерить шкаф и комнату','house']],a=>{
+        const opts=[
+            option('Приложить рулетку к шкафу',()=>a.change({width:true},'Цельная боковина 2,42 м. Глубина 92 см. Задняя стенка без разъёма.')),
+            option('Промерить дверной проём',()=>a.change({door:true},'В самой широкой двери всего 82 см. Шкаф в неё не проходит.')),
+            option('Осмотреть потолок вместе со столяром',()=>a.change({trace:true},'Между комнатами на потолке проступила длинная полоса старой побелки.'))];
+        if(a.s.width&&a.s.trace&&a.s.door)opts.push(option('Восстановить старую планировку',()=>choices(a,'Когда шкаф попал в квартиру?', ['Его внесли до установки перегородки','Его вынесли через боковую дверь'],k=>a.change({solved:k===0},k?'Следов бокового проёма в несущей стене нет.':'Столяр узнаёт ширму, которую заменил перегородкой уже после переезда.'))));
+        a.menu('Шкаф пахнет воском. Рядом столяр с мерной рулеткой.',opts);
+    },v=>{
+        part(v,'Старый двустворчатый шкаф',b=>{b.box(-.05,1.04,-1.59,2.34,2.08,.64,wood);for(const side of [-1,1]){
+            b.box(side*.57,1.07,-1.255,1.09,1.94,.055,'#856347');b.rod([side*.105,.98,-1.203],[side*.105,1.11,-1.203],.011,steel);}});
+        const scar=part(v,'След прежней перегородки',b=>b.box(0,2.75,-.03,2.5,.025,.12,'#c9bba5'));
+        return a=>scar.visible=!!a.s.trace;
+    });
+
+const melodyPoints=[[-41.5,9,'Прислушаться к решётке первого этажа'],[-47.5,-2.95,'Прислушаться на верхней площадке','stairs'],[8.8,2.85,'Сравнить мелодию у кухни','house']];
+const ventilation=entry(87,'Мелодия в вентиляции','По пятницам мелодию слышно из одной вентиляционной шахты. Ошибка на четвёртой ноте выдаёт пианиста.',
+    melodyPoints,a=>{
+        const wd=a.day%7,open=wd===0&&a.minutes>=1080&&a.minutes<1260;
+        if(!open){
+            const days=(7-wd)%7||(a.minutes>=1260?7:0),automaticallyNext=a.minutes>1080?1:0;
+            return a.menu('Репетиция по пятницам с 18:00 до 21:00.',[option('Дождаться пятницы · 18:00',()=>a.wait(1080,Math.max(0,days-automaticallyNext)))]);
+        }
+        [330,392,440,415,440,392].forEach((f,j)=>a.sound(f,.2,j*.3));
+        const heard=(a.s.heard??0)|(1<<a.i),opts=[];
+        for(let i=0;i<3;i++)if(!(heard&(1<<i)))opts.push(option(melodyPoints[i][2],()=>a.pin(i)));
+        if(heard===7)opts.push(option('Назвать общий признак',()=>choices(a,'Почему это один пианист?', ['Одна и та же запинка на четвёртой ноте','Во всех комнатах стоят одинаковые рояли'],k=>a.change({solved:k===0},k?'На нижней площадке вовсе нет инструмента.':'Через шахту доносится одна и та же ошибочная нота и поправка. Пианист машет с кухни.'))));
+        a.change({heard},'Из решётки слышна фраза. На четвёртой ноте пианист поправился.');
+        a.menu('Вы услышали '+[1,2,4].filter(n=>heard&n).length+' из трёх отголосков.',opts);
+    },(v,i)=>{const vent=part(v,'Решётка общего вентиляционного канала',b=>{b.box(0,1.9,0,.48,.31,.052,steel);
+        for(let n=0;n<5;n++)b.box(0,1.79+n*.053,.046,.40,.018,.02,cream);});
+        if(!i){vent.rotation.y=-Math.PI/2;vent.position.x=1.44;}
+        else vent.position.set(-.64,0,i===1?-1.16:-.72);
+        if(i===2){part(v,'Клавиши пианино',b=>{b.box(-.62,.63,-1.29,1.32,1.24,.39,wood);for(let k=0;k<15;k++)b.box(-1.18+k*.081,.83,-1.01,.075,.026,.29,cream);});}
+    });
+
+const brick=entry(88,'Перевёрнутое клеймо','Кирпич на заводе и кирпич у дачника несут одну ошибку мастера. Снимите отпечаток и сравните.',
+    [[-140.3,11,'Снять оттиск с заводского кирпича'],[396,-54,'Сравнить клеймо у дачного дома']],a=>{
+        if(!a.i)return go(a,1,{rubbing:true},'На бумаге оттиск косой перевёрнутой «Я» и две точки справа.');
+        if(!a.s.rubbing)return a.menu('Под крыльцом виден кирпич с двумя точками. Хозяин предлагает сравнить его с заводским.',[option('Найти стену литейной',()=>a.pin(0))]);
+        choices(a,'На дачном кирпиче клеймо смотрит в стену. Как приложить бумагу?', ['Лицевой стороной к глине','Развернуть оттиск вверх ногами'],k=>a.change({solved:k===0},k?'Точки не совпали. Верните оттиск к лицу кирпича.':'Обе точки совпали. Хозяин помнит, как отец привёз целый воз после разбора заводской трубы.'));
+    },(v,i)=>{
+        part(v,'Кирпич с клеймом',b=>{for(let row=0;row<3;row++)for(let j=0;j<5;j++)b.box((j-2+(row%2)*.25)*.26,.13+row*.12,-1.02,.245,.108,.17,row%2?'#a47561':'#986754');
+            const z=-.927;b.rod([-.13,.27,z],[-.13,.37,z],.009,cream);b.rod([-.13,.37,z],[-.04,.37,z],.009,cream);
+            b.rod([-.04,.37,z],[-.04,.322,z],.009,cream);b.rod([-.04,.322,z],[-.13,.322,z],.009,cream);b.rod([-.13,.322,z],[-.04,.27,z],.009,cream);
+            for(const x of [.04,.08])b.ball(x,.34,z,.016,.016,.011,cream);
+            if(i)b.box(0,.47,-1.02,1.55,.105,.39,wood);
+        });
+    });
+
+const plans=entry(89,'Двор между двумя кальками','Совместите два плана на световом столе, а потом отыщите живое дерево прежнего двора.',
+    [[97.2,.74,'Свести кальки на световом столе','dispatch'],[-155,21.5,'Найти дерево под стеклом']],a=>{
+        if(a.i){
+            if(!a.s.matched)return a.menu('За стеклом растёт дерево. Как здесь оказался двор?', [option('Сверить планы в архиве',()=>a.pin(0))]);
+            return a.change({found:true},'На старой кальке точка у ограды совпала со стволом. Когда над двором вырос цех, рабочие оставили дереву стеклянную крышу.');
+        }
+        const r=a.s.angle??0;
+        a.menu('Калька верхнего этажа повернута на '+r*90+'°. Сверьте треугольный дымоход и выступ конторы.',[
+            option('Повернуть кальку на четверть',()=>a.change({angle:(r+1)%4},(r+1)%4===3?'Контуры дымохода и конторы точно совпали.':'Один из ориентиров выходит за стену.')),
+            option('Обвести внутренний двор',()=>r===3?go(a,1,{matched:true},'Внутри корпуса появился старый двор. Его дерево до сих пор стоит между фермами.'):a.change({},'Линии старого двора упираются в стены. Сначала поверните верхний лист.'))]);
+    },(v,i)=>{
+        if(i){part(v,'Дерево под остеклённым фонарём',b=>{b.rod([0,0,-1.45],[0,2.35,-1.45],.12,wood);
+            for(let n=0;n<8;n++){const ang=n*2.4;const x=Math.sin(ang)*.72,z=-1.45+Math.cos(ang)*.6;b.rod([0,1.3+n*.07,-1.45],[x,2+n*.09,z],.04,wood);b.rod([x,2+n*.09,z],[x*1.1,2.5+n*.07,z-.08],.017,wood);}
+            for(const x of [-1,1]){b.rod([x,0,-2],[x,2.9,-2],.035,steel);b.rod([x,2.9,-2],[0,3.36,-2],.031,steel);b.rod([x,2.9,-.9],[0,3.36,-.9],.031,steel);}
+            b.rod([0,3.36,-.9],[0,3.36,-2],.04,steel);});
+            const glass=new v.T.Mesh(new v.T.BoxGeometry(2.08,.045,1.4),new v.T.MeshLambertMaterial({color:'#b2d1da',transparent:true,opacity:.40,depthWrite:false}));glass.position.set(0,3,-1.46);v.root.add(glass);v.resource?.(glass.geometry);v.resource?.(glass.material);return;
+        }
+        bench(v,1.35);const shape=(b,c,y)=>{for(const [x,z,w,d] of [[0,-.22,.70,.025],[-.34,0,.025,.46],[0,.20,.70,.025],[.34,.08,.025,.24],[.22,-.11,.025,.20],[.28,-.02,.13,.025]])b.box(x,y,z,w,.012,d,c);};
+        part(v,'Основание светового стола',b=>{b.box(0,.945,0,.99,.05,.64,cream);shape(b,blue,.984);},0,0,-1.14);
+        const layer=part(v,'Верхняя калька',b=>shape(b,red,0),0,.993,-1.14);
+        return a=>layer.rotation.y=((a.s.angle??0)+1)*Math.PI/2;
+    });
+
+const emblem=entry(90,'Герб из трёх пятен','Три фрагмента на удалённых стенах образуют знак спартакиады, если смотреть через окно фотографа.',
+    [[-135,-54,'Посмотреть в окно фотографа'],[-136.3,-61,'Осмотреть красный фрагмент'],[-133.2,-66,'Осмотреть синий фрагмент'],[-135,-71,'Осмотреть золотой фрагмент']],a=>{
+        if(a.i){const seen=(a.s.seen??0)|(1<<(a.i-1));
+            return go(a,0,{seen},['','На стене дуга, похожая на левый край вымпела.','Синяя полоса идёт вниз с целого этажа.','Золотая звезда разорвана у основания.'][a.i]);}
+        const cues=['Сместиться к левой стойке','Встать на латунную отметку','Подойти к правой стойке'];
+        choices(a,'Под рамой три потёртых места. С какой точки проверим рисунок?',cues,k=>{
+            if(k!==1)return a.change({aim:k},'Из этого угла фрагменты расходятся по высоте. Сведите их по меткам на раме.');
+            result(a,{aim:1,solved:true},'Через раму три стены сложились в щит со звездой. На подоконнике надпись «Первая заводская спартакиада».',[392,494,587]);
+        });
+    },(v,i)=>{
+        if(i){part(v,'Отколовшийся кусок штукатурки',b=>{b.box(-.46,.032,.37,.32,.06,.20,'#a49c8b');b.box(-.48,.069,.37,.20,.012,.13,[red,blue,yellow][i-1]);});return;}
+        // All three outlines are scaled along rays from the actual eye mark.
+        part(v,'Рама фотографа и отметка',b=>{
+            for(const x of [-.94,.94])b.box(x,1.65,-1.42,.09,1.20,.16,wood);
+            for(const y of [1.05,2.25])b.box(0,y,-1.42,1.98,.09,.17,wood);b.ball(0,.018,.01,.24,.035,.24,yellow);
+        });
+        const sections=[{d:7,col:red,x:-.24,y:0,lines:[[-.47,.31,-.47,-.12],[-.47,-.12,0,-.47]]},
+            {d:12,col:blue,x:.23,y:0,lines:[[.47,.31,.47,-.12],[.47,-.12,0,-.47]]},
+            {d:17,col:yellow,x:0,y:.31,lines:[[-.47,.31,-.1,.31],[-.10,.31,0,.46],[0,.46,.1,.31],[.1,.31,.47,.31]]}];
+        for(const s of sections)part(v,'Фрагмент старой росписи',b=>{
+            const scale=s.d/3.1;
+            if(s.col===yellow){b.box(0,1.65+.37*scale,-s.d-.2,1.13*scale,.24*scale,.20,'#a6a39a');
+                for(const x of [-.54,.54])b.box(x*scale,(1.65+.3*scale)/2,-s.d-.3,.17,1.65+.3*scale,.20,steel);}
+            else {const h=1.65+.32*scale;b.box((s.col===red?-.39:.39)*scale,h/2,-s.d-.2,.24*scale,h,.18,s.col===red?'#b89d87':'#96a1a1');}
+            for(const [x,y,X,Y] of s.lines){
+                b.rod([scale*x,1.65+scale*y,-s.d-.07],[scale*X,1.65+scale*Y,-s.d-.07],.071*scale,'#a89f92',true);
+                b.rod([scale*x,1.65+scale*y,-s.d],[scale*X,1.65+scale*Y,-s.d],.037*scale,s.col,true);
+            }
+        });
+    });
+module.exports=[twoNumbers,reflection,cups,handbill,wallpaper,cabinet,ventilation,brick,plans,emblem];
+
+},
+"game/kanalsk-nature.js": function(require, module, exports) {
+'use strict';
+
+const {pine,iron,white,paper,disc,hoop,effect,tell,choose,tomorrow} = require('./kanalsk-neighbor-tools.js');
+const snow='#cbd5d5',shadow='#95a4a6',berry='#b65b48',bark='#695e4f',done={done:true};
+const morning=m=>m>=350&&m<=610;
+const night=m=>m>=1020||m<=330;
+
+function tree(v,x,z,birch=false){
+    return v.mesh(b=>{
+        const col=birch?'#cad0c3':bark;
+        b.rod([x,0,z],[x+.05,1.9,z+.06],.105,col);
+        for(let k=0;k<8;k++){
+            const angle=k*2.4,dx=Math.cos(angle),dz=Math.sin(angle),h=1.25+k*.12;
+            b.rod([x+.04,h,z],[x+.72*dx,h+.57,z+.72*dz],.036,col);
+            b.rod([x+.72*dx,h+.57,z+.72*dz],[x+1.02*dx,h+.98,z+1.02*dz],.016,col);
+            b.rod([x+.52*dx,h+.42,z+.52*dz],[x+.60*dx+.20*dz,h+.85,z+.60*dz-.2*dx],.013,col);
+        }
+        if(birch)for(let k=0;k<7;k++)b.box(x-.03,.3+.217*k,z+.104,.11,.023,.016,bark);
+    },birch?'Берёза':'Рябина');
+}
+
+function paw(b,x,z,r=.065) {
+    b.ball(x,.022,z,r,.012,r*.80,shadow);
+    for(let j=-1;j<=1;j++)b.ball(x+.67*j*r,.021,z+.82*r-Math.abs(j)*.20*r,r*.29,.011,r*.41,shadow);
+}
+
+function skyDot(b,x,y,z,r,tint){b.ball(x,y,z,r,r,.06,tint);}
+const rowanAddresses=['двор дома № 17','Рябиновый бульвар','сквер Полярников'];
+const haloReady=a=>morning(a.minutes)&&(a.c.weather?.id==='clear')&&(a.c.weather?.temperature??0)<-.5;
+function rollers(a){return a.c.weather?.id==='wind'||(a.day%3===1&&a.minutes<1020);}
+function windRow(a){return (a.c.weather?.gustZ??0)>(a.c.weather?.gustX??0)?1:0;}
+
+const nature=[
+    {id:51,title:'Рябиновый маршрут свиристелей',note:'Три посадки рябины образуют маршрут. Птицы переходят к следующей на новый игровой день.',
+        points:[[-58,17,'Проверить рябину у дома № 17'],[321,-109,'Осмотреть Рябиновый бульвар'],[-91,-633,'Посмотреть кусты в сквере']],
+        interact(a){
+            const flock=a.day%3;
+            if(a.i!==flock)return a.menu('Под деревом сбитые ягоды и птичьи следы. Сегодня стая кормится в другом месте.',[['Наметить следующую посадку',()=>a.pin(flock)]]);
+            if(a.s.last===a.i&&a.s.day===a.day)return a.menu('Сегодня птицы здесь. Завтра они оберут кисти и уйдут дальше.',[['Отметить следующую рябину',()=>a.pin((a.i+1)%3)],['Дождаться нового дня',()=>tomorrow(a,495)]]);
+            const seen=(a.s.seen||0)|(1<<a.i);effect(a,[1680,2050,1810],.09,.13);
+            a.change({seen,last:a.i,day:a.day,done:seen===7},'Свиристели клюют ягоды: '+rowanAddresses[a.i]+'. '+(seen===7?'Прослежен весь маршрут трёх посадок.':'Следующая посадка — '+rowanAddresses[(a.i+1)%3]+'.'));
+        },
+        build(v,i){
+            tree(v,0,-1.9);
+            const fruit=v.mesh(b=>{for(let j=0;j<14;j++){const t=j*2.4,x=Math.cos(t)*.83,z=-1.9+Math.sin(t)*.83,y=2.12+j%3*.24;for(let k=0;k<5;k++)b.ball(x+Math.cos(k)*.055,y-k%2*.055,z+Math.sin(k)*.055,.035,.035,.035,berry);}},'Кисти рябины');
+            const crumbs=v.mesh(b=>{for(let k=0;k<16;k++)b.ball(Math.sin(k*5)*1.13,.04,-1.75+Math.cos(k*3)*.91,.026,.022,.026,berry);},'Сбитые ягоды');
+            const flock=Array.from({length:6},(_,j)=>v.mesh(b=>{b.ball(0,0,0,.082,.065,.12,'#ac9683');b.ball(0,.065,.072,.059,.058,.059,'#ad9988');b.tri([-.028,.075,.06],[0,.15,.015],[.032,.085,.082],bark);b.box(0,.0,-.13,.045,.023,.084,'#dfb54f');},'Свиристель '+(j+1)));
+            return a=>{const current=a.day%3===i;fruit.visible=current||a.day===0||i===(a.day+1)%3;crumbs.visible=!fruit.visible||current;
+                flock.forEach((m,j)=>{m.visible=current;const t=j*2.4;m.position.set(Math.cos(t)*.68,2.2+(j%3)*.23+Math.max(0,Math.sin(a.elapsed*2+j)-.77)*.23,-1.9+Math.sin(t)*.68);m.rotation.y=t;m.rotation.x=Math.max(0,Math.sin(a.elapsed*3+j))*.32;});};
+        }},
+    {id:52,title:'Выдра у старого причала',note:'Утром на набережной виден желоб на снегу. Дальше у ствола можно дождаться самой выдры.',
+        points:[[70,91,'Осмотреть борозду у причала'],[84,90,'Подождать у поваленного ствола']],
+        interact(a){
+            if(!a.i)return a.menu('Цепочка лап переходит в широкий гладкий желоб. По нему спускались на животе, к поваленному стволу ниже по берегу.',[['Пройти по борозде',()=>{a.change({tracks:true},'Отметили конец следа у ствола.');a.pin(1);}]]);
+            if(!a.s.tracks)return tell(a,'След выходит к воде. Начало борозды у старого причала.');
+            if(!morning(a.minutes))return a.menu('Выдра выходит в тихие утренние часы с 06:00 до 10:00.',[['Подождать рассвет',()=>a.wait(390)]]);
+            a.change({done:true,slide:a.elapsed},'У ствола показалась мокрая морда. Выдра сворачивает лапы и съезжает по борозде.');
+        },
+        build(v,i){
+            v.mesh(b=>{for(let j=0;j<12;j++){const t=j/11,x=(t-.5)*4.3,z=-1.06+Math.sin(t*3)*.34;
+                if(j<5){paw(b,x,z+(j%2?-.09:.09));}else b.ball(x,.028,z,.29,.015,.15,shadow);}
+                if(i)b.rod([-.9,.20,-2.25],[.92,.27,-2.01],.17,bark);},'Борозда с отпечатками лап');
+            if(!i)return;
+            const otter=v.mesh(b=>{b.ball(0,.16,0,.15,.12,.34,bark);b.ball(0,.23,.25,.12,.10,.13,'#77634f');b.ball(0,.23,.357,.064,.033,.045,iron);b.rod([0,.13,-.22],[.11,.07,-.67],.058,bark);},'Речная выдра');
+            return a=>{const active=a.s.slide!=null&&a.elapsed-a.s.slide<11&&a.elapsed>=a.s.slide;
+                const t=active?(a.elapsed-a.s.slide)/11:(a.elapsed%33)/33;otter.visible=morning(a.minutes)&&(active||t<.64);
+                otter.position.set(-1.4+3.1*t,.3-.24*t,-1.87+1.82*t);otter.rotation.y=.96;};
+        }},
+    {id:53,title:'Два ложных солнца',note:'В ясное морозное утро встаньте на восточном конце Антенной улицы. Ищите по пятну с каждой стороны солнца.',
+        points:[[33,-294,'Посмотреть на рассвет вдоль улицы']],
+        interact(a){
+            if(!morning(a.minutes))return a.menu('Лучший обзор с 06:00 до 10:00, когда солнце ещё низко.',[['Дождаться утреннего света',()=>a.wait(405)]]);
+            if(!haloReady(a))return tell(a,'Сегодня над трубами '+(a.c.weather?.id==='clear'?'слишком тепло':'облака или снежная пелена')+'. Для паргелия нужно дождаться ясного мороза.');
+            choose(a,'Восточнее труб видны два бледных цветных пятна. Где они относительно солнца?',['Оба под солнцем','На одной высоте по бокам','Одно прямо над другим'],1,done,'Зарисованы оба паргелия по сторонам низкого солнца.');
+        },
+        build(v){
+            const glow=v.mesh(b=>{for(const side of [-1,1])for(let j=0;j<5;j++)b.ball(32,5.5,-1+side*(6.4+j*.095),.09,.39-j*.036,.20,['#dd9969','#e7bd78','#e7d5a1','#c5d6d0','#a2babf'][j]);},'Два паргелия над восточными трубами');
+            return a=>{glow.visible=haloReady(a);};
+        }},
+    {id:54,title:'Граница инея у градирни',note:'Два ряда берёз на подветренной стороне ТЭЦ покрываются инеем по-разному. Сравните их после смены ветра.',
+        points:[[-82,-107,'Отметить иней у первой берёзы'],[-69,-110,'Проверить второй ряд']],
+        interact(a){
+            const side=windRow(a);
+            if(a.s.side==null){a.change({side,day:a.day},'На подветренной стороне побелел '+(side?'восточный':'западный')+' ряд. На второй стороне проступает тёмная кора.');return;}
+            if(a.s.side===side)return a.menu('Ветер по-прежнему несёт влажный воздух к тому же ряду. Посмотрите на другой стороне или вернитесь после поворота ветра.',[['К другому ряду',()=>a.pin(a.i?0:1)]]);
+            a.change(done,'Воздушное течение повернуло. Белая граница переместилась с одного ряда деревьев на другой.');
+        },
+        build(v,i){
+            for(const x of [-1.25,1.25])tree(v,x,-1.9,true);
+            const rim=v.mesh(b=>{for(const x of [-1.25,1.25])for(let k=0;k<8;k++){const t=k*2.4,h=1.25+k*.12,dx=Math.cos(t),dz=Math.sin(t);
+                b.rod([x+.04,h+.035,-1.9],[x+.72*dx,h+.605,-1.9+.72*dz],.045,white);
+                b.rod([x+.72*dx,h+.605,-1.9+.72*dz],[x+1.02*dx,h+1,-1.9+1.02*dz],.031,white);}},'Белая подветренная кромка');
+            return a=>{rim.visible=windRow(a)===i;};
+        }},
+    {id:55,title:'Голоса замерзающего озера',note:'Вечером остановитесь у озёрного спуска и послушайте перекличку дальнего и ближнего льда.',
+        points:[[275,49,'Послушать лёд с берега']],
+        interact(a) {
+            if(!night(a.minutes))return a.menu('Тихие долгие трески отчётливее после 17:00.',[['Дождаться сумерек',()=>a.wait(1125)]]);
+            a.menu('Сначала звучит низкая нота под берегом. Дальний отклик приходит с задержкой.',[['Послушать оба голоса',()=>{a.sound(107,.65);a.sound(149,.92,1.12);a.sound(90,.48,1.9);a.change({done:true,last:a.elapsed},'После первого голоса через секунду отозвался дальний берег.');}]]);
+        },
+        build(v){v.mesh(b=>{for(let j=0;j<7;j++){const x=j*.56-1.65,z=-1.18+Math.sin(j*2.6)*.38;b.rod([x,.034,z],[x+.52,.034,-1.18+Math.sin((j+1)*2.6)*.38],.014,'#90a8ad');}},'Линии напряжения во льду');
+            let previous=-50;
+            return a=>{if(night(a.minutes)&&!a.c.car&&Math.hypot(v.root.position.x-a.c.player.x,v.root.position.z-a.c.player.z)<11&&a.elapsed-previous>28){
+                previous=a.elapsed;a.sound(107,.53);a.sound(149,.73,1.2);}};
+        }},
+    {id:56,title:'Лисья тропа за хлебозаводом',note:'Отпечатки у забора приводят к месту, где лиса нырнула в снег за мышью.',
+        points:[[175,543,'Искать след на опушке'],[186,546,'Обойти дальний сугроб']],
+        interact(a){
+            if(!a.i)return a.menu('Мелкие отпечатки складываются почти в одну строчку. У сугроба след исчезает, но на снегу торчат две тёмные травинки.',[['Пройти вокруг сугроба',()=>{a.change({trail:true},'Вторая часть следа за сугробом.');a.pin(1);}]]);
+            if(!a.s.trail)return tell(a,'Два маленьких отпечатка выходят из ямки. Изучите начало следа у забора.');
+            choose(a,'Ямка глубокая, а после неё та же цепочка лап. Что здесь случилось?',['Лиса ныряла за мышью','Лиса взлетела с сугроба','Следы оставила тележка'],0,done,'На дне видна тонкая мышиная дорожка. За сугробом лиса выбралась и побежала в сторону леса.');
+        },
+        build(v,i){v.mesh(b=>{for(let j=0;j<12;j++)paw(b,(j-5)*.34,-1.22+Math.sin(j*.58)*.32,.069);
+            if(i){b.ball(-.8,.18,-1.38,.91,.39,.73,snow);b.ball(-.54,.50,-1.29,.21,.055,.17,'#8e9d99');for(let j=0;j<6;j++)b.box(-.55+j*.07,.54,-1.35,.056,.012,.022,shadow);}},'Лисьи лапы и мышиная ямка');}},
+    {id:57,title:'Снежные валики пустыря',note:'Ветер закручивает липкий снег в полые рулоны. В тени забора они переживают полдень.',
+        points:[[-349,-38,'Осмотреть солнечный пустырь'],[-337,-38,'Посмотреть в тени ограды']],
+        interact(a){
+            if(!rollers(a)&&!(a.i&&a.s.found))return a.menu('Рулоны появляются при ветре, а после подходящего снегопада лежат здесь утром.',[['Прийти следующим утром',()=>a.wait(465)]]);
+            if(!a.i&&a.minutes>=720)return a.menu('На солнце остались только овальные следы. За забором есть тень.',[['К теневой стороне',()=>{a.change({found:true},'Проследили края растаявших валиков к тени.');a.pin(1);}]]);
+            if(!a.i)return a.menu('Снег свернулся в полые рулоны. Сквозь отверстие видна земля.',[['Отметить валики',()=>{a.change({found:true},'Утром валики лежат по всему пустырю. Проверьте тень после полудня.');a.pin(1);}]]);
+            if(a.minutes<720)return a.menu('Здесь рулоны укрыты от солнца.',[['Дождаться полудня',()=>a.wait(735)]]);
+            a.change(done,'За забором уцелел снежный рулон с полой серединой. На солнечной стороне от его соседей остались следы.');
+        },
+        build(v,i){const rolls=v.mesh(b=>{for(let j=0;j<(i?3:6);j++){const t=.16+j%3*.055;for(let k=0;k<3;k++)hoop(b,Math.sin(j*4)*1.18,t+.02,-1.47+(j%3)*.31+k*.077,t,white,[0,.31,0]);}},'Полые рулоны снега');
+            if(i)v.mesh(b=>{for(let j=0;j<12;j++)b.box(-1.65+j*.3,.75,-2.13,.27,1.5,.10,pine);},'Ограда в тени');
+            return a=>{rolls.visible=(rollers(a)||!!(i&&a.s.found))&&(!!i||a.minutes<720);};}},
+    {id:58,title:'Ветка берёзы у дежурной',note:'Срежьте ветку вместе с садовником и поставьте в тепло. Через три дня на ней развернутся листья.',
+        points:[[5,-631,'Поговорить с садовником'],[22,-665,'Проверить банку на подоконнике']],
+        interact(a){
+            if(!a.i)return a.menu('Садовник подрезал концы веток. Одну можно отнести дежурной и поставить в воду.',[['Взять веточку',()=>{a.change({cut:true},'Веточка с почками ждёт воды и тепла.');a.pin(1);}]]);
+            if(!a.s.cut)return tell(a,'На подоконнике прозрачная банка. Садовник в сквере подрезает берёзу.');
+            if(a.s.planted==null)return a.menu('Почки снаружи ещё закрыты.',[['Поставить в банку',()=>a.change({planted:a.day},'Веточка в тёплой воде. Почки изменятся через несколько дней.')]]);
+            const age=a.day-a.s.planted;
+            if(age<3)return a.menu(age===0?'Тёмные почки пока прикрыты чешуёй.':'Чешуйки разошлись, концы почек зеленеют.',[['Вернуться следующим утром',()=>tomorrow(a,480)]]);
+            a.change(done,'Из почек развернулись маленькие зелёные листья. За стеклом пока лежит снег.');
+        },
+        build(v,i){if(!i){tree(v,0,-1.4,true);return;}v.mesh(b=>{b.box(0,.88,-1.6,1.6,.08,.42,paper);disc(b,0,1.06,-1.55,.14,.29,'#a8bbb0');},'Банка на подоконнике');
+            const stick=v.mesh(b=>{b.rod([0,1.07,-1.55],[.16,1.87,-1.5],.016,bark);b.rod([.08,1.5,-1.5],[-.18,1.7,-1.52],.011,bark);},'Ветка');
+            const leaves=v.mesh(b=>{for(const [x,y] of [[.14,1.76],[-.14,1.68],[.09,1.56],[.17,1.84]])b.ball(x,y,-1.48,.049,.079,.018,'#89aa63',[0,0,x>0?-.38:.42]);},'Первые листья');
+            return a=>{stick.visible=a.s.planted!=null;leaves.visible=stick.visible&&a.day>a.s.planted;leaves.scale.setScalar(1);if(leaves.visible&&a.day-a.s.planted<3){leaves.scale.x=.58;leaves.position.x=.03;}else leaves.position.x=0;};
+        }},
+    {id:59,title:'Иней под Портовым мостом',note:'У нижней балки видны длинные иглы. При прохождении тяжёлой машины с них осыпаются кристаллы.',
+        points:[[53.8,68,'Прислушаться под Портовым мостом']],
+        interact(a){
+            a.menu('От колёс наверху балка подрагивает, свет подхватывает мелкие ледяные иглы. Можно остаться рядом до грузового рейса.',[['Посмотреть проход грузовика',()=>a.change({pass:a.elapsed,done:true},'Грузовик заехал на пролёт. Кристаллы посыпались вслед за гулом колёс.')]]);
+        },
+        build(v){
+            const needles=v.mesh(b=>{b.box(-2.25,2.48,-1.2,3.8,.12,.27,iron);for(let j=0;j<42;j++){
+                const x=-4.03+j*.089,z=-1.2+.075*Math.sin(j*3),lo=2.26-.14*Math.sin(j*7);
+                b.tri([x-.024,2.42,z],[x+.024,2.42,z],[x-.01,lo,z],white);}},'Иглы на нижней полке балки');
+            const dust=v.mesh(b=>{for(let j=0;j<30;j++)b.ball(-4+j*.123,2.35-Math.abs(Math.sin(j*7))*.68,-1.08+Math.cos(j*3)*.22,.013,.02,.013,white);},'Осыпающийся иней');
+            const truck=v.mesh(b=>{b.box(0,.94,-.8,1.9,1.22,3.24,'#838878');b.box(0,.76,1.73,1.82,1.20,1.28,'#7f6759');b.box(0,1.01,2.38,1.46,.39,.03,'#8c9c9d');for(const x of [-.95,.95])for(const z of [-1.64,1.7])b.rod([x-.045,.35,z],[x+.045,.35,z],.30,iron);},'Грузовик над пролётом');
+            let last=-90,sounded=-90;
+            return a=>{
+                const real=a.c.sim?.cars?.some(c=>['truck','van','bus','flatbed','tanker'].includes(c.kind)&&Math.abs(c.speed||0)>1&&Math.abs(c.x-46)<4&&Math.abs(c.z-68)<5);
+                const t=a.s.pass!=null?a.elapsed-a.s.pass:Infinity;
+                truck.visible=t>=0&&t<7;
+                if(truck.visible)truck.position.set(-7.8,1.96,8-t*3.2);
+                if(real||t>=1&&t<3.8)last=a.elapsed;
+                const shake=a.elapsed-last;needles.rotation.z=shake<.32?Math.sin(a.elapsed*17)*.004:0;dust.visible=shake<1.5;
+                if(dust.visible){dust.position.y=-((a.elapsed*1.08)%1.55);if(a.elapsed-sounded>4&&a.c.player&&Math.hypot(a.c.player.x-53.8,a.c.player.z-68)<9){a.sound(1700,.12);sounded=a.elapsed;}}
+            };
+        }},
+    {id:60,title:'Линия старого снегопада',note:'В срезе сугроба на карьерном шоссе сохранилась история зимы. Найдите пыль, принесённую со стороны дробильни.',
+        points:[[-433,-53,'Прочитать слои сугроба']],
+        interact(a){
+            if(a.s.done)return tell(a,'Снизу вверх видны первый чистый снег, карьерная пыль и более поздний серый наст. История ветра сохранилась под поверхностью.');
+            choose(a,'В срезе видны серая корка, рыжая тонкая полоса и белый пухлый слой. В какой день ветер шёл от дробильни?',['По серой корке','По белому верхнему слою','По рыжей минеральной пыли'],2,done,'Рыжая линия проходит через весь сугроб. Под ней лежит снег, выпавший до ветра с карьера.');
+        },
+        build(v){v.mesh(b=>{const rows=[[.12,.20,'#b3c0c0'],[.32,.19,snow],[.434,.037,'#b0835c'],[.51,.115,'#c7cdcb'],[.62,.09,'#9caaa9'],[.76,.19,white]];
+            for(let j=0;j<rows.length;j++){const [y,h,col]=rows[j];for(let k=0;k<12;k++)b.box((k-5.5)*.30,y+.04*Math.sin(k*.49),-1.5-j*.025,.302,h,.86-j*.055,col);}
+        },'Срез сугроба с карьерной пылью');}}
+];
+module.exports=nature;
+
+},
+"game/kanalsk-neighbor-tools.js": function(require, module, exports) {
+'use strict';
+
+const { ring, tube } = require('./model-geometry.js');
+
+const pine = '#9d7955', iron = '#54635e', white = '#d7ded8', paper = '#dfcea6';
+
+function room(v, title, wall = '#81918a', width = 3.7) {
+    v.mesh(b => {
+        b.box(0,.025,-1.45,width,.05,3.25,'#777970');
+        b.box(0,1.35,-3.04,width,2.7,.12,wall);
+        b.box(-width/2,1.35,-1.46,.12,2.7,3.25,wall);
+        b.box(width/2,1.35,-2.12,.12,2.7,1.85,wall);
+        b.box(0,2.71,-1.44,width+.22,.16,3.48,iron);
+        b.box(0,2.83,-1.44,width+.25,.1,3.55,white);
+        b.box(.78,2.32,-2.96,.70,.12,.06,'#e1c88e');
+    }, title);
+    v.sign(title,0,2.6,.31,Math.min(width-.25,3.25),.30);
+}
+
+function table(v,x=0,z=-1.35,w=1.5,h=.76) {
+    v.mesh(b => {
+        b.box(x,h,z,w,.085,.72,pine);
+        for (const u of [-1,1]) for (const j of [-1,1])
+            b.box(x+u*(w/2-.10),h/2,z+j*.26,.065,h,.065,iron);
+    },'Стол');
+}
+
+function shelf(v,x,z,w=1.4) {
+    v.mesh(b => {
+        for(const y of [.42,.96,1.50]) b.box(x,y,z,w,.06,.48,pine);
+        for(const side of [-1,1]) b.box(x+side*w/2,.83,z,.06,1.67,.49,iron);
+    },'Полки');
+}
+
+function windowFrame(v,x,y,z,w=1.45,h=1.25) {
+    v.mesh(b=>{
+        b.box(x,y,z,w,h,.1,'#b8aa8c');
+        b.box(x,y,z+.06,w-.11,h-.12,.04,'#675f4b');
+        b.box(x,y,z+.10,.045,h,.035,white);
+        b.box(x,y-h*.52,z+.13,w+.18,.09,.38,white);
+    },'Окно');
+}
+
+function disc(b,x,y,z,r,h,c) { b.add(tube,[x,y,z],[r*2,h,r*2],c); }
+function hoop(b,x,y,z,r,c,rot=[Math.PI/2,0,0]) { b.add(ring,[x,y,z],[r,r,r],c,rot); }
+function book(b,x,y,z,tint,open=false) {
+    b.box(x,y,z,open ? .43 : .22,.043,.29,tint);
+    b.box(x,y+.026,z,open ? .40 : .205,.018,.272,paper);
+    if (open) {
+        b.box(x,y+.037,z,.011,.004,.274,'#917f63');
+        for(let i=0;i<6;i++) for(const side of [-1,1]) b.box(x+side*.107,y+.038,z-.09+i*.034,.123,.004,.005,'#938771');
+    }
+}
+
+function effect(a, notes, seconds=.18, step=.19) {
+    notes.forEach((hz,i)=>a.sound(hz,seconds,i*step));
+}
+
+function tell(a,text) { a.menu(text,[]); }
+function choose(a,body,labels,correct,patch,success,retry='Попробуйте ещё раз, подсказка рядом.') {
+    a.menu(body,labels.map((label,i)=>[label,()=>i===correct?a.change(patch,success):tell(a,retry)]));
+}
+
+function bob(actor,t,dt,speed=0) {actor?.update?.(dt??0,speed,false,{conversation:true,glance:Math.sin(t*.4)*.15});}
+function now(a) {return a.c.calendarMinutes??a.day*1440+a.minutes;}
+function tomorrow(a,minute) {return a.wait(minute,minute>=a.minutes?1:0);}
+
+module.exports={pine,iron,white,paper,room,table,shelf,windowFrame,disc,hoop,book,effect,tell,choose,bob,now,tomorrow};
+
+},
+"game/kanalsk-production.js": function(require, module, exports) {
+'use strict';
+
+const { steel, dark, wood, brass, minute, clamp, bit, bench, awning, part, worker, animatePerson, pick, message, route, until, scene } = require('./kanalsk-workshop-props.js');
+const lionSites = ['ворота литейщиков', 'калитка Озёрной слободы', 'ограда дома портовиков'];
+
+function head(b, x, y, z, bronze) {
+    const mane = bronze ? '#647470' : '#92704d', fur = bronze ? '#889187' : '#c19965';
+    b.ball(x,y,z,.30,.34,.21,mane);
+    for(let k=0;k<9;k++){
+        const t=k*.698; b.ball(x+.229*Math.cos(t),y+.261*Math.sin(t),z+.08,.086,.097,.094,mane);
+    }
+    b.ball(x,y+.045,z+.14,.205,.216,.15,fur);
+    b.ball(x-.142,y+.268,z+.084,.073,.032,.081,fur);
+    b.ball(x+.146,y+.257,z+.075,.072,.096,.080,fur);
+    for(const side of [-1,1]) {
+        b.ball(x+side*.087,y+.087,z+.253,.022,.019,.018,dark);
+        b.ball(x+side*.063,y-.047,z+.263,.09,.058,.071,fur);
+    }
+    b.ball(x,y-.012,z+.30,.047,.035,.043,dark);
+}
+const patterns=scene(1,'Цех деревянных моделей','Отколотое ухо связывает модель на полке с оградами трёх районов.',[
+    [-137,-67,'Осмотреть модельную полку'],[-112,17,'Сверить льва у литейщиков'],[498,-37,'Сверить льва в Озёрной слободе'],[85,119,'Сверить льва у портовиков']
+],a=>{
+    if(!a.i) {
+        if(!a.s.model) a.change({model:true},'На деревянной модели у левого уха остался плоский скол. Модельщик назвал три ограды.');
+        a.menu('Такими же должны быть все отливки с этой модели.',lionSites.map((name,k)=>[name,()=>route(a,k+1,'Место ограды отмечено.')]));
+        return;
+    }
+    if(!a.s.model) return route(a,0,'У этого льва левое ухо короче. Деревянная модель хранится в формовочном цехе.');
+    const mask=(a.s.mask||0)|(1<<(a.i-1));
+    if(bit(a.s,a.i-1)) return message(a,'Этот скол уже зарисован.');
+    a.change({mask,done:mask===7},mask===7?'На всех трёх оградах одна и та же литейная отметина. Зарисовки собраны.':'Совпали и скол, и нижний завиток гривы.');
+},(v,i)=>{
+    if(!i){awning(v,'МОДЕЛЬНЫЙ УЧАСТОК');bench(v);v.mesh(b=>head(b,0,1.30,-.95,false),'Деревянная модель льва');}
+    else v.mesh(b=>{
+        for(const x of [-1.6,-.8,0,.8,1.6]) b.box(x,.82,-1.1,.055,1.64,.055,dark);
+        for(const y of [.42,1.24]) b.box(0,y,-1.1,3.35,.055,.06,steel);
+        b.box(0,1.03,-1.05,.43,1.93,.38,'#9c9a87');head(b,0,1.62,-.79,true);
+    },'Чугунный лев на ограде');
+});
+
+const capsule=scene(2,'Заводская пневмопочта','Отправьте записку через смотровое колено и заберите ответ из соседнего корпуса.',[
+    [-137,-18,'Подойти к пневмопочте']
+],a=>{
+    if(a.s.sent!==undefined && !a.s.received){
+        if(minute(a)<a.s.sent+1) return message(a,'Капсула ушла. Ответ из конторы придёт через игровую минуту.');
+        const reply={'Проверка линии':'На связи. Манометр в норме.','Когда пересменка?':'В восемнадцать ноль-ноль. Чай готов.','Привет из третьего корпуса':'Третьему корпусу привет! Ира и Николай.'};
+        a.sound(315,.12);a.change({received:true,done:true},'В лотке капсула. В ответе конторы написано: «'+reply[a.s.topic]+'»');
+        return;
+    }
+    a.menu('Дежурный открыл крышку. Какую записку отправить?',pick(a,['Проверка линии','Когда пересменка?','Привет из третьего корпуса'],n=>{
+        const topic=['Проверка линии','Когда пересменка?','Привет из третьего корпуса'][n];
+        a.sound(189,.2);a.change({topic,sent:minute(a),launch:a.elapsed,received:false},'Шлюз закрылся. В колене мелькнула красная капсула.');
+    }));
+},v=>{
+    awning(v,'ПНЕВМОПОЧТА');bench(v);
+    v.mesh(b=>{
+        for(const x of [-1.1,1.1]){
+            b.box(x,1.13,-1,.34,.28,.32,steel);b.rod([x,1.25,-1],[x,2.05,-1],.104,brass);
+            b.rod([x,2.05,-1],[x*.78,2.28,-1],.104,brass);
+        }
+        for(const dy of [-.074,.074])b.rod([-.88,2.28+dy,-1],[.88,2.28+dy,-1],.012,'#aec6c6');
+        for(const x of [-.88,-.43,.43,.88])b.rod([x,2.18,-1],[x,2.38,-1],.018,steel);
+    },'Латунная труба со смотровым коленом');
+    const packet=part(v,0,2.28,-1,'Капсула с запиской',b=>b.rod([-.13,0,0],[.13,0,0],.063,'#a54b37'));
+    return a=>{
+        const age=a.elapsed-(a.s.launch??-100);
+        packet.visible=(age>=0&&age<5.5)||(a.s.sent!==undefined&&!a.s.received&&minute(a)>a.s.sent);
+        packet.position.set(age<5.5?-1.07+2.14*clamp(age/5.5):1.1,age<5.5?2.28:1.335,-1);
+    };
+});
+
+const stencilDigits = ['2','4','7'];
+const enamel=scene(3,'Мастерская эмалевых табличек','Соберите номер 42 на трафарете и проверьте готовую эмаль на доме.',[
+    [-137,38,'Собрать номер в рамке'],[38,-55,'Проверить новую табличку дома № 42']
+],a=>{
+    if(a.i){
+        if(a.s.fired===undefined)return route(a,0,'На фасаде пустое крепление. Заказ поступает из эмалевой мастерской.');
+        if(minute(a)<a.s.fired+90)return until(a,a.s.fired+90,'На стене только крепление. Монтаж через полтора игровых часа после обжига.');
+        a.change({done:true},'На доме закрепили вашу эмалированную табличку «42».');return;
+    }
+    if(a.s.fired!==undefined)return route(a,1,'Монтажник работает на фасаде дома № 42.');
+    const val=a.s.digits||'';
+    a.menu('В наряде дом № 42. В окне трафарета '+(val||'пусто')+'.',[
+        ...stencilDigits.map(d=>['Вставить цифру '+d,()=>a.change({digits:(val+d).slice(-2)},'В рамке '+(val+d).slice(-2)+'.')]),
+        ['Передать в обжиг',()=>val==='42'?a.change({fired:minute(a)},'Лист ушёл в печь. Монтаж назначен через полтора часа.'):message(a,'Прорези дают другой номер. Выберите цифры 4 и 2 подряд.')]
+    ]);
+},(v,i)=>{
+    if(!i){awning(v,'ЭМАЛИРОВОЧНАЯ');bench(v);v.mesh(b=>{b.box(-.68,1.31,-1,.67,.70,.60,'#8d7866');b.box(-.68,1.31,-.684,.44,.44,.02,'#b46c41');for(let j=0;j<3;j++)b.box(.05+j*.33,1,-.96,.24,.05,.32,dark);});}
+    else {
+        v.mesh(b=>{b.box(0,2.24,-2.41,1.18,.56,.11,steel);});
+        const plate=v.sign('КАНАЛЬНАЯ · 42',0,2.24,-2.345,1.12,.47);
+        return a=>{if(plate)plate.visible=a.s.fired!==undefined&&minute(a)>=a.s.fired+90;};
+    }
+});
+
+const clocks=scene(4,'Комната заводских часов','Проследите за тремя часами, по которым рабочие собираются на смену и на чай.',[
+    [-66,-107,'Осмотреть три циферблата']
+],a=>{
+    const lines=['На основном циферблате точное городское время. К нему подходят бригадиры перед началом смены.','Часы над чайником спешат на восемь минут. Чай успевает завариться к перерыву.','На третьих стрелки застыли в 15:27. На корпусе карандашная дата 2002.'];
+    a.menu('Сверьте циферблаты с часами смены.',pick(a,['У двери','У чайника','У запертого шкафа'],n=>{
+        const mask=(a.s.mask||0)|(1<<n);a.change({mask,done:mask===7},lines[n]);
+    }));
+},v=>{
+    awning(v,'ЧАСОВАЯ',4.8);const hands=[];
+    for(let j=0;j<3;j++){
+        const x=(j-1)*1.32,y=1.85;
+        v.mesh(b=>{b.rod([x,y,-1.90],[x,y,-1.82],.49,steel);b.rod([x,y,-1.815],[x,y,-1.80],.44,'#dedbc6');
+            for(let n=0;n<12;n++){const t=n*Math.PI/6;b.box(x+.375*Math.sin(t),y+.375*Math.cos(t),-1.783,.025,.048,.009,dark,[0,0,-t]);}});
+        hands.push([.21,.32].map(len=>part(v,x,y,-1.76,'Стрелка',b=>b.box(0,len*.5,0,.024,len,.021,dark))));
+    }
+    const kettle=part(v,0,1.11,-1.35,'Чайник',b=>{b.ball(0,.12,0,.17,.15,.15,steel);b.rod([.10,.17,0],[.21,.26,0],.034,brass);});
+    v.mesh(b=>{b.box(0,1.09,-1.37,.61,.065,.63,wood);b.box(0,.54,-1.40,.10,1.08,.10,steel);});
+    const foreman=worker(v,10,-1.75,-.67,-.55);
+    return a=>{hands.forEach(([h,m],j)=>{const t=j===2?927:a.minutes+j*8;h.rotation.z=-t*Math.PI/360;m.rotation.z=-t*Math.PI/30;});
+        const breakTime=a.minutes%480;foreman.root.position.x=breakTime<9?-1.42:breakTime>465?.46:1.98;
+        kettle.rotation.z=breakTime>476?-.22:0;animatePerson(foreman,a);};
+});
+
+const ringing=scene(5,'Лаборатория звона','Простучите две отливки и сравните затухание с эталоном.',[
+    [-138,-31,'Простучать отливки']
+],a=>{
+    const pure=(a.day%2),tone=n=>{const good=n===pure;a.sound(good?536:439,good?.84:.09);if(good)a.sound(803,.46,.015);a.change({tap:n,beat:a.elapsed},good?'Тон медленно гаснет, слышен второй призвук.':'Короткий сухой щелчок сразу пропал.');};
+    a.menu('Две отливки одной партии. Какая прошла проверку?',[
+        ['Ударить по левой',()=>tone(0)],['Ударить по правой',()=>tone(1)],['Послушать эталон',()=>{a.sound(536,.84);a.sound(803,.46,.015);message(a,'Эталон звучит ровно и долго.');}],
+        ...pick(a,['Принять левую','Принять правую'],n=>n===pure?a.change({done:true},'Контролёр поставил печать. Звон совпал с образцом.'):message(a,'Контролёр просит снова сравнить затухание.'))
+    ]);
+},v=>{
+    awning(v,'КОНТРОЛЬ ОТЛИВОК');const discs=[];
+    for(const x of [-.66,.66]){
+        v.mesh(b=>{b.rod([x,1.8,-1],[x,2.36,-1],.016,dark);b.box(x,2.37,-1,.11,.08,1.86,steel);});
+        discs.push(part(v,x,1.75,-1,'Подвесная отливка',b=>{b.rod([0,-.33,-.07],[0,-.33,.07],.32,'#979683');b.rod([0,-.33,.071],[0,-.33,.10],.12,brass);}));
+    }
+    return a=>{const age=a.elapsed-(a.s.beat??-100);discs.forEach((p,j)=>p.rotation.z=j===a.s.tap&&age<2?Math.sin(age*30)*Math.exp(-age*3)*.055:0);};
+});
+
+function boot(b,x,y,z,h,c) {
+    b.ball(x,y+h*.58,z,.12,h*.52,.138,c);b.ball(x,y+.107,z+.093,.135,.11,.23,c);
+    b.box(x,y+.035,z+.072,.23,.045,.40,'#625c50');
+}
+const boots=scene(6,'Валяльный цех','Для именного заказа нужны два разных размера валенок.',[
+    [-111,-59,'Подобрать колодки для заказа']
+],a=>{
+    const missing=a.s.left!==43?'левую':'правую';
+    if(a.s.done)return message(a,'Пара стоит отдельно под карточкой «Е. Трофимов». Левая колодка длиннее правой.');
+    a.menu('Мерка Трофимова — слева 43, справа 40. Выберите '+missing+' колодку.',pick(a,['40','41','43'],n=>{
+        const size=[40,41,43][n],left=missing==='левую';
+        if(size!==(left?43:40))return message(a,'Пятка колодки не совпала с отметкой на бумажной мерке.');
+        a.change(left?{left:43}:{right:40,done:true},left?'Левый валенок натянут. Осталась правая мерка.':'На шнурке связана пара с биркой Трофимова.');
+    }));
+},v=>{
+    awning(v,'ВАЛЯЛЬНЫЙ ЦЕХ');bench(v);
+    v.mesh(b=>{for(let i=0;i<4;i++)boot(b,-1.07+i*.46,.96,-1.27,.36+i*.025,'#8c897c');});
+    const pair=[0,1].map(j=>part(v,-.25+j*.37,.97,-.65,'Именной валенок',b=>boot(b,0,0,0,j?.41:.48,'#b3a28d')));
+    return a=>{pair[0].visible=a.s.left===43;pair[1].visible=!!a.s.done;};
+});
+
+const musicBoard=scene(7,'Лесосушильня для музыкальных мастеров','Найдите звонкую заготовку, а через три смены послушайте инструмент.',[
+    [201,675,'Выбрать доску для деки'],[-110,37,'Послушать готовую деку у клуба']
+],a=>{
+    if(a.i){
+        if(a.s.day===undefined)return route(a,0,'Мастер ждёт заготовку из лесосушильни.');
+        if(a.day<a.s.day+3)return until(a,(a.s.day+3)*1440+600,'Мастер выдаёт инструмент на третий день после выбора заготовки.');
+        [294,370,440,587].forEach((f,j)=>a.sound(f,.52,.22*j));a.change({done:true},'Гитарист наиграл четыре ноты на инструменте с еловой декой.');return;
+    }
+    if(a.s.day!==undefined)return route(a,1,'Гитара будет у клуба на третий день.');
+    a.menu('Доски лежат на мягких подкладках. У первой рыхлая сердцевина, у второй ровные узкие слои, у третьей сучок.',[
+        ...pick(a,['Простучать первую','Простучать вторую','Простучать третью'],n=>{a.sound([215,393,227][n],[.16,.78,.12][n]);message(a,['Глухой и низкий ответ.','Чистый тон держится дольше секунды.','У сучка тон быстро пропадает.'][n]);}),
+        ...pick(a,['Отдать первую','Отдать вторую','Отдать третью'],n=>n===1?a.change({day:a.day},'Мастер подписал еловую доску. Через три дня гитара будет у клуба.'):message(a,'Мастер слышит короткий стук и предлагает ещё послушать.'))
+    ]);
+},(v,i)=>{
+    if(!i){awning(v,'ПИЛОМАТЕРИАЛЫ · СУШИЛЬНАЯ');bench(v);v.mesh(b=>{for(let j=0;j<3;j++){const x=(j-1)*.74;b.box(x,1.02,-1,.49,.08,.78,['#9d7955','#c5a878','#8d765c'][j]);for(let k=0;k<4;k++)b.box(x-.16+k*.087,1.063,-1,.009,.004,.72,'#987f59');}});}
+    else {const guitar=part(v,-.1,.57,-1,'Гитара с еловой декой',b=>{b.ball(0,.18,0,.30,.37,.12,wood);b.ball(0,.44,0,.23,.23,.10,wood);b.ball(0,.37,.09,.079,.079,.016,dark);b.box(0,.82,0,.095,.72,.075,dark);b.box(0,1.22,0,.14,.18,.08,wood);});
+        const musician=worker(v,9,.14,-1.23,Math.PI);guitar.rotation.z=-.73;
+        return a=>{guitar.visible=musician.root.visible=a.s.day!==undefined&&a.day>=a.s.day+3;if(guitar.visible)animatePerson(musician,a,false,{conversation:true});};}
+});
+
+const plates=scene(8,'Слесарная задачка «На просвет»','Поверните и сдвиньте учебные пластинки перед световым окном.',[
+    [-145,37,'Совместить пластины на просвет']
+],a=>{
+    const pos=a.s.pos||0,flip=!!a.s.flip;
+    const move=(x,f)=>a.change({pos:x,flip:f,done:x===2&&f},x===2&&f?'Зуб вошёл во впадину. Светлая полоска исчезла.':'В просвете видна ступенька. Смещение '+x+' дел.');
+    a.menu('Шкала от нуля до трёх. Правая деталь '+(flip?'перевёрнута.':'выступом наружу.'),[
+        ['Сдвинуть вправо',()=>move(Math.min(3,pos+1),flip)],['Сдвинуть влево',()=>move(Math.max(0,pos-1),flip)],['Перевернуть',()=>move(pos,!flip)]
+    ]);
+},v=>{
+    awning(v,'ПРИГОНОЧНЫЙ УЧАСТОК');bench(v);
+    v.mesh(b=>{b.box(0,1.40,-1.4,1.61,.70,.055,'#f3e5a8');b.box(-.38,1.40,-1.34,.66,.50,.05,steel);b.box(-.02,1.48,-1.34,.11,.18,.05,steel);});
+    const p=part(v,.31,1.40,-1.30,'Правая пластина',b=>{b.box(.068,0,0,.54,.5,.04,dark);b.box(-.244,.16,0,.11,.18,.04,dark);b.box(-.244,-.19,0,.11,.11,.04,dark);});
+    return a=>{p.rotation.z=a.s.flip?0:Math.PI;p.position.x=.71-(a.s.pos||0)*.19;};
+});
+
+const retired=scene(9,'Двор списанных станков','Под краской трёх станин остались прежние названия одного корпуса.',[
+    [-167,35,'Снять краску с токарной станины'],[-159,35,'Рассмотреть шильдик пресса'],[-151,35,'Прочитать надпись на сверлильном']
+],a=>{
+    const names=['1938 · Вагоноремонтные мастерские','1964 · Арматурный завод','1983 · Цех насосов'],mask=(a.s.mask||0)|(1<<a.i);
+    if(bit(a.s,a.i))return message(a,names[a.i]+'. Адрес на шильдике — корпус Б.');
+    a.change({mask,done:mask===7},names[a.i]+(mask===7?'. Все три шильдика называют корпус Б.':' · корпус Б.'));
+},(v,i)=>{
+    v.mesh(b=>{b.box(0,.24,-1,2.20,.46,1.0,steel);b.box(0,.72,-1,1.97,.48,.60,['#678376','#88816b','#74848b'][i]);
+        if(i===0){b.rod([-.73,1.23,-1],[.73,1.23,-1],.13,brass);b.box(-.79,1.25,-1,.4,.63,.65,dark);}
+        if(i===1){for(const x of [-.71,.71])b.box(x,1.50,-1,.13,1.46,.36,steel);b.box(0,2.17,-1,1.55,.19,.47,dark);b.rod([0,1.53,-1],[0,2.12,-1],.18,brass);}
+        if(i===2){b.box(-.47,1.49,-1,.29,1.48,.40,steel);b.box(0,2.10,-1,1.18,.31,.43,dark);b.rod([.38,1.49,-1],[.38,2.1,-1],.042,brass);}
+    },'Списанная станина');
+    const tag=v.sign(['ВРМ · Б','АЗ · Б','НАСОСЫ · Б'][i],0,.62,-.675,.73,.19);
+    return a=>{if(tag)tag.visible=bit(a.s,i);};
+});
+
+const deviceNames=['Рычажный зажим','Упор-гребёнка','Винтовой прижим'];
+function device(b,n,x,z) {
+    b.box(x,.99,z,.43,.06,.38,steel);b.box(x-.13,1.10,z,.08,.17,.24,dark);
+    if(n===0)b.rod([x-.1,1.10,z],[x+.20,1.33,z],.034,brass);
+    if(n===1)for(let j=0;j<4;j++)b.box(x-.07+j*.06,1.10,z,.027,.14,.22,brass);
+    if(n===2){b.rod([x-.12,1.14,z],[x+.2,1.14,z],.034,brass);b.rod([x+.16,1.03,z],[x+.16,1.27,z],.021,steel);}
+}
+const inventions=scene(10,'Полка рабочих изобретений','Испытайте три приспособления и вернитесь через неделю после голосования.',[
+    [-139,55,'Испытать рабочие приспособления']
+],a=>{
+    if(a.s.vote!==undefined){
+        if(a.day>=a.s.day+7){a.change({done:true},deviceNames[a.s.vote]+' стоит уже на каждом рабочем месте.');return;}
+        return until(a,(a.s.day+7)*1440+540,'Малая серия будет выпущена через '+(a.s.day+7-a.day)+' дн.');
+    }
+    const opts=pick(a,deviceNames.map(n=>'Испытать · '+n),n=>a.change({mask:(a.s.mask||0)|(1<<n)},['Заготовка зажата одним нажатием рычага.','Гребёнка держит сразу четыре тонкие планки.','Винт позволяет дозировать усилие, не царапая дерево.'][n]));
+    if(a.s.mask===7)opts.push(...pick(a,deviceNames.map(n=>'В серию · '+n),n=>a.change({vote:n,day:a.day},deviceNames[n]+' передан в работу. Через неделю вернитесь к верстаку.')));
+    a.menu('На каждом приспособлении лежит одна и та же заготовка.',opts);
+},v=>{
+    awning(v,'БЮРО РАЦИОНАЛИЗАТОРОВ');bench(v);
+    const pieces=[];
+    for(let j=0;j<3;j++)for(let k=0;k<3;k++)pieces.push([j,k,v.mesh(b=>device(b,k,(j-1)*.84,-1),deviceNames[k])]);
+    return a=>pieces.forEach(([j,k,m])=>m.visible=k===(a.s.vote!==undefined&&a.day>=a.s.day+7?a.s.vote:j));
+});
+module.exports=[patterns,capsule,enamel,clocks,ringing,boots,musicBoard,plates,retired,inventions];
+
+},
+"game/kanalsk-return-views.js": function(require, module, exports) {
+'use strict';
+const {ring,tube,lit}=require('./model-geometry.js');
+const wood='#927552',iron='#596462',snow='#e0e6e3',cream='#dbceb1',red='#a34f3d',ink='#374849';
+const absolute=a=>a.day*1440+a.minutes;
+const constellationTime=a=>a.minutes>=1215 && a.minutes<1230;
+const sunrise=a=>a.day>=8 && a.minutes>=485 && a.minutes<495;
+function table(v,x,z,w=1.5) {
+    v.mesh(b=>{b.box(x,.84,z,w,.08,.68,wood);
+        for(const dx of [-1,1])for(const dz of [-1,1])b.box(x+dx*(w/2-.09),.4,z+dz*.25,.07,.8,.07,iron);
+    },'Рабочий стол');
+}
+function chair(v,x,z) {
+    v.mesh(b=>{for(const dx of [-.19,.19])for(const dz of [-.17,.17])b.box(x+dx,.22,z+dz,.045,.44,.045,iron);
+        b.box(x,.47,z,.49,.06,.45,wood);b.box(x,.83,z-.19,.48,.22,.05,wood);
+        for(const dx of [-.18,.18])b.box(x+dx,.65,z-.19,.037,.34,.042,iron);
+    },'Стул у окна');
+}
+function stripe(b,x,y,z,w,h,pattern) {
+    const thread=pattern?'#496a88':'#935651';
+    b.box(x,y,z,w,h,.027,'#d9ceac');
+    const count=12;
+    for(let j=0;j<count;j++) {
+        const px=x-w/2+(j+.5)*w/count;
+        b.box(px,y,z+.018,.021,h,.012,thread);
+        for(let k=0;k<3;k++) b.box(px,y-h*.34+k*h*.33,z+.025,w/count*(pattern?.9:1.13),.018,.012,thread,[0,0,pattern?(j%2?-.42:.42):0]);
+    }
+}
+function loom(v,i) {
+    if(i) {
+        const cloth=[0,1].map(n=>v.mesh(b=>stripe(b,0,2.1,-2.15,2.28,1.36,n),'Штора с последнего рулона'));
+        const woman=v.person(7,1.45,-1.48,-.28);
+        const skirts=[0,1].map(n=>v.mesh(b=>{stripe(b,1.45,.76,-1.35,.38,.42,n);},'Платье портнихи'));
+        return a=>{const ready=a.s.woven!==undefined&&absolute(a)>=a.s.woven+480;
+            woman.root.visible=ready;cloth.forEach((m,n)=>{m.visible=skirts[n].visible=ready&&a.s.pattern===n;});};
+    }
+    v.mesh(b=>{for(const x of [-.91,.91]){b.rod([x,.03,-2],[x,1.53,-2],.054,wood,true);
+        b.rod([x,.03,-1],[x,1.06,-1],.056,wood,true);}
+        for(const y of [.38,1.06,1.52])b.rod([-.96,y,-1.75],[.96,y,-1.75],.073,wood);
+        for(let j=0;j<33;j++)b.rod([-.8+j*.05,1.52,-1.76],[-.8+j*.05,.72,-.95],.006,cream);
+    },'Рама ткацкого станка с основой');
+    const shuttle=v.mesh(b=>b.ball(0,1,-1.23,.23,.032,.038,red),'Челнок');
+    const rolls=[0,1].map(n=>v.mesh(b=>stripe(b,0,.70,-.91,1.65,.38,n),'Последняя полоса'));
+    return a=>{shuttle.position.x=.68*Math.sin(a.elapsed*2.6);rolls.forEach((r,n)=>r.visible=a.s.pattern===n);};
+}
+function apple(v,i) {
+    const tree=v.mesh(b=>{
+        b.ball(.75,.12,-1.8,.59,.30,.52,'#705b49');
+        b.rod([.73,.22,-1.8],[.81,2.74,-1.74],.115,'#6c5548');
+        for(let n=0;n<8;n++){const angle=n*2.4, end=[.8+.95*Math.cos(angle),2.4+(n%3)*.35,-1.8+.74*Math.sin(angle)];
+            b.rod([.8,1.3+n*.14,-1.75],end,.048,'#6c5548');
+            b.rod(end,[end[0]+.17,end[1]+.52,end[2]-.18],.024,wood);}
+        for(const h of [.42,.65])b.add(ring,[.75,h,-1.8],[.16,.16,.09],'#c7926f',[Math.PI/2,0,0]);
+    },'Яблоня с земляным комом и ленточкой');
+    const hollow=v.mesh(b=>b.add(ring,[.75,.026,-1.8],[.62,.57,.15],'#8a7969',[Math.PI/2,0,0]),'Круг от корней');
+    const ties=v.mesh(b=>{for(let j=0;j<3;j++){const t=j*2.094, x=.75+.94*Math.cos(t),z=-1.8+.94*Math.sin(t);
+        b.rod([x,.01,z],[x,.9,z],.045,wood,true);b.rod([x,.82,z],[.79,1.43,-1.78],.013,cream);}},'Три колышка');
+    const tag=v.sign('ДВОР № 31',.83,1.26,-1.62,.3,.13);
+    return a=>{const moved=a.s.day!==undefined&&absolute(a)>=(a.s.day+1)*1440+510;
+        tree.visible=i?moved&&a.s.site===i:!moved; hollow.visible=!i&&moved;
+        ties.visible=!!i&&a.s.site===i;tag.visible=!!i&&tree.visible&&!!a.s.tag;};
+}
+function soundMinute(a,i) {
+    const score=[[[990,.08,0],[245,.13,.42],[218,.09,.82],[913,.16,1.18]],
+        [[124,.16,0],[153,.15,.27],[781,.55,.63],[1174,.27,.88]],
+        [[430,.28,0],[567,.18,.38],[82,.72,.75],[99,.49,1.15]]][i];
+    for(const [f,d,t] of score)a.sound(f,d,t);
+}
+function playFieldTape(a,n) {
+    let events;
+    try { events=JSON.parse(a.s['tape'+n]??'[]'); } catch { events=[]; }
+    if(!Array.isArray(events)||!events.length) return soundMinute(a,n);
+    for(const e of events.slice(0,10)) {
+        if(!Array.isArray(e)||e.length!==5||!e.every(Number.isFinite)) continue;
+        const [type,from,to,hundredths,start]=e;
+        if(from<15||to<15||from>16000||to>16000||hundredths<1||hundredths>300||start<0||start>200)continue;
+        if(type===1)a.c.audio?.burst?.(from,hundredths/100,.05,start/100);
+        else a.c.audio?.tone?.(from,to,hundredths/100,.05,'sine',start/100);
+    }
+}
+function recorder(v,i) {
+    if(i===3) {
+        table(v,0,-1.55);v.mesh(b=>{b.add(ring,[0,1.13,-1.5],[.21,.24,.08],ink);
+            for(const x of [-.19,.19])b.ball(x,.96,-1.5,.055,.10,.065,ink);
+            b.box(.44,.93,-1.53,.29,.09,.26,iron);
+        },'Библиотечные наушники');v.sign('ГОРОДСКАЯ ФОНОТЕКА',0,1.61,-1.92,1.27,.26);
+        return;
+    }
+    v.mesh(b=>{for(let j=0;j<3;j++){const t=j*2.094;b.rod([.74,1,-1.35],[.74+.32*Math.cos(t),0,-1.35+.32*Math.sin(t)],.022,iron);}
+        b.rod([.74,.97,-1.35],[.74,1.49,-1.35],.023,iron);
+        b.ball(.74,1.56,-1.35,.067,.12,.067,ink);b.box(.56,1.15,-1.35,.28,.14,.12,'#8f8574');
+    },'Микрофон и полевой рекордер');
+    const led=v.mesh(b=>b.ball(.64,1.18,-1.275,.018,.018,.018,'#ef5b3c'),'Лампа записи');led.material=lit;
+    let beat=-1;
+    return a=>{const active=a.s.rec===i&&absolute(a)===a.s.start;
+        led.visible=active&&Math.sin(a.elapsed*8)>0;
+        // The plaza loudspeaker falls silent during its recording minute.
+        if(i!==0||active||a.minutes<540||a.minutes>1230||a.c.car||Math.hypot(a.c.player.x-v.root.position.x,a.c.player.z-v.root.position.z)>11)return;
+        const next=Math.floor(a.elapsed/4);
+        if(next!==beat){beat=next;a.c.audio?.tone?.([330,392,349,294][next%4],330,.28,.013,'triangle');}
+    };
+}
+function alumni(v,i) {
+    if(!i){v.sign('НОЧНАЯ ШКОЛА · ВСТРЕЧА 18:00',1.22,1.42,-1.7,1.52,.31);return;}
+    table(v,0,-1.1,2);const m=[
+        v.mesh(b=>{b.rod([-.75,.97,-1.1],[-.37,.97,-1.1],.11,red);for(const x of [-.75,-.37])b.add(tube,[x,.97,-1.1],[.28,.03,.28],wood,[0,0,1.57]);},'Медная шпуля'),
+        v.mesh(b=>{for(let n=0;n<3;n++)b.ball(Math.sin(n*2.09)*.09,.93+Math.cos(n*2.09)*.08,-1.07,.06,.12,.035,wood,[0,0,-n*2.09]);},'Модель судового винта'),
+        v.mesh(b=>{b.ball(.61,.97,-1.08,.064,.098,.065,iron);b.rod([.61,1.06,-1.08],[.8,.91,-1.03],.006,cream);},'Отвес')];
+    const signatures=m.map((_,n)=>v.sign(['НИНА','БОРИС','ОЛЕГ'][n],(n-1)*.56,.89,-.80,.32,.095));
+    const teacher=v.person(11,1.39,-1.96,-.40);
+    return a=>{const open=a.minutes>=1080&&a.minutes<1320;teacher.root.visible=open;
+        m.forEach((p,n)=>{p.visible=open&&a.minutes>=1080+n*35;signatures[n].visible=p.visible&&Boolean((a.s.matched??0)&(1<<n));});};
+}
+function windows(v,i) {
+    if(i!==2){v.sign('В ОКНАХ · 20:15',.95,1.45,-.81,.75,.23);return;}
+    // All panes lie on the south facades of houses 20 and 19. Their projected
+    // arrangement lines up from the observing point on the opposite bank.
+    const xy=[[-10.9,15.6],[-9.45,12.5],[-3.1,12.15],[.8,15.2],[20.9,15.95],[26.2,14.3],[31.45,12.4]];
+    const litPanes=xy.map(([x,y],n)=>{
+        const z=n<4?56.15:54.72, panel=v.mesh(b=>b.box(x-v.root.position.x,y-v.root.position.y,z-v.root.position.z,1.04,1.32,.045,'#ffdb8b'),'Свет в окне');
+        panel.material=lit;return panel;
+    });
+    return a=>litPanes.forEach((m,n)=>m.visible=constellationTime(a)&&Boolean((a.s.houses??0)&(n<4?1:2)));
+}
+function sled(v,i) {
+    function frame(x,z,col,green) {
+        const m=v.mesh(b=>{for(const dx of [-.22,.22]) {
+            b.rod([dx,.06,-.52],[dx,.06,.48],.022,iron);
+            b.rod([dx,.06,.48],[dx,.19,.69],.022,iron);b.rod([dx,.07,.26],[dx,.30,.25],.025,iron);b.rod([dx,.07,-.37],[dx,.30,-.37],.025,iron);}
+            for(let j=0;j<6;j++)b.box(0,.31,-.43+j*.145,.54,.042,.112,green&&j===2?'#477450':col);
+            b.rod([0,.19,.62],[.07,.03,1.36],.012,cream);},'Санки');
+        m.position.set(x,0,z);return m;
+    }
+    const special=frame(.71,-1.08,red,true);
+    if(!i){frame(-.8,-1.76,'#617b8e',false);frame(1.55,-2.1,wood,false);}
+    const child=i?v.person(12,-.46,-1.4,.32):null;
+    if(child)child.root.scale.setScalar(.78);
+    return a=>{special.visible=i?a.s.sent!==undefined&&a.day>=a.s.sent+7:a.s.sent===undefined;
+        if(child){child.root.visible=special.visible;const t=Math.sin(a.elapsed*.48);
+            special.position.z=-1.16+t*.47;child.root.position.set(.77,0,.12+t*.47);child.update(a.c.dt,.52,false);}};
+}
+function orders(v,i) {
+    if(!i){table(v,0,-1.35);v.mesh(b=>{for(let j=0;j<5;j++)b.box(-.49+j*.18,.94,-1.38,.11,.08,.32,iron,[0,j*.22,0]);},'Обрезки');
+        v.sign('СТОЛ ЗАКАЗОВ',0,1.63,-1.79,1.2,.31);return;}
+    if(i===1) {
+        v.person(13,1.25,-1.5,-.5);
+        const stand=v.mesh(b=>{b.rod([.75,0,-1],[.75,1.25,-1],.021,iron);
+            for(let j=0;j<3;j++)b.rod([.75,.24,-1],[.75+.25*Math.sin(j*2.094),.03,-1+.25*Math.cos(j*2.094)],.017,iron);
+            b.box(.75,1.27,-1,.53,.36,.034,ink,[-.26,0,0]);b.box(.75,1.29,-.97,.37,.27,.015,cream,[-.26,0,0]);},'Новый пюпитр');
+        return a=>stand.visible=a.s.order===1&&a.day>a.s.day;
+    }
+    v.mesh(b=>b.box(.88,1.11,-1.23,1.03,2.22,.12,'#647068'),'Дверь подъезда');
+    const handle=v.mesh(b=>{b.rod([.98,1.16,-1.05],[1.24,1.16,-1.05],.035,iron);for(const x of [.98,1.24])b.rod([x,1.16,-1.05],[x,1.16,-1.18],.032,iron);},'Ручка под варежку');
+    return a=>handle.visible=a.s.order===2&&a.day>a.s.day;
+}
+function snowman(v,i) {
+    if(!i){v.mesh(b=>{for(const [y,r] of [[.53,.52],[1.20,.38],[1.73,.25]])b.ball(.82,y,-1.62,r,r,r,snow);
+        for(const x of [.74,.91])b.ball(x,1.77,-1.40,.025,.025,.025,ink);
+        b.rod([.82,1.7,-1.4],[.84,1.68,-1.16],.037,'#ce763d');
+        for(const side of [-1,1])b.rod([.82+side*.29,1.12,-1.6],[.82+side*.76,1.45,-1.53],.029,wood);},'Снеговик сестёр');}
+    else{table(v,.18,-1.36,2.2);v.mesh(b=>{b.add(tube,[-.5,.91,-1.29],[.37,.055,.37],red);
+        for(let j=0;j<3;j++)b.add(ring,[.82,.89+j*.022,-1.29],[.14,.14,.11],iron,[Math.PI/2,0,0]);},'Реквизит дока');}
+    const belt=v.mesh(b=>b.add(ring,i?[.11,.94,-1.3]:[.82,1.09,-1.62],i?[.29,.29,.55]:[.40,.4,.72],'#e08242',[Math.PI/2,0,.1]),'Рыжий круг');
+    return a=>belt.visible=i?!a.s.ring:!!a.s.done;
+}
+function sketches(v,i) {
+    if(!i){for(const x of [-.4,.4])v.mesh(b=>b.rod([x-.2,.02,-1.48],[x+.02,1.82,-1.67],.031,wood),'Ножка мольберта');}
+    else table(v,0,-1.4,1.12);
+    const paper=v.mesh(b=>b.box(0,1.24,-1.5,.83,.67,.043,cream),'Бумажный лист');
+    const pictures=Array.from({length:4},(_,n)=>v.mesh(b=>{
+        b.box(0,1.24,-1.47,.66,.46,.01,['#a29483','#afac9f','#706e78','#636568'][n]);
+        for(let col=0;col<4;col++)for(let row=0;row<3;row++){
+            const light=(col+row*2+n)%5===0;
+            b.box(-.24+col*.16,1.10+row*.14,-1.457,.085,.083,.01,light?'#efce8b':ink);
+            if(light)b.box(-.25+col*.16,1.08+row*.14,-1.448,.023,.038,.007,'#5b504c');
+        }
+    },['Пекарь','Школьник','Отец','Ночная бригада'][n]));
+    return a=>{const page=i?(a.s.page??-1):a.minutes<160?3:a.minutes<360?0:a.minutes<800?1:2;
+        paper.visible=!i||!!a.s.pages;pictures.forEach((m,n)=>m.visible=paper.visible&&page===n);};
+}
+function sunChair(v,i) {
+    if(!i){v.sign('ПЕРВЫЙ ЛУЧ · 26 ФЕВРАЛЯ',-.87,1.51,-.78,1.15,.22);return;}
+    chair(v,.88,-.85);
+    const sun=v.mesh(b=>{b.box(.88,.509,-.83,.42,.006,.28,'#f8d28e');
+        b.quad([.64,.012,-.65],[1.03,.012,-.64],[1.90,.012,.74],[1.39,.012,.71],'#ebc58d',[0,1,0]);},'Утренний луч');
+    sun.material=lit;
+    const workers=[v.person(11,-.84,-1.3,.62),v.person(8,1.77,-1.15,-.87)];
+    const cups=v.mesh(b=>{for(const x of [-.55,-.33]){b.add(tube,[x,.79,-1.48],[.11,.13,.11],cream);
+        b.add(ring,[x+.065,.79,-1.48],[.036,.045,.031],cream);}},'Сдвинутые чашки');
+    v.mesh(b=>{b.box(-.44,.68,-1.47,.65,.09,.43,wood);b.box(-.44,.34,-1.47,.08,.68,.08,iron);},'Низкий столик');
+    return a=>{const now=sunrise(a);sun.visible=now;sun.position.x=(a.minutes-490)*.017;cups.position.x=now?-.09:0;
+        workers.forEach((w,n)=>{w.root.visible=now;const chosen=now&&a.s.chairDay===a.day&&a.s.who===n;
+            w.root.position.set(chosen?.88:n?1.77:-.84,0,chosen?-.85:n?-1.15:-1.3);
+            w.root.rotation.y=chosen?Math.PI:(n?-.87:.62);
+            w.update(a.c.dt,0,false,chosen?{seated:1,seatHeight:.47}:{});});};
+}
+const builders=[loom,apple,recorder,alumni,windows,sled,orders,snowman,sketches,sunChair];
+function buildReturn(id,v,i){return builders[id-91](v,i);}
+module.exports={buildReturn,soundMinute,playFieldTape,constellationTime,sunrise};
+
+},
+"game/kanalsk-returns.js": function(require, module, exports) {
+'use strict';
+
+const { buildReturn, soundMinute, playFieldTape, constellationTime, sunrise } = require('./kanalsk-return-views.js');
+const dayMinute=a=>a.day*1440+a.minutes;
+const bit=(mask,n)=>(mask??0)|(1<<n);
+const has=(mask,n)=>Boolean((mask??0)&(1<<n));
+const show=(a,text)=>a.menu(text,[]);
+function later(a,day,minute,label) {
+    const nextDay=a.day+(minute<a.minutes?1:0);
+    return [label,()=>a.wait(minute,Math.max(0,day-nextDay))];
+}
+const events=[
+    {id:91,title:'Последний рулон ткани',note:'У склада на Литейной принимают последний заказ на старый рисунок. Готовую ткань отправят в клуб.',
+        points:[[-149,53,'Подойти к ткацкому станку'],[-94,36,'Найти ткань в клубе']],
+        interact(a) {
+            const {s,i}=a, ready=s.woven!==undefined && dayMinute(a)>=s.woven+480;
+            if(i) {
+                if(!ready) return a.menu('Портниха ещё не принесла ткань в клуб.', [s.woven===undefined?['Отметить ткацкий цех',()=>a.pin(0)]:later(a,Math.floor((s.woven+480)/1440),(s.woven+480)%1440,'Дождаться конца смены')]);
+                return a.menu('На шторах и платье портнихи совпадает рисунок. У кромки видно место, где вы сменили челнок.',[['Узнать свой рисунок',()=>a.change({found:true},'Последний рулон превратился в шторы клуба и платье портнихи.')]]);
+            }
+            if(s.woven!==undefined) return a.menu('На станке уже другой заказ. Последний отрез старого рисунка забрала портниха.',[['Отметить клуб',()=>a.pin(1)]]);
+            a.menu('Для последней полосы ткачиха протягивает два челнока. Как закончить исторический рисунок?', ['Бордовой клеткой','Синей ёлочкой'].map((label,n)=>[label,()=>{a.change({woven:dayMinute(a),pattern:n},'Вы провели последнюю нить. Через смену ищите этот рисунок в клубе.');a.pin(1);}]));
+        }},
+    {id:92,title:'Переезд старой яблони',note:'Дерево спасают из двора у дома № 31. Выберите новое место и вернитесь к нему после пересадки.',
+        points:[[-41,-3,'Подойти к яблоне с обвязанным стволом'],[-57.6,9.4,'Осмотреть солнечный двор'],[-65,-13,'Осмотреть тихий двор']],
+        interact(a) {
+            const {i,s}=a, moved=s.day!==undefined && dayMinute(a)>=(s.day+1)*1440+510;
+            if(!i && s.site===undefined) return a.menu('Садовник выкопал дерево вместе с большим комом земли. У какой стены его посадить?',[[ 'На свету у дома № 17',()=>{a.change({site:1,day:a.day},'Яблоню увезут утром в солнечный двор.');a.pin(1);}],['В тихом дворе, за ветровым экраном',()=>{a.change({site:2,day:a.day},'Садовник пометил тихий двор для пересадки.');a.pin(2);}]]);
+            if(!i) return a.menu(moved?'От корней остался ровный белый круг. Рядом расходятся следы колёс.':'Ветви стянуты лентой. Бригада придёт утром.',[['Отметить выбранное место',()=>a.pin(s.site)],...(!moved?[later(a,s.day+1,510,'Вернуться утром')]:[])]);
+            if(i!==s.site) return show(a,'Здесь есть место для дерева. Выбор отмечают у старой яблони во дворе № 31.');
+            if(!moved) return a.menu('В снег забиты три колышка. Садовник просит дать бригаде время.',[later(a,s.day+1,510,'Дождаться утренней посадки')]);
+            a.menu('Старая яблоня уже на растяжках. На коре сохранился сердечком выщербленный сучок.',[['Подвязать бирку с прежним адресом',()=>a.change({tag:true},'На яблоне появилась бирка «Двор дома № 31».')]]);
+        }},
+    {id:93,title:'Минута тишины',note:'Запишите звуки площади, депо и причала. Районные записи можно послушать у библиотечной стойки.',
+        points:[[-112,26,'Включить рекордер на площади'],[10,-43,'Записать минуту у депо'],[-150,106,'Записать минуту у причала'],[-103,-7,'Надеть библиотечные наушники']],
+        interact(a) {
+            const {s,i}=a, places=['Площадь','Депо','Причал'];
+            if(i===3) {
+                const recordings=places.flatMap((name,n)=>has(s.tracks,n)?[[name,()=>{playFieldTape(a,n);show(a,['За шелестом флажков слышны каблуки на плитке.','Колесо проходит стык. За вторым ударом тихо звенит металл.','Цепь звякает о кнехт, потом вода шуршит у сваи.'][n]);}]]:[]);
+                return a.menu(recordings.length?'У каждой записи свой звуковой рисунок. Выберите дорожку.':'Все три гнезда пока пусты. Начните запись в одном из районов.',recordings.length?recordings:places.map((n,k)=>[n,()=>a.pin(k)]));
+            }
+            if(has(s.tracks,i)) return a.menu('Запись этого места уже в фонотеке.',[['Напомнить, как звучит',()=>playFieldTape(a,i)],['Отметить библиотеку',()=>a.pin(3)]]);
+            if(s.rec===i && dayMinute(a)===s.start) return show(a,'Красный огонёк горит. Послушайте место до конца игровой минуты.');
+            if(s.rec===i && dayMinute(a)>s.start) return a.menu('Лента остановилась. Можно прослушать, что попало в запись.',[['Подписать и передать запись',()=>{
+                const tape=a.c.audio?.fieldRecordingText?.(s.start+'-'+i,true);
+                a.change({tracks:bit(s.tracks,i),rec:-1,['tape'+i]:tape&&tape!=='[]'?tape:s['tape'+i]??'[]'},places[i]+' · новая дорожка поступила в библиотеку.');
+                a.pin(3);
+            }]]);
+            a.menu('На минуту оставим только голоса улицы. Пока идёт запись, рядом с микрофоном мигает огонёк.',[['Включить запись',()=>{
+                const start=dayMinute(a), id=start+'-'+i;
+                a.c.audio?.startFieldRecording?.(id);
+                soundMinute(a,i);
+                a.change({rec:i,start,['tape'+i]:a.c.audio?.fieldRecordingText?.(id)??'[]'},'Запись началась. Через игровую минуту можно подписать ленту.');
+            }]]);
+        }},
+    {id:94,title:'Выпускники ночной школы',note:'К вечеру выпускники приносят в школу вещи с первой работы. На парте собирается выставка.',
+        points:[[-237,18,'Посмотреть приглашение выпускников'],[1000,32.3,'Заглянуть на встречу выпускников','school1']],
+        interact(a) {
+            if(!a.i) return a.menu('Встреча в вестибюле с 18:00 до 22:00. Каждый обещал захватить одну вещь с первой работы.',[['Запомнить приглашение',()=>a.change({invite:true},'Выпускники встречаются в вестибюле школы № 1430.')],later(a,a.day,1080,'Подождать до 18:00')]);
+            const items=['Медная шпуля','Деревянная модель винта','Карманный отвес'], names=['Нина, прядильщица','Борис, судомоделист','Олег, каменщик'];
+            if(a.minutes<1080||a.minutes>=1320) return a.menu('Парты сдвинуты к стене. Первая гостья придёт к шести.',[later(a,a.day,1080,'Дождаться встречи')]);
+            const count=Math.min(3,1+Math.floor((a.minutes-1080)/35));
+            const options=items.slice(0,count).map((item,n)=>[item,()=>a.menu('Учительница вертит предмет в руках. Кто принёс его с работы?',names.map((name,k)=>[name,()=>k===n?a.change({matched:bit(a.s.matched,k)},name+' узнаёт свою вещь. На парте появилась подпись.'):show(a,'Учительница качает головой и предлагает присмотреться к форме предмета.')] ))]);
+            if(count<3) options.push(later(a,a.day,1080+35*count,'Подождать следующего гостя'));
+            a.menu('На парте '+['','один экспонат','два экспоната','три экспоната'][count]+'. Учительница помнит учеников по именам и пытается подписать их работы.',options);
+        }},
+    {id:95,title:'Созвездие в окнах',note:'Два дома у канала готовят Большую Медведицу. С противоположного берега виден весь ковш.',
+        points:[[-1,57,'Договориться с жильцами о свете'],[34,57,'Уточнить время у второго дома'],[5,91,'Посмотреть на окна через канал']],
+        interact(a) {
+            if(a.i<2) return a.menu(a.i?'В соседнем доме зажигают три окна ручки ковша.':'В этом доме четыре семьи составляют чашу ковша.',[['Договориться о сигнале в 20:15',()=>{a.change({houses:bit(a.s.houses,a.i)},'Сигнал принят. Окна зажгутся в 20:15.');a.pin(a.i===0?1:2);}]]);
+            if(a.s.houses!==3) return a.menu('Отсюда видны оба дома. Ещё не все жильцы получили время сигнала.',[['Отметить дом',()=>a.pin(has(a.s.houses,0)?1:0)]]);
+            if(!constellationTime(a)) return a.menu('Ковш виден с 20:15 до 20:30. Остальные жильцы на это время задёрнут шторы.',[later(a,a.day,1215,'Дождаться сигнала')]);
+            a.menu('Семь тёплых окон складываются в Большую Медведицу.',[['Зарисовать ковш',()=>a.change({seen:true},'В блокноте семь звёзд. Каждую зажгла одна семья.')]]);
+        }},
+    {id:96,title:'Красные санки с зелёной доской',note:'На обмене детскими санками можно познакомить две семьи и позже узнать старые полозья в другом дворе.',
+        points:[[-55,55,'Осмотреть санки на обмене'],[-16,-668,'Найти санки в Северном посёлке']],
+        interact(a) {
+            if(!a.i) return a.menu(a.s.sent===undefined?'Среди синих и простых деревянных есть красные санки с одной зелёной дощечкой. Семья из Северного ищет лёгкую пару для младшей.':'На снегу остались борозды от полозьев.',a.s.sent===undefined?[['Передать красные санки',()=>{a.change({sent:a.day},'Через неделю семью с санками можно встретить в Северном.');a.pin(1);}]]:[['Отметить новый двор',()=>a.pin(1)]]);
+            if(a.s.sent===undefined) return show(a,'Пока здесь катаются со старших санок. Обмен проходит у канала.');
+            if(a.day<a.s.sent+7) return a.menu('Семья приедет к концу недели.',[later(a,a.s.sent+7,960,'Вернуться через неделю в 16:00')]);
+            a.menu('Ребёнок тащит красные санки в горку. Одна дощечка по-прежнему зелёная.',[['Поздороваться со знакомой семьёй',()=>a.change({met:true},'Красные санки с зелёной доской теперь живут в Северном.') ]]);
+        }},
+    {id:97,title:'Заводской стол заказов',note:'Из обрезка металла получится либо подставка для нот, либо ручка для соседского подъезда.',
+        points:[[-140,-18,'Зайти к столу заказов'],[-88,58,'Послушать уличного музыканта'],[68,10,'Проверить ручку подъезда']],
+        interact(a) {
+            if(!a.i && !a.s.order) return a.menu('На столе осталась одна подходящая заготовка. Мастер спрашивает, кому она нужнее.',[['Попросить пюпитр',()=>{a.change({order:1,day:a.day},'Мастер взял заказ музыканта. Доставка завтра.');a.pin(1);}],['Попросить дверную ручку',()=>{a.change({order:2,day:a.day},'За ручкой утром зайдёт житель дома № 13.');a.pin(2);}]]);
+            if(!a.i) return a.menu('В журнале стоит подпись мастера.',[['Найти получателя',()=>a.pin(a.s.order)]]);
+            if(a.i!==a.s.order) return show(a,a.i===1?'Музыкант прижимает листы прищепками к футляру.':'На двери пока осталась старая узкая ручка.');
+            if(a.day<=a.s.day) return a.menu('Мастер ещё работает над заказом.',[later(a,a.s.day+1,540,'Дождаться доставки')]);
+            a.menu(a.i===1?'Ноты стоят на новом пюпитре. Музыкант впервые играет без остановок на поправку листов.':'Широкой ручкой легко открыть дверь в толстой варежке.',[['Испытать готовый заказ',()=>{if(a.i===1)[293,349,440].forEach((f,n)=>a.sound(f,.22,n*.2));a.change({used:true},a.i===1?'Первая мелодия с нового пюпитра.':'Новую ручку уже подогнали к ладони в варежке.');}]]);
+        }},
+    {id:98,title:'Снеговик по доверенности',note:'Сёстры из разных городов лепят друг другу снеговиков по телефону. Подсказка приведёт к старому доку.',
+        points:[[12,58,'Ответить на звонок у снеговика'],[-196,381,'Перебрать списанный реквизит дока']],
+        interact(a) {
+            if(!a.i && !a.s.call) return a.menu('Сестра по громкой связи диктует последнее условие — нужно что-нибудь круглое, рыжее и с дыркой.',[['Спросить про цвет и размер',()=>{a.change({call:true},'У старого дока складывают реквизит. Нужен рыжий круг размером с туловище.');a.pin(1);}]]);
+            if(a.i) return a.menu('В ящике три предмета. Какой подойдёт для пояса снеговика?', ['Оранжевый списанный круг','Красная крышка','Свёрнутая серая верёвка'].map((l,n)=>[l,()=>!a.s.call?show(a,'Сначала узнайте у сестёр, что искать.'):n?show(a,'Одна из трёх примет не совпала.'): (a.change({ring:true},'Старый бутафорский круг подходит по всем приметам.'),a.pin(0))]));
+            if(!a.s.ring) return a.menu('Сестра ждёт. Местная подсказывает заглянуть на склад у дока.',[['Отметить док',()=>a.pin(1)]]);
+            if(a.s.done) return show(a,'Пояс на месте. В ответном снимке снеговик сестры держит точно такой же рыжий обруч.');
+            a.menu('Осталось примерить пояс и показать снеговика по телефону.',[['Надеть круг и позвонить сестре',()=>{a.sound(659,.12);a.change({done:true},'Сёстры обменялись снимками своих снеговиков.');}]]);
+        }},
+    {id:99,title:'Ночная перепись окон',note:'Художница рисует дом в четыре разных часа. Из листов получается книжка, которую можно перелистывать.',
+        points:[[-72.5,23.4,'Остановиться у мольберта'],[-103,-5,'Полистать книжку об одном доме']],
+        interact(a) {
+            const names=['Пекарь ставит опару','Школьник ищет портфель','Молодой отец укачивает ребёнка','Ночная бригада разувается'], times=[270,450,1230,75];
+            if(a.i) {
+                const pages=names.flatMap((n,k)=>has(a.s.pages,k)?[[n,()=>{a.change({page:k},n+' · открыта страница альбома.');}]]:[]);
+                return a.menu(pages.length===4?'Четыре листа прошиты по корешку. Выберите страницу.':pages.length?'В папке уже лежат первые наброски.':'Папка пока пустая. Художница работает у дома № 17.',[...pages,['Найти мольберт',()=>a.pin(0)]]);
+            }
+            const now=times.findIndex(t=>a.minutes>=t && a.minutes<t+45);
+            const options=times.flatMap((t,k)=>k!==now&&!has(a.s.pages,k)?[later(a,a.day,t,'Прийти в '+String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0'))]:[]);
+            if(now>=0 && !has(a.s.pages,now)) options.unshift(['Закончить набросок',()=>{a.change({pages:bit(a.s.pages,now),page:now},names[now]+' · лист отправлен к остальным.');a.pin(1);}]);
+            if(a.s.pages) options.push(['Посмотреть собранные страницы',()=>a.pin(1)]);
+            a.menu(now<0?'Карандаш лежит на мольберте. На полях отмечены часы, когда просыпаются окна.':names[now]+'. Именно этого света ждала художница.',options);
+        }},
+    {id:100,title:'Первый солнечный стул',note:'В конце февраля солнце впервые заглядывает в комнату отдыха депо. Дежурная записала день и время на стекле.',
+        points:[[-4.08,-26.9,'Прочитать записку о рассвете'],[520,1,'Посидеть в комнате отдыха депо','locker']],
+        interact(a) {
+            if(!a.i) return a.menu('На двери раздевалки записка. «С 26 февраля, около 08:05. Приходи раньше — стул всего один».',[['Запомнить приглашение',()=>a.change({invite:true},'В комнате отдыха депо ждут первый февральский луч.')]]);
+            if(!sunrise(a)) return a.menu('Стул стоит у окна. Солнце попадёт на сиденье между 08:05 и 08:15, начиная с 26 февраля.',[later(a,Math.max(8,a.day),485,'Дождаться утреннего луча')]);
+            if(a.s.chairDay===a.day) return show(a,'Сегодня на солнечном стуле '+(a.s.who===0?'дежурная':'молодой слесарь')+'. На завтра рабочие оставили новый лист очереди.');
+            a.menu('Чашки отодвинули. Узкая полоса света как раз легла на сиденье. Кому уступить место?', ['Дежурной после ночи','Молодому слесарю'].map((l,n)=>[l,()=>a.change({who:n,chairDay:a.day},'Сегодня солнечный стул достался '+l.toLowerCase()+'.')]));
+        }}
+];
+for(const e of events) e.build=(v,i)=>buildReturn(e.id,v,i);
+module.exports=events;
+
+},
+"game/kanalsk-snow-maze-layout.js": function(require, module, exports) {
+'use strict';
+
+const mazeOrigin={x:-78,z:-625};
+const walls=[
+    [-8.8,-14.4,6.7,-14.4],[-8.8,-14.4,-8.8,-7.65],[-8.8,-4.35,-8.8,-1],
+    [6.7,-14.4,6.7,-2],[-5.8,-9,2.15,-9],[-5.8,-9,-5.8,-5],[-2,-6.35,.7,-6.35],
+    [-2,-6.35,-2,-2.1],[-6.3,.4,-3.15,.4]
+];
+const mazeSolids=walls.map(([x,z,X,Z])=>({
+    x:mazeOrigin.x+(x+X)/2,z:mazeOrigin.z+(z+Z)/2,w:Math.abs(x-X)+.46,d:Math.abs(z-Z)+.46,h:1.85
+}));
+module.exports={mazeOrigin,mazeSolids};
+
+},
+"game/kanalsk-transit.js": function(require, module, exports) {
+'use strict';
+
+const { steel, dark, wood, brass, snow, minute, clamp, part, worker, animatePerson, wheel, pick, message, route, scene } = require('./kanalsk-workshop-props.js');
+const { groundHeight } = require('./world-layout.js');
+const { clearDisc } = require('./collision.js');
+const red = '#ae5947', green = '#63826a', cream = '#d6c5a2';
+const tau=Math.PI*2;
+function truck(b, x, z, kind) {
+    const milk=kind==='milk',bus=kind==='bus',l=bus?5.1:4.5,tint=bus?'#b69e62':milk?'#869786':'#a37557';
+    b.box(x,.59,z,1.77,.24,l,dark);b.box(x,1.34,z-l*.30,1.81,1.34,1.59,tint);
+    b.box(x,1.58,z-l*.30-.804,1.58,.56,.024,'#91a6a9');b.box(x,1.96,z-l*.30,1.90,.11,1.64,cream);
+    for(const s of [-1,1]){b.box(x+s*.916,1.59,z-l*.30,.035,.49,1.00,'#9daead');b.box(x+s*.65,.99,z-l*.30-.81,.27,.18,.033,'#ead8a1');
+        for(const dz of [-l*.30,l*.33])wheel(b,x+s*.94,.37,z+dz,.35);}
+    if(bus){b.box(x,1.37,z+.77,1.82,1.44,3.56,tint);b.box(x,2.10,z+.77,1.91,.12,3.65,cream);
+        for(const s of [-1,1])for(let j=0;j<4;j++)b.box(x+.919*s,1.72,z-.53+j*.86,.022,.56,.67,'#96adaf');
+        b.box(x,1.30,z+2.57,1.30,.68,.025,'#98abad');}
+    else {b.box(x,.84,z+.75,1.86,.16,2.85,wood);
+        for(const s of [-1,1])b.box(x+s*.90,1.11,z+.75,.08,.53,2.85,tint);}
+}
+function fish(b,x,y,z,col) {
+    b.ball(x,y,z,.163,.07,.046,col);b.tri([x-.093,y,z],[x-.215,y+.078,z],[x-.215,y-.064,z],col);b.ball(x+.12,y+.023,z+.034,.014,.014,.011,dark);
+}
+function transport(a, dest, duration) {
+    const sim=a.c.sim;
+    if(a.c.zone!=='street'||a.c.car||sim.driven||sim.wanted||sim.transition||sim.home?.door||sim.tramRider?.onboard||sim.exchange) {
+        message(a,'Водитель ждёт пешего пассажира, который может покинуть остановку.');return false;
+    }
+    const [x,z]=dest,cars=sim.cars??[];
+    let arrival;
+    for(const [dx,dz] of [[0,0],[.9,0],[-.9,0],[0,.9],[0,-.9],[1.5,1.5],[-1.5,1.5]]){
+        const p={x:x+dx,z:z+dz};p.y=groundHeight(p.x,p.z);
+        if(clearDisc(p,.36,p.y,cars)&&!(sim.people??[]).some(h=>Math.hypot(h.x-p.x,h.z-p.z)<.65)){arrival=p;break;}
+    }
+    if(!arrival) {message(a,'Высадка сейчас занята. Водитель предлагает немного подождать.');return false;}
+    if(!a.wait((a.minutes+duration)%1440)) return false;
+    sim.stopDistrictMotion();
+    Object.assign(sim.hero,arrival,{speed:0,yaw:0});
+    return true;
+}
+
+const cableway=scene(21,'Карьерная канатная дорога','Следите за тенью ковша и определите по поворотной станции гружёную ветвь.',[
+    [-388,-54,'Послушать поворотную станцию']
+],a=>{
+    a.menu('На дальней ветви в ковшах виден щебень. Ближнюю слышно звонче: пустые стенки ударяются об упор.',[
+        ['Послушать пустой ковш',()=>{a.sound(650,.49);a.sound(433,.38,.23);message(a,'Два звонких удара тонкого металла.');}],
+        ['Послушать гружёный ковш',()=>{a.sound(125,.16);message(a,'Ролик тяжело перекатился через опору.');}],
+        ...pick(a,['Гружёная ветвь ближе','Гружёная ветвь дальше'],n=>n?a.change({done:true},'На дальней ветви ковши едут к дробилке с рудой.'):message(a,'На ближней ветви видно дно пустых ковшей.'))
+    ]);
+},v=>{
+    v.mesh(b=>{for(const x of [-8,8]){for(const z of [-3.50,-5.6]){b.rod([x-.76,0,z],[x,4.3,z],.07,steel,true);b.rod([x+.76,0,z],[x,4.3,z],.07,steel,true);}
+        b.rod([x,4.35,-3.68],[x,4.35,-5.47],.09,dark,true);}
+        for(const z of [-3.50,-5.6])b.rod([-9,4.40,z],[9,4.40,z],.024,dark);});
+    const skips=[];
+    for(let i=0;i<6;i++){const loaded=i%2;
+        const m=v.mesh(b=>{b.rod([0,0,0],[0,-.64,0],.023,steel);b.box(0,-.98,0,.94,.11,.64,dark);
+            for(const s of [-1,1]){b.box(0,-.76,s*.31,.94,.45,.055,steel);b.box(s*.47,-.76,0,.053,.45,.66,steel);}
+            if(loaded)for(let j=0;j<5;j++)b.ball((j-2)*.151,-.59,.08*Math.sin(j),.14,.11,.12,'#756c60');},'Карьерный ковш');
+        const shadow=v.mesh(b=>b.ball(0,.021,0,.57,.009,.34,'#a4adaa'),'Тень ковша');
+        skips.push({m,shadow,loaded});
+    }
+    let last=-1;
+    return a=>{skips.forEach(({m,shadow,loaded},i)=>{const t=((a.elapsed*.042+Math.floor(i/2)/3)%1),x=(t-.5)*16*(loaded?-1:1);m.position.set(x,4.33,loaded?-5.6:-3.5);
+        m.rotation.z=.045*Math.sin(t*tau);shadow.position.set(x+.92,0,m.position.z+.64);});
+        const beat=Math.floor(a.elapsed*.252);if(beat!==last&&Math.hypot(a.c.player.x+388,a.c.player.z+54)<14){last=beat;a.sound(beat%2?158:586,beat%2?.12:.38);}
+    };
+});
+
+const buoyCols=[red,green,red];
+function buoy(b,x,y,z,scale,col) {
+    b.rod([x,y+.04*scale,z],[x,y+.36*scale,z],.29*scale,col);b.ball(x,y+.32*scale,z,.35*scale,.24*scale,.35*scale,col);
+    b.rod([x,y+.39*scale,z],[x,y+.93*scale,z],.084*scale,col);b.ball(x,y+.96*scale,z,.10*scale,.10*scale,.10*scale,'#d1c688');
+}
+const buoys=scene(22,'Зимовка речных буёв','Расставьте малые буи по отметкам на деревянном фарватере.',[
+    [91,310,'Расставить речные знаки на макете']
+],a=>{
+    const n=a.s.placed||0;
+    if(n>=3)return message(a,'Все три буя стоят на своих местах: 12 справа, 15 слева, 18 справа. Бакенщик закрыл журнал до весны.');
+    const num=[12,15,18][n],correct=n%2===0?1:0;
+    a.menu('Буй № '+num+' '+(n===1?'зелёный':'красный')+'. На схеме стрелка указывает вверх по течению; красные метки на правой кромке.',pick(a,['Левая кромка','Правая кромка'],k=>
+        k===correct?a.change({placed:n+1,done:n===2},'Буй № '+num+' установлен на макете.'):message(a,'Цвет на лоции не совпал. Бакенщик показывает нужную кромку.')));
+},v=>{
+    v.mesh(b=>{b.box(0,.84,-.92,2.11,.15,.99,wood);for(const x of [-.80,.80])b.box(x,.42,-.92,.10,.84,.61,dark);
+        b.box(0,.93,-.92,1.95,.04,.81,'#94b6bb');
+        for(let i=0;i<3;i++)buoy(b,(i-1)*1.16,0,-2.52,1.32,buoyCols[i]);});
+    const minis=buoyCols.map((col,i)=>v.mesh(b=>buoy(b,(i-1)*.58,.96,i%2?-1.17:-.68,.31,col)));
+    return a=>minis.forEach((m,j)=>m.visible=j<(a.s.placed||0));
+});
+
+const convoyStart=23*60;
+const convoy=scene(23,'Ночная перевозка огромной ёмкости','В 23:00 длинный автопоезд проходит поворот. Выберите место для общего плана.',[
+    [-724,-212,'Дождаться автопоезда на внутреннем углу'],[-705,-194,'Снять автопоезд с внешнего угла']
+],a=>{
+    const previous=a.s.photo&&a.photo?[['Посмотреть последний кадр',()=>a.photo(a.s.photo,'Терминальная улица · ночной автопоезд')]]:[];
+    if(a.minutes<convoyStart||a.minutes>=convoyStart+15){
+        a.menu('Негабаритный груз согласован на 23:00–23:15.',[['Подождать до 23:00',()=>a.wait(convoyStart)],...previous]);return;
+    }
+    if(!a.i)return route(a,1,'С этого угла цистерну загораживает кабина. Внешний угол отмечен.');
+    a.menu('С внешнего угла видны цистерна и хвост платформы.',[['Снять автопоезд',()=>{
+        const p=(a.minutes-convoyStart)*Math.PI/30;
+        const src=a.c.snapshotAt?.([-705,-194,2.10],[-724+8*Math.sin(p)-2.9*Math.cos(p),-212+8*Math.cos(p)+2.9*Math.sin(p),1.65]);
+        a.change(src?{photo:src,day:a.day,done:true}:{day:a.day,done:true},'Цистерна и хвост платформы вошли в один кадр. Знак вернут после прохода.');
+        if(src&&a.photo)a.photo(src,'Терминальная улица · ночной автопоезд');
+    }],...previous]);
+},(v,i)=>{
+    if(i){v.sign('ОБЗОР ПОВОРОТА',0,1.4,-1.1,1.43,.28);return;}
+    const train=v.mesh(b=>{truck(b,0,0,'tug');b.box(0,.79,6.79,2.32,.34,9.12,steel);
+        b.rod([0,2.02,2.64],[0,2.02,10.91],1.12,'#aea995');
+        for(const z of [2.61,4.3,8.8,10.94])b.rod([0,2.02,z-.049],[0,2.02,z+.049],1.14,'#86877a');
+        for(const s of [-1,1])for(const z of [8.51,9.41,10.31])wheel(b,s*1.12,.37,z,.36);},'Низкорамный автопоезд с ёмкостью');
+    const sign=part(v,2.5,0,2.8,'Съёмный дорожный знак',b=>{b.box(0,1.13,0,.07,2.26,.07,steel);b.box(0,2.15,0,.53,.53,.04,cream,[0,0,.785]);});
+    return a=>{const t=(a.minutes-convoyStart)/15;train.visible=t>=0&&t<1;sign.rotation.z=train.visible?1.48:0;
+        if(train.visible){const p=t*Math.PI/2;train.position.set(8*Math.sin(p),0,8*Math.cos(p));train.rotation.y=-Math.PI/2+p;}};
+});
+convoy.viewDistance=57;
+
+const fishWagon=scene(24,'Вагон с живой рыбой','Посчитайте партии рыбы при пересадке в три бассейна.',[
+    [143,-54,'Принять живую рыбу на станции']
+],a=>{
+    const n=a.s.tank||0;if(n===3)return message(a,'В ведомости три полных бассейна. Мальки видны под решёткой.');
+    const correct=[3,5,4][n];
+    a.menu('Над открытой ёмкостью счётчик. В партии '+correct+' рыбы. Каждым нажатием переносите одну в бассейн.',[
+        ['Пересадить одну рыбу',()=>{a.sound(158,.10);a.change({count:Math.min(correct+1,(a.s.count||0)+1)},'На счётчике '+Math.min(correct+1,(a.s.count||0)+1)+'.');}],
+        ['Сдать бассейн',()=>a.s.count===correct?a.change({tank:n+1,count:0,done:n===2},'Бассейн принят. Рыба ушла под подогреваемую решётку.'):a.change({count:0},'Отметка и количество не совпали. Партию пересчитали с нуля.')]
+    ]);
+},v=>{
+    v.mesh(b=>{b.box(0,1.65,-4,5.7,2.43,2.27,'#62766d');b.box(0,2.96,-4,5.99,.19,2.48,snow);b.box(.28,1.62,-2.85,1.27,1.96,.05,dark);
+        for(const x of [-2.12,2.12])b.rod([x,.41,-5.05],[x,.41,-2.95],.39,dark);
+        for(const x of [-1.45,0,1.45]){b.rod([x,.07,-1.18],[x,.54,-1.18],.58,'#889295');b.rod([x,.53,-1.18],[x,.55,-1.18],.51,'#729a9e');}});
+    const shoal=[0,1,2].map((k)=>part(v,(k-1)*1.45,.58,-1.18,'Мальки в бассейне',b=>{for(let j=0;j<3;j++)fish(b,.26*Math.cos(j*2),0,.23*Math.sin(j*2),'#738079');}));
+    return a=>shoal.forEach((m,j)=>{m.visible=j<(a.s.tank||0)||(j===(a.s.tank||0)&&a.s.count>0);m.rotation.y=a.elapsed*.54+j;});
+});
+
+const turntable=scene(25,'Поворотный круг для локомотива','Со смотровой площадки подайте мальчику знак перед разворотом тепловоза.',[
+    [341,540,'Подойти к ограде поворотного круга']
+],a=>{
+    if(a.s.turn!==undefined&&a.elapsed-a.s.turn<11)return message(a,'Мост круга медленно совмещается с выходным путём.');
+    a.menu('Тепловоз стоит на мосту круга. Мальчик держит руку в варежке над оградой.',[['Помахать машинисту',()=>{
+        a.sound(207,.33);a.sound(311,.29,.02);a.change({turn:a.elapsed,index:(a.s.index||0)+1,done:true},'Машинист ответил мальчику коротким гудком. Круг начинает разворот.');
+    }]]);
+},v=>{
+    v.mesh(b=>{b.rod([0,0,-6],[0,.075,-6],4.42,'#89908c');for(let j=0;j<26;j++){const p=tau*j/26,q=tau*(j+1)/26;
+        b.rod([4.17*Math.cos(p),.10,-6+4.17*Math.sin(p)],[4.17*Math.cos(q),.10,-6+4.17*Math.sin(q)],.039,steel);}
+        for(const x of [-1.8,0,1.8])b.box(x,.53,-.79,.059,1.06,.059,dark);b.box(0,.97,-.79,3.67,.06,.07,steel);});
+    const loco=part(v,0,0,-6,'Тепловоз на поворотном круге',b=>{b.box(0,.18,0,1.94,.18,8.05,dark);b.box(0,1.07,0,1.36,1.25,4.77,green);
+        b.box(0,1.85,1.19,1.47,1.28,1.34,green);b.box(0,2.05,1.87,1.20,.47,.028,'#99bbbf');b.box(0,2.51,1.18,1.63,.11,1.57,cream);
+        for(const side of [-1,1])for(const z of [-1.72,-1.15,1.1,1.68])wheel(b,side*.74,.46,z,.29);});
+    const boy=worker(v,5,1.39,-.45,.32);boy.root.scale.multiplyScalar(.76);
+    return a=>{const count=a.s.index||0,phase=clamp((a.elapsed-(a.s.turn??-20))/11);loco.rotation.y=(count?(count-1+phase):0)*Math.PI;animatePerson(boy,a,false,{conversation:phase<1});};
+});
+
+const milkStops=[[145,-107,'Спросить о попутном месте у холодильника'],[-41,-662,'Сесть в обратный молоковоз']];
+const milkTrip=scene(26,'Попутный молоковоз','У холодильника утром уезжает машина в Северный посёлок; с пустыми бидонами она возвращается после обеда.',milkStops,a=>{
+    const departure=a.i?840:450,capacity=(a.day%3===1&&!a.i)?0:1;
+    if(a.minutes<departure||a.minutes>=departure+25){a.menu('Посадка '+(a.i?'в посёлке с 14:00':'у холодильника с 07:30')+', окно 25 минут.',[['Дождаться машины',()=>a.wait(departure)]]);return;}
+    if(!capacity){a.menu('Запасное место сегодня занято тарой. Водитель покажет следующий свободный рейс.',[['Дождаться посадки завтра',()=>a.wait(departure,1)]]);return;}
+    a.menu(a.i?'Пустые бидоны позвякивают. Правое сиденье свободно.':'Водитель убрал ящик с правого сиденья. В кузове закреплены полные бидоны.',[['Ехать пассажиром',()=>{
+        if(!transport(a,milkStops[1-a.i],36))return;
+        if(a.i)for(let i=0;i<3;i++)a.sound(481+i*49,.18,i*.17);
+        a.change(a.i?{back:true,done:true}:{out:true},a.i?'Молоковоз с пустыми бидонами вернулся к холодильнику.':'За окнами осталась промзона. Вы вышли у домов Северного посёлка.');
+    }]]);
+},(v,i)=>{
+    const van=part(v,1.90,0,-3.1,'Грузовой молоковоз с бидонами',b=>{truck(b,0,0,'milk');
+        for(const x of [-.44,.44])for(const z of [.34,1.01,1.67]){b.rod([x,.91,z],[x,1.52,z],.22,'#aeb7b1');b.rod([x,1.52,z],[x,1.62,z],.14,steel);}});
+    const driver=worker(v,9,.54,-2.91);
+    return a=>{const dep=i?840:450;van.visible=driver.root.visible=a.minutes>=dep-7&&a.minutes<dep+25;if(van.visible)animatePerson(driver,a);};
+});
+
+const busStops=[[399,-64,'Оставить заявку на конечной'],[487,-53,'Сесть у дачного посёлка'],[321,-65,'Сесть у Слобожанской улицы']];
+const requestBus=scene(27,'Автобус по заявке','На конечной попросите заезд к дачам. Ближайший рейс изменит маршрут и табличку.',busStops,a=>{
+    const now=minute(a),run=a.s.run,depart=run!==undefined?run%1440:null;
+    if(a.i===0){
+        if(run!==undefined&&now>=run&&now<run+8)
+            return a.menu('Табличка перевёрнута: «Через дачи». Водитель открыл двери.',[['Ехать до дачного посёлка',()=>{if(transport(a,busStops[1],12))a.change({ridden:true,done:true},'Автобус сделал петлю и остановился у дач.');}]]);
+        if(run!==undefined&&now<run)return a.menu('Заявка принята на '+String(Math.floor(depart/60)).padStart(2,'0')+':'+String(depart%60).padStart(2,'0')+'.',[['Дождаться посадки',()=>a.wait(depart)]]);
+        return a.menu('Без заявок автобус идёт прямо. Рейс с остановкой у дач отправляется в ближайшую четверть часа.',[['Попросить заезд',()=>a.change({run:Math.floor(now/15)*15+15},'Водитель перевернул табличку. Посадка в ближайшую четверть часа.')]]);
+    }
+    if(a.i===1&&run!==undefined&&now>=run+12&&now<run+20)
+        return a.menu('Автобус развернулся у дач и идёт дальше на Слобожанскую.',[['Подъехать до Слобожанской',()=>{if(transport(a,busStops[2],8))a.change({done:true},'Вы вышли на Слобожанской. Водитель вернул прямой маршрут.');}]]);
+    route(a,0,a.i===2?'Утренние заявки принимают на конечной.':'Дополнительная остановка действует только у заявленного рейса.');
+},(v,i)=>{
+    v.mesh(b=>{b.box(0,.98,-1.29,.075,1.96,.075,steel);b.box(0,1.90,-1.29,1.34,.47,.095,green);});
+    const sign1=v.sign('ПРЯМОЙ',0,1.90,-1.22,1.25,.37),sign2=v.sign('ЧЕРЕЗ ДАЧИ',0,1.90,-1.219,1.25,.37);
+    const bus=part(v,2.3,0,-3,'Автобус дополнительного рейса',b=>truck(b,0,0,'bus'));
+    return a=>{const dt=minute(a)-(a.s.run??-10000),requested=dt>=-15&&dt<20;sign1.visible=!requested;sign2.visible=requested;
+        bus.visible=i===0?(requested&&dt<8):i===1?(dt>=12&&dt<20):(dt>=20&&dt<26);};
+});
+
+const loadBay=scene(28,'Площадка развесовки груза','Распределите три ящика между бортами и проверьте зазоры в колёсных арках.',[
+    [-738,-216,'Распределить ящики в кузове']
+],a=>{
+    const n=a.s.n||0,balance=a.s.balance||0,weights=[20,10,10];
+    if(n>=3){
+        a.menu(!balance?'Оба зазора одинаковы. Рессоры нагружены ровно.':'У одного борта зазор над колесом почти исчез.',[
+            ['Проверить развесовку',()=>!balance?a.change({done:true},'Машина стоит ровно. Кладовщик принимает погрузку.'):message(a,'Ящик в 20 кг нужно уравновесить двумя по 10 кг.')],
+            ['Снять ящики и начать снова',()=>a.change({n:0,balance:0,sides:0,done:false},'Ящики снова на поддоне.')]
+        ]);return;
+    }
+    a.menu('Очередной ящик весит '+weights[n]+' кг. Текущий перевес '+Math.abs(balance)+' кг.',pick(a,['У левого борта','У правого борта'],j=>{
+        a.change({n:n+1,balance:balance+(j?1:-1)*weights[n],sides:(a.s.sides||0)|(j<<n)},'Ящик закрепили. Зазор у нагруженного колеса уменьшился.');
+    }));
+},v=>{
+    const frame=part(v,0,0,-2.78,'Кузов на рессорах',b=>truck(b,0,0,'cargo'));
+    const boxes=[0,1,2].map(j=>part(v,0,0,0,'Ящик '+[20,10,10][j]+' кг',b=>{
+        b.box(0,.25,0,.51,.50,.52,wood);for(const x of [-.2,.2])b.box(x,.25,.27,.055,.50,.03,brass);}));
+    return a=>{frame.rotation.z=-(a.s.balance||0)*.0035;boxes.forEach((m,j)=>{const loaded=j<(a.s.n||0);
+        const x=loaded?((a.s.sides||0)&(1<<j)?.51:-.51):1.75+j*.62;
+        m.position.set(x,loaded?.94+x*Math.sin(frame.rotation.z):0,loaded?-2.83+j*.63:-1.52);m.rotation.z=loaded?frame.rotation.z:0;});};
+});
+
+const sledRoute=scene(29,'Санная почта между корпусами','С пустыми санями проходят под галереей. Для высокого ящика найдите объезд.',[
+    [156,676,'Забрать ручные сани в кладовой'],[165,688,'Проверить просвет галереи'],[181,688,'Пройти вокруг торца корпуса'],[194,688,'Доставить ящик инструментальщикам']
+],a=>{
+    if(!a.i){a.menu('В кладовой стоят полозья с верёвкой и высокий ящик оснастки.',[
+        ['Взять пустые сани',()=>{a.change({cargo:0,path:0},'На санях только верёвка.');a.pin(1);}],
+        ['Закрепить высокий ящик',()=>{a.change({cargo:1,path:0},'Оснастка уложена, высота груза 1,48 м.');a.pin(1);}]
+    ]);return;}
+    if(a.s.cargo===undefined||a.s.cargo<0)return route(a,0,'Сани ждут в кладовой.');
+    if(a.i===1){if(a.s.cargo)return route(a,2,'Между балкой и снегом 1,20 м. Ящик не пройдёт. Путь вокруг торца отмечен.');
+        a.change({path:1},'Пустые полозья легко прошли под перемычкой.');a.pin(3);return;}
+    if(a.i===2){a.change({path:2},'Груз обогнул низкую галерею.');a.pin(3);return;}
+    if(!a.s.path)return route(a,1,'Кладовщик просит проверить, каким путём прошли сани.');
+    a.change({cargo:-1,done:a.s.cargo===1||!!a.s.done},a.s.cargo?'Ящик оснастки доставлен целым.':'Пустые сани приняты. Для доставки ящика вернитесь в кладовую.');
+},(v,i)=>{
+    if(i===1)v.mesh(b=>{for(const x of [-1.24,1.24])b.box(x,.61,-1.9,.12,1.22,.20,steel);b.box(0,1.33,-1.9,2.64,.23,.56,steel);});
+    const sled=part(v,0,0,-1,'Ручные сани',b=>{for(const x of [-.33,.33]){b.rod([x,.095,-.61],[x,.095,.62],.037,steel);b.rod([x,.095,.62],[x,.23,.83],.037,steel);}
+        for(let j=0;j<5;j++)b.box(0,.21,-.5+j*.25,.83,.082,.19,wood);
+        b.rod([-.31,.24,.67],[.22,.04,1.12],.016,'#9b875c');});
+    const box=part(v,0,.28,-1.04,'Высокий ящик оснастки',b=>{b.box(0,.61,0,.64,1.22,.68,wood);for(const x of [-.21,.21])b.box(x,.61,.35,.063,1.22,.035,steel);});
+    const stops=[[156,676],[165,688],[181,688],[194,688]];
+    return a=>{
+        const pulling=a.s.cargo===0||a.s.cargo===1,p=a.c.player;
+        if(pulling&&!a.c.car){
+            let nearest=0,best=Infinity;
+            for(let j=0;j<stops.length;j++){const d=(stops[j][0]-p.x)**2+(stops[j][1]-p.z)**2;if(d<best){nearest=j;best=d;}}
+            sled.visible=i===nearest&&best<35**2;
+            if(sled.visible){const yaw=p.yaw||0;sled.rotation.y=box.rotation.y=yaw;
+                const x=p.x+1.05*Math.sin(yaw),z=p.z+1.05*Math.cos(yaw),y=groundHeight(x,z)-groundHeight(...stops[i]);
+                sled.position.set(x-stops[i][0],y,z-stops[i][1]);box.position.set(sled.position.x,y+.28,sled.position.z);}
+            box.visible=sled.visible&&a.s.cargo===1;
+        }else{
+            sled.position.set(0,0,-1);box.position.set(0,.28,-1.04);sled.rotation.y=box.rotation.y=0;
+            sled.visible=i===0&&a.s.cargo===undefined||i===3&&!!a.s.done;
+            box.visible=sled.visible;
+        }
+    };
+});
+
+// Training bus follows a closed 25 m loop. Coasting reduces speed before braking at the stop board.
+function practice(a){
+    const t=Math.max(0,a.elapsed-(a.s.start??a.elapsed)),coast=a.s.coast??-1,cruise=3.1;
+    if(a.s.brake!==undefined)return {speed:0,distance:a.s.stopAt??0};
+    if(coast<0)return {speed:Math.min(cruise,t*.85),distance:t<cruise/.85?.425*t*t:cruise*t-cruise*cruise/1.7};
+    const dt=Math.min(Math.max(0,a.elapsed-coast),cruise/.35),v0=a.s.coastV||0;
+    const active=Math.min(dt,v0/.35);
+    return {speed:Math.max(0,v0-.35*dt),distance:(a.s.coastAt||0)+v0*active-.175*active*active};
+}
+const trainer=scene(30,'Автобус для начинающих водителей','С учебного поста управляйте разгоном, накатом и остановкой. Стакан покажет результат торможения.',[
+    [-67,-640,'Начать учебный заезд']
+],a=>{
+    if(!a.s.active){
+        a.menu(a.s.brake===undefined?'Инструктор ставит стакан в гнездо на подоконнике учебного автобуса.':'След на сиденье и отметка на мерном стакане показывают результат.',[['Начать заезд',()=>a.change({start:a.elapsed,coast:-1,brake:-1,active:true,spill:false},'Автобус набирает ход. Подойдите к посту ещё раз, чтобы отпустить газ.')]]);
+        return;
+    }
+    const data=practice({...a,s:{...a.s,brake:undefined}});
+    a.menu('Скорость '+(data.speed*3.6).toFixed(1)+' км/ч. После наката мягко затормозите на ходу.',[
+        ...(a.s.coast<0?[['Отпустить газ',()=>a.change({coast:a.elapsed,coastV:data.speed,coastAt:data.distance},'Автобус идёт накатом. Скорость снижается.')]]:[]),
+        ['Остановить автобус',()=>{const dry=a.s.coast>=0&&data.distance>=2&&data.speed<=1.35&&data.speed>.05;
+            a.change({brake:a.elapsed,active:false,stopAt:data.distance,spill:!dry,done:dry||!!a.s.done},dry?'Вода качнулась и осталась в стакане. Инструктор поставил зачёт.':'Заезд завершён. Для зачёта нужен накат и мягкая остановка до полной потери хода.');}]
+    ]);
+},v=>{
+    v.mesh(b=>{for(let j=0;j<10;j++){const t=tau*j/10;b.rod([4.7*Math.cos(t),.04,-6+3.50*Math.sin(t)],[4.7*Math.cos(t),.28,-6+3.50*Math.sin(t)],.081,'#b07b4c');}});
+    const bus=v.mesh(b=>truck(b,0,0,'bus'),'Учебный автобус');
+    const cup=part(v,.30,1.14,-1.19,'Мерный стакан на учебном посту',b=>{b.rod([0,0,0],[0,.183,0],.077,'#88a2a9');b.rod([0,.13,0],[0,.142,0],.079,'#cfdbd7');});
+    const wet=v.mesh(b=>b.ball(.46,1.055,-1.15,.24,.008,.17,'#849d9c'),'След воды');
+    v.mesh(b=>{b.box(.26,1.01,-1.25,1.13,.08,.71,wood);b.box(.26,.50,-1.28,.12,1.0,.13,steel);});
+    return a=>{const data=a.s.active?practice({...a,s:{...a.s,brake:undefined}}):practice(a),p=data.distance/4.05;
+        bus.position.set(3.65*Math.sin(p),0,-5.8+2.8*Math.cos(p));bus.rotation.y=-Math.atan2(3.65*Math.cos(p),-2.8*Math.sin(p));
+        wet.visible=!!a.s.spill;cup.rotation.z=a.s.active?Math.sin(a.elapsed*2.6)*.014*data.speed:0;};
+});
+
+module.exports=[cableway,buoys,convoy,fishWagon,turntable,milkTrip,requestBus,loadBay,sledRoute,trainer];
+
+},
+"game/kanalsk-utilities.js": function(require, module, exports) {
+'use strict';
+
+const { steel, dark, wood, brass, snow, minute, clamp, bench, part, worker, animatePerson, pick, message, route, until, scene } = require('./kanalsk-workshop-props.js');
+const { weatherAt } = require('./weather.js');
+const frost = '#abc1c7', orange = '#c28551';
+function weather(a) { return a.c.weather || weatherAt(a.elapsed, a.minutes); }
+function footprints(b, x, z, count, dx = .1, dz = -.36, col = '#a6afac') {
+    for(let j=0;j<count;j++) b.ball(x+j*dx+(j%2?.10:-.10),.026,z+j*dz,.068,.012,.135,col,[0,Math.atan2(dx,dz),0]);
+}
+function barrel(b,x,z,h,r,col) {
+    b.rod([x,0,z],[x,h,z],r,col);
+    for(const y of [.09,h*.5,h-.04])b.rod([x,y-.015,z],[x,y+.015,z],r+.012,steel);
+}
+
+const districts=['Канальная','Литейный','Северный'], found=['колесный колпак','шахматный конь','ложка от большой столовой'];
+const melter=scene(11,'Снегоплавильный пункт','Посмотрите, что оставляет на решётке снег с разных улиц.',[
+    [-72,-111,'Разгрузить снег у приёмной решётки']
+],a=>{
+    if(a.s.load!==undefined&&!a.s.sifted){
+        if(a.elapsed-a.s.tip<3)return message(a,'Кузов поднялся. Снег оседает на решётке.');
+        const mask=(a.s.mask||0)|(1<<a.s.load);a.change({mask,sifted:true,done:mask===7},'На решётке остался '+found[a.s.load]+'. Бирка указывает район '+districts[a.s.load]+'.');return;
+    }
+    a.menu('Диспетчер связывает каждый груз снега с путевым листом.',pick(a,districts.map(d=>'Принять самосвал · '+d),n=>a.change({load:n,sifted:false,tip:a.elapsed},'Самосвал поднял кузов над решёткой.')));
+},v=>{
+    v.mesh(b=>{b.box(0,.13,-1.28,3.75,.25,1.95,steel);for(let x=-1.72;x<1.75;x+=.18)b.box(x,.29,-1.28,.045,.055,1.77,dark);
+        for(const x of [-1.98,1.98])b.box(x,.78,-1.28,.12,1.56,2.13,orange);
+        b.box(-3.54,.65,-1.5,1.8,.43,2.92,dark);b.box(-3.54,1.52,-2.60,1.74,1.48,1.06,'#ab7756');b.box(-3.54,1.66,-3.146,1.48,.50,.016,'#92a9ab');
+        for(const x of [-4.46,-2.63])for(const z of [-2.60,-.48])b.rod([x-.10,.43,z],[x+.10,.43,z],.39,dark);});
+    const bed=part(v,-2.65,1.04,-1.22,'Опрокидывающийся кузов',b=>{b.box(-.9,0,0,1.86,.12,1.87,'#837c65');for(const z of [-.91,.91])b.box(-.9,.26,z,1.86,.50,.08,'#a69b74');b.ball(-.93,.21,0,.87,.23,.84,snow);});
+    const pieces=[0,1,2].map(n=>part(v,.1,.37,-.95,'Находка на решётке',b=>{
+        if(n===0)b.rod([0,0,0],[.03,.12,-.13],.31,'#abada8');
+        if(n===1){b.box(0,.035,0,.16,.07,.16,'#986a47');b.ball(0,.14,0,.066,.12,.075,wood);b.ball(.052,.23,0,.098,.048,.05,wood);}
+        if(n===2){b.ball(-.1,0,0,.088,.022,.065,'#aebfc0');b.rod([-.03,0,0],[.3,0,0],.018,'#b9c2be');}
+    }));
+    return a=>{const t=a.elapsed-(a.s.tip??-100);bed.rotation.z=t<6?-.49*Math.sin(clamp(t/6)*Math.PI):0;pieces.forEach((m,n)=>m.visible=a.s.load===n&&t>2);};
+});
+
+// Resolve the next completed snowfall when the fence is set, including a snowfall already in progress.
+function nextStormEnd(a) {
+    let inside=false;
+    for(let offset=0;offset<=920;offset+=5){
+        const type=weatherAt(a.elapsed+offset,(a.minutes+Math.floor(offset/2))%1440).id;
+        if(type==='snow'||type==='wind')inside=true;
+        else if(inside)return offset;
+    }
+    return 920;
+}
+function hasStorm(a) {
+    return a.s.end!==undefined && minute(a)>=a.s.end;
+}
+const shield=scene(12,'Снегозащитные щиты','Выберите расположение щитов относительно тропы. Снег после метели покажет результат.',[
+    [-85,-665,'Расставить щиты у тропы']
+],a=>{
+    const settled=hasStorm(a);
+    const opts=pick(a,['Вплотную к тропе','Отступить от тропы к пустырю'],n=>a.change({line:n,end:minute(a)+Math.ceil(nextStormEnd(a)/2),done:false},'Щиты переставлены. На первом сильном ветру за ними вырастет вал.'));
+    if(settled)opts.unshift(['Осмотреть занос',()=>a.change({done:true},a.s.line?'Гребень сугроба остался у пустыря. Тропа чиста.':'Сугроб вырос прямо на тропе. Щиты можно переставить.')]);
+    else if(a.s.end!==undefined)opts.unshift(['Дождаться конца метели',()=>until(a,a.s.end,'Щиты задерживают снег до окончания метели.')]);
+    a.menu('Ветер со стороны пустыря. На снегу уже протоптана дорожка к посёлку.',opts);
+},v=>{
+    const fence=part(v,0,0,-1,'Снегозащитные решётки',b=>{
+        for(let k=0;k<4;k++){const x=(k-1.5)*1.34;b.box(x-.55,.67,0,.087,1.35,.10,wood);b.box(x+.55,.67,0,.087,1.35,.10,wood);
+            for(let j=0;j<5;j++)b.box(x,.28+j*.18,0,1.28,.083,.055,'#a99a77');}
+    });
+    const drift=part(v,0,0,-1,'Наметённый вал',b=>b.ball(0,0,0,3.03,.68,1.20,snow));
+    v.mesh(b=>footprints(b,-2,0,13,.37,-.01));
+    return a=>{fence.position.z=a.s.line?-4.30:-1.75;drift.position.z=fence.position.z+1.6;drift.visible=hasStorm(a);};
+});
+
+const volume=[.10,.38,.92], leakNames=['около люка','у фонаря','у водоразборной колонки'];
+const leak=scene(13,'Утечка под асфальтом','Послушайте три отметки геофоном и укажите бригаде место ночной утечки.',[
+    [-17,-110,'Послушать отметку около люка'],[-24,-110,'Послушать отметку у фонаря'],[-31,-110,'Послушать отметку у колонки']
+],a=>{
+    const i=a.i,arrived=a.s.call!==undefined&&a.day>a.s.day;
+    if(arrived&&a.s.call===i)return message(a,i===2?'Под колонкой обнаружили течь. К сварной муфте открыта узкая траншея.':'Бригада откопала сухую трубу. Остальные отметки можно перепроверить.');
+    a.menu('Геофон собран. Контактная ножка прижата к меловому кресту.',[
+        ['Послушать грунт',()=>{a.sound(84+i*25,volume[i]);a.change({mask:(a.s.mask||0)|(1<<i)},['Почти тихо, редкий стук.','Шорох слабый и прерывистый.','Сильный непрерывный шум воды.'][i]);}],
+        ['Вызвать сюда бригаду',()=>a.s.mask===7?a.change({call:i,day:a.day,done:i===2},'Бригада приедет утром к отметке '+leakNames[i]+'.'):message(a,'Для заявки мастер просит сравнить все три показания.')],
+        ['Найти следующую отметку',()=>route(a,(i+1)%3,'Следующая меловая отметка нанесена на карту.')]
+    ]);
+},(v,i)=>{
+    v.mesh(b=>{for(const s of [-1,1])b.box(0,.015,-1,.68,.012,.063,'#e0d7bb',[0,s*.78,0]);
+        if(i===0)b.rod([.71,0,-1.48],[.71,.04,-1.48],.35,steel);
+        if(i===2){b.rod([.78,0,-1.55],[.78,1.12,-1.55],.13,'#688a85');b.rod([.78,.91,-1.55],[.78,.91,-1.23],.06,steel);}
+        b.box(-.56,.15,-.96,.34,.24,.23,dark);b.rod([-.50,.23,-.96],[.02,.05,-1],.011,brass);});
+    const work=v.mesh(b=>{b.box(0,.025,-1,2.0,.044,.82,'#625c52');for(const x of [-1.14,1.14]){b.box(x,.64,-1,.09,1.28,.09,orange);b.box(x,.06,-1,.41,.12,.39,dark);}
+        b.rod([-1.15,1.03,-1],[1.15,1.03,-1],.025,orange);});
+    const crew=worker(v,11,1.45,-1.67);
+    return a=>{work.visible=a.s.call===i&&a.day>a.s.day;crew.root.visible=work.visible;if(work.visible)animatePerson(crew,a);};
+});
+
+const icicle=scene(14,'Сосулька длиной в этаж','Проследите рост льда на водостоке и оставьте заявку на ремонт.',[
+    [-98,-64.2,'Осмотреть текущий водосток']
+],a=>{
+    if(a.s.fixed!==undefined&&a.day>a.s.fixed)return message(a,'Жестянщик заменил колено. Даже после мороза под ним сухо.');
+    a.menu('Лёд нарастает внизу стыка. Самый старый слой мутный, края прозрачные.',[
+        ['Измерить по кирпичным рядам',()=>a.change({measure:a.day},'Ледяной столб занял '+Math.round((1.8+(a.day%7)*.27)*13)+' рядов кирпича.')],
+        ['Вызвать жестянщика',()=>a.change({fixed:a.day,done:true},'Жестянщик записал заявку на следующее утро.')]
+    ]);
+},v=>{
+    v.mesh(b=>{b.rod([0,1.35,-1.78],[0,5.2,-1.78],.095,steel);for(let j=0;j<5;j++)b.box(0,1.43+j*.81,-1.82,.27,.05,.21,brass);
+        b.rod([0,1.39,-1.78],[.25,1.21,-1.76],.097,steel);});
+    const ice=part(v,0,3.25,-1.67,'Замёрзший водосток',b=>{for(let j=0;j<9;j++){const x=(j%3-1)*.104,z=(Math.floor(j/3)-1)*.083;
+        b.tri([x-.098,0,z],[x+.096,0,z],[x-.022,-.67-j*.039,z+.048],j%2?frost:'#dae6e4');}});
+    const puddle=v.mesh(b=>b.ball(0,.018,-1.18,.92,.018,.60,'#a4babd'));
+    return a=>{ice.visible=puddle.visible=a.s.fixed===undefined||a.day<=a.s.fixed;ice.scale.y=1.8+(a.day%7)*.27;};
+});
+
+const graph=scene(15,'Бумажный термограф','На вращающемся барабане теплосети остаётся запись ночного падения температуры.',[
+    [-16,-125,'Прочитать ленту термографа']
+],a=>{
+    const dip=2+(a.day%3);
+    a.menu('На ленте шесть часовых делений. Падение начинается у отметки '+String(dip).padStart(2,'0')+':00. Отметьте время для диспетчера.',pick(a,['02:00','03:00','04:00'],n=>n+2===dip?a.change({read:a.day,done:true},'Время совпало. На заявке соседнего дома та же отметка.'):message(a,'Посмотрите, где линия впервые уходит вниз.')));
+},v=>{
+    bench(v);v.mesh(b=>{b.box(0,1.02,-1,1.32,.11,.58,steel);b.rod([.59,1.09,-1.13],[.59,1.60,-1.13],.047,brass);});
+    const drum=part(v,-.22,1.35,-1,'Барабан с миллиметровой бумагой',b=>{b.rod([0,-.27,0],[0,.27,0],.31,'#dfd8b9');
+        for(let j=0;j<18;j++){const t=j*Math.PI/9;b.rod([.312*Math.cos(t),-.25,.312*Math.sin(t)],[.312*Math.cos(t),.25,.312*Math.sin(t)],.003,'#a78671');}
+        for(let j=0;j<36;j++){const t=j*Math.PI/18,k=(j+1)*Math.PI/18,h=n=>n>8&&n<15?-.13:.12;b.rod([.316*Math.cos(t),h(j),.316*Math.sin(t)],[.316*Math.cos(k),h(j+1),.316*Math.sin(k)],.007,'#614c50');}});
+    const stylus=part(v,.58,1.44,-1,'Записывающее перо',b=>b.rod([0,0,0],[-.78,-.07,.32],.014,brass));
+    v.mesh(b=>{b.box(0,.65,-.54,1.66,.52,.035,'#e4dfc6');
+        for(let j=0;j<=6;j++)b.box(-.74+j*.245,.66,-.513,.008,.41,.012,'#b49a81');});
+    const traces=[2,3,4].map(dip=>v.mesh(b=>{
+        const value=j=>.77-.23*Math.exp(-((j/4-dip-.32)**2)/.15)+.006*Math.sin(j*2);
+        for(let j=0;j<24;j++)b.rod([-.74+j*.06125,value(j),-.497],[-.74+(j+1)*.06125,value(j+1),-.497],.009,'#63494d');
+    },'Развёрнутая ночная лента'));
+    v.sign('00      01      02      03      04      05      06',0,.46,-.491,1.59,.10);
+    return a=>{drum.rotation.y=-a.minutes*Math.PI/720;stylus.rotation.z=.04*Math.sin(a.elapsed*.2);traces.forEach((m,i)=>m.visible=i===a.day%3);};
+});
+
+const tunnel=scene(16,'Обледеневший пешеходный тоннель','Проверьте лёд на лестнице и подскажите мастеру, по какой стене пустить поручень.',[
+    [-361,-41,'Осмотреть ступени под переходом']
+],a=>{
+    if(a.s.moved!==undefined&&a.day>a.s.moved)return message(a,'На сухой стороне свежая цепочка следов. У обледеневшей стены дорожку за ночь никто не протоптал.');
+    a.menu('Слева над ступенями течёт шов. Справа бетон сухой и шершавый.',[
+        ['Перенести поручень вправо',()=>a.change({moved:a.day,done:true},'Монтажники перенесли поручень к сухой стене. Утром можно проверить следы.')],
+        ['Осмотреть мокрый шов',()=>message(a,'Лёд занимает левую треть каждой ступени.')]
+    ]);
+},v=>{
+    v.mesh(b=>{b.box(0,2.52,-2.1,3.8,.34,3.5,'#999c95');
+        for(const x of [-1.78,1.78])b.box(x,1.24,-2.1,.20,2.50,3.5,'#969a94');
+        for(let j=0;j<6;j++){b.box(0,.045+j*.036,-.88-j*.40,3.43,.09+j*.072,.41,'#999c95');b.box(-1.12,.095+j*.072,-.88-j*.40,.83,.022,.38,frost);}});
+    const rail=part(v,-1.51,0,0,'Переносной поручень',b=>{b.rod([0,.90,-.73],[0,1.31,-3.15],.044,steel);for(const j of [0,1,2])b.rod([0,.07+j*.18,-.83-j*1.10],[0,.92+j*.19,-.83-j*1.10],.031,steel);});
+    const tracks=part(v,-.74,0,0,'Следы у поручня',b=>{for(let j=0;j<6;j++)b.ball(j%2?.10:-.10,.11+j*.072,-.88-j*.40,.07,.010,.13,'#777f7b');});
+    return a=>{rail.position.x=a.s.moved!==undefined?1.51:-1.51;tracks.position.x=a.s.moved!==undefined&&a.day>a.s.moved?.85:-.74;};
+});
+
+const lift=scene(17,'Лифт с характером','Вызовите старый лифт и сравните порог до и после прихода механика.',[
+    [-14,-1,'Вызвать лифт на площадку']
+],a=>{
+    const repaired=a.s.repair!==undefined&&minute(a)>=a.s.repair+30;
+    a.menu(repaired?'Пороги на одном уровне. Соседи всё ещё привычно переступают.':'Кабина останавливается на ладонь ниже площадки.',[
+        ['Вызвать кабину',()=>{a.sound(475,.15);a.change({call:a.elapsed},repaired?'Кабина остановилась вровень.':'Створки открылись. До пола кабины остаётся заметная ступенька.');}],
+        ...(a.s.repair===undefined?[['Передать заявку механику',()=>a.change({repair:minute(a),done:true},'Механик будет через полчаса.')]]:[])
+    ]);
+},v=>{
+    v.mesh(b=>{b.box(0,1.19,-1.85,1.7,2.38,.16,dark);b.box(0,.11,-.88,2.07,.22,.48,'#928d80');
+        for(const x of [-.86,.86])b.box(x,1.27,-1.39,.14,2.56,.81,steel);b.box(0,2.51,-1.40,1.89,.17,.82,steel);});
+    const doors=[-1,1].map(side=>part(v,side*.39,0,-1.16,'Створка лифта',b=>b.box(0,1.31,0,.78,2.12,.10,'#989784')));
+    const cab=v.mesh(b=>b.box(0,.045,-1.4,1.59,.09,.52,'#b49e80'));
+    const neighbor=worker(v,8,1.27,-.28,-.9);
+    return a=>{const age=a.elapsed-(a.s.call??-100),open=age<8?clamp(age)*clamp((8-age)/2):0;
+        doors.forEach((m,k)=>m.position.x=(k?1:-1)*(.39+open*.72));
+        const fixed=a.s.repair!==undefined&&minute(a)>=a.s.repair+30;cab.position.y=fixed?.13:0;
+        animatePerson(neighbor,a,open>.9);neighbor.root.position.y=open>.9?.068*Math.max(0,Math.sin(age*4)):0;};
+});
+
+const gritPlace=['пандус','калитка','угловой поворот'];
+const grit=scene(18,'Городской запас песка','Сравните, куда жители трёх дворов в первую очередь разносят песок.',[
+    [-75,21,'Осмотреть ящик у пандуса'],[-86,-17,'Осмотреть ящик у калитки'],[-57,-58,'Осмотреть ящик у поворота']
+],a=>{
+    const mask=(a.s.mask||0)|(1<<a.i);
+    a.menu('У ящика лежит '+['прямоугольная жестяная лопатка','старый черпак','совок с длинным носиком'][a.i]+'.',[
+        ['Проследить полосу песка',()=>a.change({mask,done:mask===7},'Самая широкая полоса ведёт на '+gritPlace[a.i]+'.'+(mask===7?' Все три двора нашли своё самое скользкое место.':''))],
+        ['Отыскать другой ящик',()=>route(a,(a.i+1)%3,'Другой двор отмечен.')]
+    ]);
+},(v,i)=>{
+    v.mesh(b=>{b.box(0,.38,-1,1.30,.68,.73,'#797a61');b.box(0,.75,-1,1.37,.07,.79,steel,[-.08,0,0]);
+        b.rod([.49,.16,-.54],[.72,.73,-.79],.017,wood);b.box(.48,.16,-.53,.10+i*.045,.025,.21,brass);
+        for(let j=0;j<65;j++){const t=j/64;b.ball(.18+(i-1)*1.5*t+Math.sin(j*4.67)*.21,.014,.01+2.6*t,.026,.011,.035,'#a79970');}});
+});
+
+const arches=scene(19,'Тёплые арки','Проверьте на ветру два прохода и пройдите к дальнему двору выбранной дорогой.',[
+    [-95,23,'Проверить сквозную арку'],[-82,38,'Проверить защищённую арку'],[-92,53,'Выйти в дальний двор']
+],a=>{
+    if(a.i===2){
+        if(a.s.chosen===undefined)return route(a,0,'Два прохода начинаются за кварталом.');
+        const windy=weather(a).wind>.45;a.change({done:true},a.s.chosen===1?'Во дворе слышно ветер, но в кармане арки было тихо.':windy?'В коротком проходе снег бил в лицо.':'Сегодня ветер слабый, прямой путь оказался удобен.');return;
+    }
+    const i=a.i;
+    a.menu(i?'Вторая арка делает поворот. Ленточка у внутреннего края почти висит вертикально.':'Прямой проём смотрит на пустырь. Поток тянется по всей его длине.',[
+        ['Выбрать этот путь',()=>{a.change({chosen:i},'Путь во двор отмечен.');a.pin(2);}],
+        ['Сравнить другой проход',()=>route(a,1-i,'Другой проход отмечен.')]
+    ]);
+},(v,i)=>{
+    if(i===2){v.sign('ДАЛЬНИЙ ДВОР',0,1.58,-1,1.25,.36);return;}
+    v.mesh(b=>{for(const x of [-1.52,1.52])b.box(x,1.57,-1.47,.51,3.14,2.22,'#94877a');b.box(0,3.13,-1.47,3.57,.51,2.22,'#988776');
+        if(i)b.box(.87,1.51,-3.12,2.75,3.02,.29,'#8e837a');});
+    const strip=part(v,1.22,2.58,-.32,'Лента у арки',b=>b.box(0,-.26,0,.075,.54,.018,'#b17862'));
+    return a=>{strip.rotation.x=(i?.15:.92)*weather(a).wind*(1+.22*Math.sin(a.elapsed*4));};
+});
+
+const closer=scene(20,'Дверь на зимней пружине','Подберите настройку доводчика и послушайте дверь снаружи.',[
+    [-60,-13,'Проверить входную дверь']
+],a=>{
+    const level=a.s.level??0;
+    a.menu('Регулировка '+['жёсткая','средняя','мягкая'][level]+'. Уплотнитель на морозе дубеет.',[
+        ...pick(a,['Подтянуть пружину','Средний ход','Ослабить ход'],n=>a.change({level:n,done:false},'Регулятор выставлен. Проверьте закрывание двери.')),
+        ['Отпустить дверь',()=>{a.sound(level===0?94:level===2?280:168,level===0?.25:.065,.22+level*.18);a.change({release:a.elapsed,done:level===1},['Дверь ударила о коробку и отскочила.','Дверь закрылась тихо, язычок защёлкнулся.','Дверь осталась приоткрыта, пружине не хватило усилия.'][level]);}]
+    ]);
+},v=>{
+    v.mesh(b=>{for(const x of [-.60,.60])b.box(x,1.15,-1.20,.10,2.30,.15,steel);b.box(0,2.29,-1.20,1.30,.12,.16,steel);});
+    const door=part(v,-.55,0,-1.20,'Дверь с доводчиком',b=>{b.box(.54,1.13,0,1.08,2.21,.075,'#798176');b.box(.54,1.59,.041,.78,.55,.014,'#a6b9b6');
+        b.rod([.93,1.02,.09],[.93,1.27,.09],.020,brass);b.box(.22,2.12,.08,.30,.10,.10,steel);});
+    let sounded=-1;
+    return a=>{const visit=Math.floor(a.elapsed/19),cycle=a.elapsed%19,level=a.s.level??0;
+        const age=Math.min(a.elapsed-(a.s.release??-100),cycle);
+        door.rotation.y=(level===2?.1:0)+1.1*Math.max(0,1-age/(.42+level*.45));
+        if(cycle>.5&&cycle<1.4&&visit!==sounded&&Math.hypot(a.c.player.x+60,a.c.player.z+13)<9){
+            sounded=visit;a.sound(level===0?94:level===2?280:168,level===0?.22:.065);
+        }};
+});
+module.exports=[melter,shield,leak,icicle,graph,tunnel,lift,grit,arches,closer];
+
+},
+"game/kanalsk-walks.js": function(require, module, exports) {
+'use strict';
+
+const T = require('../engine/three.module.min.js');
+const { Batch } = require('./model-geometry.js');
+const { createPerson } = require('./model-people.js');
+const { groundHeight } = require('./world-layout.js');
+const { houseFloor } = require('./house-layout.js');
+const { entrances } = require('./exploration-layout.js');
+
+const chapters = [
+    ['За заводскими воротами', require('./kanalsk-production.js')],
+    ['Город в мороз', require('./kanalsk-utilities.js')],
+    ['Грузы и дороги', require('./kanalsk-transit.js')],
+    ['Жилые дома', require('./kanalsk-homes.js')],
+    ['Районные учреждения', require('./kanalsk-institutions.js')],
+    ['Зимние наблюдения', require('./kanalsk-nature.js')],
+    ['Игры и соревнования', require('./kanalsk-games.js')],
+    ['Городское искусство', require('./kanalsk-arts.js')],
+    ['Местные загадки', require('./kanalsk-mysteries.js')],
+    ['События и встречи', require('./kanalsk-returns.js')]
+];
+const stories = chapters.flatMap(([, list]) => list);
+function streetDoor(zone) {
+    if(!zone || zone==='street') return null;
+    if(['basement','stairs','roof','lift'].includes(zone)) return entrances.house;
+    if(zone.startsWith('school')) return entrances.school1;
+    return entrances[zone];
+}
+const points = stories.flatMap(story => story.points.map(([x,z,label,zone='street'], i) =>
+    ({story,i,x,z,label,zone,id:story.id+'-'+i, y:zone === 'street' ? groundHeight(x,z) : houseFloor(x,z)})));
+const guides = stories.map(story => {
+    const [x,z,,zone] = story.points[0];
+    const door = streetDoor(zone);
+    return [story.title,door?.x ?? x,door?.z ?? z,story.note];
+});
+const grid = new Map(), cell = 64;
+const tile = (zone,x,z) => zone+'|'+x+'|'+z;
+for (const p of points) {
+    const key = tile(p.zone,Math.floor(p.x/cell),Math.floor(p.z/cell));
+    if (!grid.has(key)) grid.set(key,[]);
+    grid.get(key).push(p);
+}
+const stable = value => (typeof value === 'string' && value.length <= 512) || typeof value === 'boolean' || Number.isFinite(value);
+const isPhoto=value=>typeof value==='string' && value.length<=90000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(value);
+function clean(raw) {
+    return Object.fromEntries(Object.entries(raw && typeof raw === 'object' ? raw : {}).filter(
+        ([k,v]) => /^[a-zA-Z][a-zA-Z0-9_]{0,45}$/.test(k) && !['constructor','prototype'].includes(k) && (stable(v) || (k==='photo' && isPhoto(v)))));
+}
+
+function makeView(parent, p) {
+    const root = new T.Group(), resources = [];
+    root.name = p.story.title+' · '+p.label;
+    root.position.set(p.x,p.y,p.z);
+    parent.add(root);
+    const view = {
+        root,T,
+        resource(item) { resources.push(item); return item; },
+        group(name='') {
+            const child = new T.Group();
+            child.name=name; root.add(child); return child;
+        },
+        mesh(draw,name='') {
+            const batch=new Batch();
+            draw(batch);
+            const m=batch.mesh();
+            m.name=name; root.add(m); resources.push(m.geometry); return m;
+        },
+        person(variant,x,z,yaw=0,role='resident') {
+            const actor=createPerson(role,variant);
+            actor.root.position.set(x,0,z); actor.root.rotation.y=yaw;
+            root.add(actor.root); return actor;
+        },
+        sign(text,x,y,z,w=1,h=.35,yaw=0) {
+            const canvas = typeof document === 'undefined' ? null : document.createElement('canvas');
+            let map;
+            if (canvas) {
+                canvas.width=320; canvas.height=Math.max(48,Math.min(240,Math.round(320*h/w)));
+                const g=canvas.getContext('2d');
+                g.fillStyle='#e4dfcb'; g.fillRect(0,0,canvas.width,canvas.height);
+                g.strokeStyle='#526255'; g.lineWidth=4; g.strokeRect(4,4,canvas.width-8,canvas.height-8);
+                g.fillStyle='#333a34'; g.textAlign='center'; g.textBaseline='middle';
+                const lines=String(text).split('\n');
+                const lineHeight=(canvas.height-12)/lines.length;
+                g.font='bold '+Math.max(12,lineHeight*.63)+'px sans-serif';
+                lines.forEach((line,n)=>g.fillText(line,160,6+(n+.5)*lineHeight,298));
+                map=new T.CanvasTexture(canvas); map.colorSpace=T.SRGBColorSpace; resources.push(map);
+            }
+            const material = new T.MeshLambertMaterial({color:map?'#ffffff':'#dbd3b9',map:map??null,side:T.DoubleSide});
+            const m=new T.Mesh(new T.PlaneGeometry(w,h),material);
+            m.name=text; m.position.set(x,y,z); m.rotation.y=yaw; root.add(m);
+            resources.push(m.geometry,material);
+            return m;
+        }
+    };
+    const draw=p.story.build(view,p.i);
+    return { root, draw, dispose() { root.removeFromParent(); resources.forEach(r=>r.dispose()); } };
+}
+
+function createWalks(scene) {
+    const states=new Map(), visited=new Set(), live=new Map();
+    let tileKey, local=[], frame=0;
+    function surroundings(c) {
+        const x=Math.floor(c.player.x/cell), z=Math.floor(c.player.z/cell), key=tile(c.zone,x,z);
+        if (key!==tileKey) {
+            local=[]; tileKey=key;
+            for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++)
+                local.push(...(grid.get(tile(c.zone,x+dx,z+dz)) ?? []));
+        }
+        return local;
+    }
+    const distance=(c,p)=>(c.player.x-p.x)**2+(c.player.z-p.z)**2;
+    const onFoot=c=>!c.car && !c.sim.tramRider?.onboard && !c.sim.transition && !c.sim.home?.door;
+    const within=(c,p)=>c.zone===p.zone && distance(c,p)<=(p.story.radius??3.5)**2 &&
+        (p.zone==='street' || Math.abs((c.player.y??p.y)-p.y)<1.65);
+    function frameData(c,p) {
+        return {i:p.i,s:states.get(p.story.id)??{},c,day:Math.floor(c.calendarMinutes/1440),
+            minutes:c.minutes,elapsed:c.sim.elapsed,
+            sound:(hz,seconds=.25,delay=0)=>c.audio?.tone?.(hz,hz,seconds,.055,'sine',delay)};
+    }
+    function interact(c,p) {
+        const a=frameData(c,p);
+        if (!states.has(p.story.id)) states.set(p.story.id,a.s);
+        visited.add(p.story.id);
+        a.menu=(body,options=[])=>c.choose(p.story.title,[...options.map(([label,run])=>({label,run})),{label:'Закрыть',run(){}}],body);
+        a.photo=(src,caption)=>{ if(isPhoto(src)) c.choose(p.story.title,[{label:'Закрыть',run(){}}],caption,{src,caption}); };
+        a.change=(patch,msg)=>{
+            Object.assign(a.s,clean(patch));
+            if (msg) { c.record(msg); c.notify(msg); }
+            c.persist();
+        };
+        a.pin=index=>{
+            const target=p.story.points[index];
+            if(!target) return;
+            const [x,z,label,zone]=target, door=streetDoor(zone);
+            c.addMapPin(door?.x??x,door?.z??z,door?door.label+' · '+label:label);
+        };
+        a.wait=(minute,extraDays=0)=>{
+            const ok=c.waitUntil(minute,extraDays);
+            if(!ok) c.notify('Чтобы подождать, остановитесь в безопасном месте.');
+            else c.persist();
+            return ok;
+        };
+        p.story.interact(a);
+    }
+    return {
+        visited:id=>visited.has(id),
+        actions(c) {
+            if(!onFoot(c)) return [];
+            return surroundings(c).filter(p=>within(c,p)).sort((a,b)=>distance(c,a)-distance(c,b))
+                .map(p=>({id:p.id,label:p.label}));
+        },
+        act(id,c) {
+            const p=surroundings(c).find(p=>p.id===id);
+            if(p && onFoot(c) && within(c,p)) interact(c,p);
+        },
+        update(c) {
+            if(!scene) return;
+            frame++;
+            const near=surroundings(c).filter(p=>distance(c,p)<(p.story.viewDistance??42)**2);
+            const visible=new Set(near);
+            for(const [p,v] of live) {
+                if(!visible.has(p)) v.root.visible=false;
+                if(!visible.has(p) && frame-v.last>90 && live.size>28) { v.dispose(); live.delete(p); }
+            }
+            const missing=[];
+            for(const p of near) {
+                const v=live.get(p);
+                if(v) { v.last=frame; v.root.visible=true; v.draw?.(frameData(c,p)); }
+                else missing.push(p);
+            }
+            if(!missing.length) return;
+            missing.sort((a,b)=>distance(c,a)-distance(c,b));
+            const p=missing[0], parent=p.zone==='street'?scene:c.indoorScene;
+            if(parent) {
+                const v=makeView(parent,p); live.set(p,v); v.last=frame; v.draw?.(frameData(c,p));
+            }
+        },
+        restore(data) {
+            visited.clear(); states.clear();
+            for(const v of live.values()) v.dispose();
+            live.clear(); tileKey=undefined;
+            for(const story of stories) {
+                if(Array.isArray(data?.visited)&&data.visited.includes(story.id)) visited.add(story.id);
+                const saved=clean(data?.states?.[story.id]);
+                if(Object.keys(saved).length) states.set(story.id,saved);
+            }
+        },
+        save() {
+            return {visited:[...visited],states:Object.fromEntries([...states].filter(([,s])=>Object.keys(s).length).map(([id,s])=>[id,{...s}]))};
+        }
+    };
+}
+module.exports={chapters,stories,points,guides,createWalks,makeView};
+
+},
+"game/kanalsk-workshop-props.js": function(require, module, exports) {
+'use strict';
+
+const steel = '#586b6c', dark = '#404d4e', wood = '#ae865e', brass = '#c8ac73', snow = '#ced9d7';
+const minute = a => a.day * 1440 + a.minutes;
+const clamp = (n, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, n));
+const bit = (s, n) => ((s.mask || 0) & (1 << n)) !== 0;
+
+function bench(v, width = 2.7) {
+    v.mesh(b => {
+        b.box(0, .91, -1.02, width, .11, .92, wood);
+        for (const x of [-width * .42, width * .42]) {
+            for (const z of [-1.34, -.71]) b.box(x, .43, z, .075, .86, .075, steel);
+            b.box(x, .3, -1.02, .06, .075, .73, dark);
+        }
+    }, 'Рабочий стол');
+}
+
+function awning(v, title, width = 3.5) {
+    v.mesh(b => {
+        b.box(0, 1.52, -2, width, 3.04, .11, '#81928b');
+        for (const x of [-width * .49, width * .49])
+            b.box(x, 1.52, -1.8, .09, 3.03, .42, steel);
+        b.box(0, 3.10, -1.32, width + .20, .11, 1.61, steel, [.055, 0, 0]);
+        b.box(0, 3.17, -1.32, width + .21, .055, 1.63, snow, [.055, 0, 0]);
+    }, 'Открытая рабочая галерея');
+    v.sign(title, 0, 2.57, -1.91, width * .86, .38);
+}
+
+function put(mesh, x, y, z) { mesh.position.set(x, y, z); return mesh; }
+function part(v, x, y, z, name, paint) { return put(v.mesh(paint, name), x, y, z); }
+function worker(v, variant, x = 1.5, z = -1, yaw = -.65) { return v.person(variant, x, z, yaw); }
+function animatePerson(actor, a, moving = false, posture) {
+    actor.update(a.c.dt || 0, moving ? .85 : 0, false, posture || { conversation: true });
+}
+function wheel(b, x, y, z, r) {
+    b.rod([x - .105,y,z], [x + .105,y,z], r, '#353d3c');
+    b.rod([x - .109,y,z], [x + .109,y,z], r * .55, '#8e9287');
+}
+
+function pick(a, labels, callback) { return labels.map((label, n) => [label, () => callback(n)]); }
+function message(a, text) { a.menu(text, []); }
+function route(a, index, text) { a.pin(index); message(a, text); }
+function until(a, target, body) {
+    if(target<=minute(a))return message(a,body);
+    const remaining=target-minute(a),clock=target%1440;
+    a.menu(body,[['Дождаться назначенного времени',()=>a.wait(clock,Math.floor(remaining/1440))]]);
+}
+function scene(id, title, note, points, interact, build) { return {id, title, note, points, interact, build}; }
+
+module.exports = { steel, dark, wood, brass, snow, minute, clamp, bit, bench, awning, put, part, worker, animatePerson, wheel, pick, message, route, until, scene };
 
 },
 "game/ladoga-history.js": function(require, module, exports) {
@@ -27129,14 +29799,12 @@ const views = [
     { name:'Столовая «Причал»', caption:'Вход со стороны гаражной площадки', eye:[-6,39], aim:[-6,44.91,1.7] },
     { name:'Раздевалка депо', caption:'Служебная дверь со стороны путей', eye:[-.7,-27], aim:[-4.08,-26.90,1.7] }
 ];
-function createGuidePhotos(renderer, canvas, scene, world, restoreCamera, restoreScene) {
+function createStreetPhotographer(renderer, canvas, scene, world, restoreCamera, restoreScene) {
     const cache = new Map();
-    return index => {
-        if (!views[index]) return null;
-        if (cache.has(index)) return cache.get(index);
-        const {eye, aim} = views[index], aspect = canvas.width / Math.max(1,canvas.height);
+    function snapshotAt(eye, aim) {
+        const aspect = canvas.width / Math.max(1,canvas.height);
         const shot = new T.PerspectiveCamera(62, aspect, .1, 180);
-        shot.position.set(eye[0], groundHeight(...eye)+1.65, eye[1]);
+        shot.position.set(eye[0], groundHeight(eye[0],eye[1])+(eye[2]??1.65), eye[1]);
         shot.lookAt(aim[0], groundHeight(aim[0],aim[1])+aim[2], aim[1]);
         shot.updateMatrixWorld();
         const thumb = document.createElement('canvas');
@@ -27148,16 +29816,26 @@ function createGuidePhotos(renderer, canvas, scene, world, restoreCamera, restor
             renderer.render(scene, shot);
             const w = Math.min(canvas.width,canvas.height * 16/9), h = w * 9/16;
             painter.drawImage(canvas, (canvas.width-w)/2, (canvas.height-h)/2, w, h, 0, 0, 320, 180);
-            const src = thumb.toDataURL('image/jpeg',.82);
-            cache.set(index,src);
-            return src;
+            return thumb.toDataURL('image/jpeg',.82);
+        } catch {
+            return null;
         } finally {
             world.cull(restoreCamera);
             renderer.render(restoreScene(), restoreCamera);
         }
-    };
+    }
+    function guidePhoto(index) {
+        if (!views[index]) return null;
+        if (!cache.has(index)) {
+            const {eye, aim} = views[index], photo = snapshotAt(eye,aim);
+            if (photo) cache.set(index,photo);
+        }
+        return cache.get(index)??null;
+    }
+    return { guidePhoto, snapshotAt };
 }
-module.exports = { approach, views, createGuidePhotos };
+function createGuidePhotos(...args) { return createStreetPhotographer(...args).guidePhoto; }
+module.exports = { approach, views, createGuidePhotos, createStreetPhotographer };
 
 },
 "game/offline.js": function(require, module, exports) {
@@ -41099,7 +43777,7 @@ function paintMap(svg, state) {
     if (!previousPins || previousPins.marks !== marks || previousPins.destinations !== destinations) {
         pinsShown.set(pins, { marks, destinations });
         const glyph = { car: 'M-1.9-3.3h3.8l-.45-1.5h-2.85Z', place: 'm0-5 1.5 1.6L0-2l-1.5-1.4Z', return: 'm-.9-4.8 2.3 1.5-2.3 1.5Z' };
-        const activities = (destinations ?? []).map(p => `<g transform="translate(${p.x} ${p.z})" data-map-place="${escapeLabel(p.label)}" style="cursor:pointer"><title>${escapeLabel(p.label)}</title><g class="k-map-symbol"><circle r="5" fill="#28362e" stroke="#f1d48d" stroke-width="1.1"/><path d="M0-2.9 2.9 0 0 2.9-2.9 0Z" fill="#f1d48d"/></g></g>`).join('');
+        const activities = (destinations ?? []).map(p => `<g transform="translate(${p.x} ${p.z})" class="${p.walk?'k-map-winter':''}" data-map-place="${escapeLabel(p.label)}" style="cursor:pointer"><title>${escapeLabel(p.label)}</title><g class="k-map-symbol"><circle r="${p.walk?3.6:5}" fill="#28362e" stroke="#f1d48d" stroke-width="1.1"/><path d="M0-2.9 2.9 0 0 2.9-2.9 0Z" fill="#f1d48d"/></g></g>`).join('');
         pins.innerHTML = activities + (marks ?? []).map(m => `<g transform="translate(${m.x} ${m.z}) scale(${large ? 1 : .70})" fill="${ui_navigation_js_1.markColors[m.kind]}" stroke="#172923" stroke-width=".8"><title>${escapeLabel(m.label || ui_navigation_js_1.markNames[m.kind])}</title><g class="k-map-symbol"><path d="M0 2.8C-1.5 .6-3.6-1.4-3.6-3.5a3.6 3.6 0 1 1 7.2 0C3.6-1.4 1.5 .6 0 2.8Z"/><path d="${glyph[m.kind]}" fill="#22332b" stroke="none"/></g></g>`).join('');
     }
     const search = one('.k-search-circle');
@@ -47556,6 +50234,7 @@ exports.tramSupports = [
 exports.freightWagons = [-18, -6, 6].map(z => ({ x: 120.85, z, w: 2.59, d: 9.64, h: 2.99 }));
 exports.obstacles = [
     neighborhoodKiosk,
+    ...require('./kanalsk-snow-maze-layout.js').mazeSolids,
     ...require('./district-winter-details.js').streetSolids,
     ...placeWalls,
     ...transitSolids, ...serviceSolids, ...industrySolids,

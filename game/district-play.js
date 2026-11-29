@@ -7,6 +7,7 @@ const outskirts = require("./district-outskirts.js");
 const deliveries = require("./district-deliveries.js");
 const venues = require("./district-venues.js");
 const winterShifts = require('./winter-shifts.js');
+const kanalsk = require('./kanalsk-walks.js');
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const destinationGuides = [...outskirts.guides, ...deliveries.guides, ...venues.guides, ...winterShifts.guides];
 const baseGuides = [
@@ -63,18 +64,19 @@ exports.createDistrictPlay = function(scene, ui, context, persist) {
         deliveries: deliveries.createDistrictDeliveries(scene),
         venues: venues.createDistrictVenues(scene),
         winter: winterShifts.createWinterShifts(scene),
+        walks: kanalsk.createWalks(scene),
         world: worldLife
     };
     const models = [...worldLife.peopleGuides, ...worldLife.vehicleGuides];
     const atlas = require('./notebook-atlas.js');
     const approaches = new Map(models.map(p => [p, atlas.approach({ x: p[1], z: p[2] })]));
     let photoIndex = -1, photo = null;
-    const guides = [...baseGuides, ...worldLife.guides, ...models], atlasGuides = [...destinationGuides, ...worldLife.guides, ...models];
-    let notes, parking, driven, selection, menuTitle, menuBody;
+    const guides = [...baseGuides, ...worldLife.guides, ...models, ...kanalsk.guides], atlasGuides = [...destinationGuides, ...worldLife.guides, ...models, ...kanalsk.guides];
+    let notes, parking, driven, selection, menuTitle, menuBody, menuPhoto;
     function restore(data) {
         notes = Array.isArray(data?.notes) ? data.notes.filter(n => typeof n === 'string').slice(-64).map(n=>n.slice(0,320)) : [];
         parking = data?.parking && Number.isFinite(data.parking.x) && Number.isFinite(data.parking.z) ? data.parking : null;
-        driven = null; selection = []; menuTitle = ''; menuBody = '';
+        driven = null; selection = []; menuTitle = ''; menuBody = ''; menuPhoto = null;
         for (const [key, mod] of Object.entries(modules)) mod.restore?.(data?.[key]);
     }
     function record(text) {
@@ -87,9 +89,10 @@ exports.createDistrictPlay = function(scene, ui, context, persist) {
             sound?.burst(3900, .085, .024, .09);
         }
     }
-    function choose(title, items, body = '') {
+    function choose(title, items, body = '', photo = null) {
         menuTitle = String(title);
         menuBody = String(body);
+        menuPhoto = photo;
         selection = items.filter(item => item && typeof item.run === 'function');
         ui.open('district-choice');
     }
@@ -116,11 +119,20 @@ exports.createDistrictPlay = function(scene, ui, context, persist) {
         const nearby = here(c), button = (action,label,sub='') => '<button type="button" class="k-panel-row k-book-row" data-action="'+escape(action)+'"><span>'+escape(label)+(sub?'<small>'+escape(sub)+'</small>':'')+'</span><b aria-hidden="true">›</b></button>';
         const rows = (list, offset = 0) => list.map((p, i) => button('district:guide:' + (offset + i), p[0], [p[3], approaches.get(p)].filter(Boolean).join(' · '))).join('');
         const firstModel = baseGuides.length + worldLife.guides.length;
+        let walkIndex=firstModel+models.length;
+        const chapters=kanalsk.chapters.map(([name,stories])=>{
+            const contents=stories.map(story=>{
+                const i=walkIndex++, p=guides[i];
+                return button('district:guide:'+i,p[0],(modules.walks.visited(story.id)?'Уже бывали · ':'')+p[3]);
+            }).join('');
+            return '<details class="k-book-models"><summary>'+escape(name)+'</summary>'+contents+'</details>';
+        }).join('');
         return '<div class="k-list k-city-book"><h3>Открытое дело</h3><p>'+escape(goal?.title)+' · '+escape(goal?.goal ?? c.sim.objective().goal)+'</p>'+
             (obligations.length ? '<h3>Договорённости</h3>'+obligations.map(o=>'<p><strong>'+escape(o.title)+'</strong><br>'+escape(o.goal)+'</p>').join('') : '')+
             (notes.length ? '<h3>Последняя запись</h3><p>'+escape(notes.at(-1))+'</p>' : '')+
             (parking ? '<p>Последняя стоянка · '+escape(nav.districtAt(parking.x,parking.z))+'</p>'+button('district:park','Показать машину') : '')+
             '<h3>Рядом</h3>'+ (nearby.map(a=>button(a.id,a.label)).join('') || '<p>Здесь пока нет дворовых дел.</p>')+
+            '<h3>Зимний Канальск</h3>'+chapters+
             '<h3>Новые модели</h3><details class="k-book-models"><summary>Персонажи · '+worldLife.peopleGuides.length+'</summary>'+rows(worldLife.peopleGuides, firstModel)+'</details>'+
             '<details class="k-book-models"><summary>Машины и техника · '+worldLife.vehicleGuides.length+'</summary>'+rows(worldLife.vehicleGuides, firstModel + worldLife.peopleGuides.length)+'</details>'+
             '<details class="k-book-models"><summary>Фотографии входов</summary>'+atlas.views.map((v,i) => button('district:photo:'+i,v.name,v.caption)).join('')+'</details>'+
@@ -137,10 +149,11 @@ exports.createDistrictPlay = function(scene, ui, context, persist) {
     ui.registerPanel('district-choice',() => menuTitle.length <= 42 ? menuTitle : 'Городской блокнот',
         () => '<div class="k-list k-city-book">'+(menuTitle.length>42?'<p>'+escape(menuTitle)+'</p>':'')+
             menuBody.split('\n').filter(Boolean).map(line=>'<p>'+escape(line)+'</p>').join('')+
+            (menuPhoto?'<figure class="k-entry-photo"><img src="'+escape(menuPhoto.src)+'" alt="'+escape(menuPhoto.caption)+'"></figure>':'')+
             selection.map((a,i)=>'<button type="button" class="k-panel-row k-book-row" data-action="district:pick:'+i+'"><span>'+escape(a.label)+'</span><b aria-hidden="true">›</b></button>').join('')+'</div>', true);
     return {restore, save() {
         return {notes:notes.slice(),parking,...Object.fromEntries(Object.entries(modules).map(([key,mod])=>[key,mod.save?.()]))};
-    }, destinations: atlasGuides.map(p => ({ label:p[0], x:p[1], z:p[2], area:nav.districtAt(p[1],p[2]), approach:approaches.get(p) })),
+    }, destinations: atlasGuides.map(p => ({ label:p[0], x:p[1], z:p[2], area:nav.districtAt(p[1],p[2]), approach:approaches.get(p), walk:kanalsk.guides.includes(p) })),
     get lookout() { return worldLife.lookout; },
     radio() {
         const c = ctx();
