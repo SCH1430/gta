@@ -4,12 +4,57 @@ exports.applyLadogaDoorFinish = applyLadogaDoorFinish;
 exports.displayedImpressions = displayedImpressions;
 exports.panelWearKey = panelWearKey;
 exports.applyVehicleWear = applyVehicleWear;
+exports.paintFinish = paintFinish;
 exports.applyRoadFilm = applyRoadFilm;
 const T = require("../engine/three.module.min.js");
 const vehicle_road_js_1 = require("./vehicle-road.js");
 const vehicle_cabin_js_1 = require("./vehicle-cabin.js");
 const vehicle_impact_damage_js_1 = require("./vehicle-impact-damage.js");
 const model_geometry_js_1 = require("./model-geometry.js");
+function paintFinish(kind, material, identity) {
+    const s=vehicle_cabin_js_1.specs[kind], cabin=(0,vehicle_cabin_js_1.carCabin)(kind);
+    const shape={value:new T.Vector4(s.w,s.roof,s.front,s.fw)}, handle={value:new T.Vector4(cabin.handleY,cabin.handleZ,cabin.sillY,cabin.hingeZ)};
+    const variant={value:new T.Vector4((identity%197)*.031,identity&&identity%6===1?1:0,identity&&identity%4===2?1:0,identity&1?-1:1)};
+    const weather={value:new T.Vector2()};
+    material.onBeforeCompile=shader=>{
+        Object.assign(shader.uniforms,{ panelSize:shape, doorAnchor:handle, fleetFinish:variant, roadWeather:weather, spreader:{value:kind==='utility'?1:0} });
+        shader.vertexShader='varying vec3 finishPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfinishPoint=position;');
+        shader.fragmentShader='varying vec3 finishPoint; uniform vec4 panelSize, doorAnchor, fleetFinish; uniform vec2 roadWeather; uniform float spreader;\n'+shader.fragmentShader
+            .replace('#include <color_fragment>',`#include <color_fragment>
+                vec3 p=finishPoint;
+                float grain=.5+.5*sin(p.x*9.7+fleetFinish.x+sin(p.z*12.3+p.y*8.));
+                diffuseColor.rgb*=.987+.023*grain;
+                float flank=smoothstep(.78,.93,abs(p.x)/panelSize.x);
+                float wing=flank*fleetFinish.y*step(0.,p.x*fleetFinish.w)*smoothstep(panelSize.z,panelSize.z+.15,p.z)*(1.-smoothstep(doorAnchor.w-.015,doorAnchor.w,p.z));
+                diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.86,.96,1.06),wing);
+                float behind=1.-smoothstep(.05,.22,abs(p.z-doorAnchor.y));
+                float dripWidth=abs(p.z-doorAnchor.y-.031*sin(p.y*21.+fleetFinish.x));
+                float drip=flank*behind*(1.-smoothstep(.003,.015,dripWidth))*smoothstep(doorAnchor.x-.32,doorAnchor.x-.16,p.y)*(1.-smoothstep(doorAnchor.x-.05,doorAnchor.x,p.y));
+                diffuseColor.rgb*=1.-.26*drip*roadWeather.y;
+                float saltLine=.69+.085*sin(5.*p.z)+.026*sin(23.*p.z+fleetFinish.x);
+                float saltCrust=(1.-smoothstep(.009,.09,abs(p.y-saltLine)))*(.31+.46*grain);
+                float saltDust=(1.-smoothstep(.28,saltLine,p.y))*(.14+.25*grain);
+                diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.66,.67,.59),spreader*roadWeather.y*flank*(saltCrust+saltDust)*(1.-.48*roadWeather.x));
+                float wiped=flank*step(p.x,0.)*(1.-smoothstep(.49,1.,length(vec2((p.z-doorAnchor.y)*5.4,(p.y-doorAnchor.x)*11.))));
+                diffuseColor.rgb*=1.+.19*wiped*roadWeather.y;
+                float seamWater=flank*(1.-smoothstep(.004,.022,min(abs(p.z-doorAnchor.w),abs(p.y-doorAnchor.z-.014))))*roadWeather.x;
+                diffuseColor.rgb*=1.-.16*seamWater;
+                float edge=flank*smoothstep(doorAnchor.w+.03,doorAnchor.w+.18,p.z)*(1.-smoothstep(doorAnchor.y+.08,doorAnchor.y+.19,p.z));
+                float rust=edge*(1.-smoothstep(.010,.054,abs(p.y-doorAnchor.z-.012)))*smoothstep(.78,.96,grain)*fleetFinish.z;
+                diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21,.108,.056),rust*.69);
+                float spots=sin(p.x*83.+fleetFinish.x)*sin(p.x*43.-p.z*27.);
+                float chips=(1.-smoothstep(.015,.063,abs(p.z-panelSize.z-.045)))*smoothstep(.64,.9,spots)*smoothstep(.65,.81,p.y)*fleetFinish.z;
+                diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.38,.36),chips*.64);
+                diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.43,.41,.34),smoothstep(.53,.87,chips)*.84);
+                float top=smoothstep(panelSize.y-.014,panelSize.y+.011,p.y);
+                float faded=top*(1.-smoothstep(.10,.40,length((p.xz-vec2(.14,-.04))*vec2(1.5,1.))))*fleetFinish.z;
+                diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.50,.48,.44),.11*faded);
+            `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+                roughnessFactor=clamp(roughnessFactor*(1.-.42*roadWeather.x*(1.-roadWeather.y))+.18*faded-.16*seamWater,.14,.97);
+            `);
+    };
+    return (wet,dirt)=>weather.value.set(wet,dirt);
+}
 let distantDoors;
 function distantLadogaDoors() {
     const { w, belt } = vehicle_cabin_js_1.specs.hatch, { hingeZ, doorLength, sillY } = (0, vehicle_cabin_js_1.carCabin)('hatch');
@@ -47,6 +92,7 @@ function applyLadogaDoorFinish(base, doors, far) {
                     continue;
                 }
                 const material = slot.material ??= base.clone();
+                material.onBeforeCompile=base.onBeforeCompile;
                 material.color.set(color).lerp(mud, .054 + dirt * .45);
                 material.roughness = Math.min(.95, base.roughness + .075);
                 material.envMapIntensity = base.envMapIntensity * .88;

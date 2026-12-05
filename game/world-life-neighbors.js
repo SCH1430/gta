@@ -11,7 +11,7 @@ const { neighborhoodKiosk, plantShelf } = require('./world-life-neighbor-layout.
 const dispatch = { x: -99.5, z: 38.1 };
 const stops = [
     { x: 10.5, z: -38.25, name: 'Дежурный депо', role: 'dispatcher', style: 0, line: 'Семён наливает чай в крышку термоса и возвращается к пульту. На Портовой сегодня проверяют насосы до утра.' },
-    { x: 42, z: 21.45, name: 'Пост у «Спектра»', role: 'resident', style: 12, line: 'Дежурная устраивает кружку на подоконнике. В это время у задних ворот обычно разгружают последние коробки.' },
+    { x: 42, z: 21.45, name: 'Пост у «Спектра»', uniform: 'security', role: 'resident', style: 12, line: 'Дежурная устраивает кружку на подоконнике. В это время у задних ворот обычно разгружают последние коробки.' },
     { x: 137, z: 122.2, name: 'Портовая смена', role: 'mechanic', style: 0, line: 'Мастер зовёт напарника с эстакады. Термос оставляют на ночь рядом с журналом насосной.' }
 ];
 const plants = [
@@ -95,7 +95,7 @@ function deliveryPoint(scene, point, i) {
             return;
         const nearby = c.zone === 'street' && (active || served) && isNear(c, point, 32);
         if (nearby && !actor) {
-            actor = createPerson(point.role, point.style);
+            actor = createPerson(point.role, point.style, point.uniform);
             actor.root.position.set(.55, 0, -.71);
             actor.root.rotation.y = Math.PI;
             group.add(actor.root);

@@ -97,8 +97,8 @@ function furnishHouse(b, labels) {
     b.beam(7.11, house_layout_js_1.houseUpper + 1.17, 4.75, 7.14, house_layout_js_1.houseUpper + 1.63, 4.91, .023, '#a2aba4');
     box(1.78, 1.75, 2.63, .11, 1.0, 1.46, edge);
     labels.place('home-print', () => (0, house_paint_js_1.foyerPrint)('picture'), 1.843, house_layout_js_1.houseUpper + 1.75, 2.63, 1.31, .86, Math.PI / 2);
-    windowBay(4.78, 6.91, 3.15, Math.PI, 1);
-    windowBay(9.47, 6.91, 2.20, Math.PI, 2);
+    for (const {x,w,seed} of house_layout_js_1.frontWindows)
+        windowBay(x,6.91,w,Math.PI,seed);
     windowBay(11.03, .87, 2.03, -Math.PI / 2, 3);
     function windowBay(x, z, w, rot, seed) {
         const co = Math.cos(rot), si = Math.sin(rot);
@@ -135,6 +135,36 @@ function furnishHouse(b, labels) {
         box(10.35, .71, z - .18, .045, .042, .19, iron);
     }
     box(10.71, .94, 1.33, .82, .092, 3.80, '#d3c5ab');
+    // Tile behind the counter; switches and outlets are flush with the wall.
+    box(11.075, 1.30, 1.33, .037, .66, 3.81, '#8e9c94');
+    for (let column = 0; column < 16; column++)
+        for (let row = 0; row < 3; row++)
+            box(11.050, 1.086 + row * .215, -.45 + column * .237, .024, .203, .226,
+                ['#c4c6ad', '#cbd0b8', '#bdc6af'][(column * 7 + row) % 3]);
+    for (const z of [-.35, 2.63]) {
+        box(11.024, 1.30, z, .029, .105, .166, '#e2d8bc');
+        for (const dz of [-.045, -.023, .022, .044])
+            box(11.006, 1.30, z + dz, .010, .014, .009, '#565f59');
+    }
+    for (const [x, z] of [[1.76, -3.61], [7.62, 1.37]]) {
+        box(x, 1.05, z, .036, .124, .092, '#dad0b9');
+        box(x + .023, 1.06, z, .017, .069, .061, '#b6b6a5');
+    }
+    box(2.27, .016, -4.91, .89, .024, 1.20, '#59574c');
+    for (let i = 0; i < 9; i++)
+        box(1.92 + i * .085, .030, -4.91, .027, .010, 1.09, '#7f7663');
+    for (const [x,z,turn] of [[2.15,-4.98,.16],[2.46,-4.79,-.06]]) {
+        dot(x, .037, z, .104, .006, .18, '#625e51', turn);
+        dot(x + .012, .037, z + .15, .09, .006, .062, '#625e51', turn);
+    }
+    box(7.18, 1.61, 3.76, .57, .056, 1.64, wood);
+    for (const z of [3.15, 4.37])
+        b.beam(7.42, house_layout_js_1.houseUpper + 1.35, z, 7.03, house_layout_js_1.houseUpper + 1.58, z, .033, iron);
+    for (let i = 0; i < 12; i++) {
+        const height = i < 6 ? .23 + (i % 3) * .022 : .32;
+        box(7.02, 1.64 + height / 2, 3.14 + i * .098, i < 6 ? .19 : .31, height,
+            i < 6 ? .072 : .027, ['#777d70','#8e705d','#a79c7e','#556771'][i % 4]);
+    }
     box(10.67, .988, .55, .51, .016, .62, '#85999a');
     box(10.67, 1.00, .55, .39, .018, .48, '#637a80');
     cyl(10.99, 1.06, .27, .045, .19, iron);
@@ -167,6 +197,8 @@ function furnishHouse(b, labels) {
     cyl(9.35, 1.027, 4.56, .17, .038, '#b9c4ac');
     b.beam(9.34, house_layout_js_1.houseUpper + .97, 4.55, 9.18, house_layout_js_1.houseUpper + .97, 4.55, .044, '#9caf9f');
     cyl(9.63, .895, 4.47, .10, .09, '#d0c8a8');
+    box(5.12,3.225,-4.72,.45,.068,.35,'#847f72');
+    b.lamp(5.12,house_layout_js_1.houseUpper+3.177,-4.72,.36,.046,.27,'#f0d8ad');
     for (const [x, z] of [[4.8, 2.6], [9.37, 4.58]]) {
         cyl(x, 2.90, z, .025, .64, iron);
         b.piece('taper', x, house_layout_js_1.houseUpper + 2.57, z, .51, .28, .51, x < 7 ? '#b18458' : '#739084');

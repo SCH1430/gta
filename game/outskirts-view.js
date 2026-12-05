@@ -54,8 +54,8 @@ function sign(group, x, y, z, w, h, rows, accent) {
 }
 
 function peopleAround(group, positions) {
-    return positions.map(({ x, z, yaw, variant }) => {
-        const person = createPerson('resident', variant);
+    return positions.map(({ x, z, yaw, variant, uniform }) => {
+        const person = createPerson('resident', variant, uniform);
         person.root.position.set(x, .055, z);
         person.root.rotation.y = yaw;
         group.add(person.root);
@@ -142,12 +142,16 @@ function createHockeyView(scene, skver, hockey, board) {
             }
             if (evening && !players && typeof document !== 'undefined') {
                 players = peopleAround(rink, [
-                    { x: -7.32, z: -.9, yaw: -1.64, variant: 5 },
-                    { x: 6.82, z: .65, yaw: 1.58, variant: 11 }
+                    { x: -7.32, z: -.9, yaw: -1.64, variant: 2, uniform: 'arena' },
+                    { x: 6.82, z: .65, yaw: 1.58, variant: 11, uniform: 'arena' }
                 ]);
                 for (const player of players) {
-                    box(player.root, enamel('#a28462'), .34, .49, -.24, .037, 1.04, .039).rotation.x = -.28;
-                    box(player.root, enamel('#31383e'), .34, .065, -.46, .045, .066, .31);
+                    const top = new THREE.Vector3(-.22, 1.36, -.24), toe = new THREE.Vector3(.46, .064, -.38);
+                    const mid = top.clone().lerp(toe, .5), axis = top.clone().sub(toe);
+                    const shaft = box(player.root, enamel('#a28462'), mid.x, mid.y, mid.z, .037, axis.length(), .039);
+                    shaft.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize());
+                    box(player.root, enamel('#31383e'), toe.x, toe.y, toe.z - .14, .045, .066, .31);
+                    player.stickGrip = [.10, .29].map(t => top.clone().lerp(toe, t).toArray());
                 }
             }
             if (players) {
@@ -158,7 +162,8 @@ function createHockeyView(scene, skver, hockey, board) {
                     const sway = practiceTime * .61 + index * Math.PI;
                     player.root.position.z = (index ? .65 : -.9) + Math.sin(sway) * 1.85;
                     player.root.rotation.y = index ? 1.60 + Math.cos(sway) * .36 : -1.60 - Math.cos(sway) * .36;
-                    player.update(dt, .95 * Math.abs(Math.cos(sway)));
+                    player.update(dt, .95 * Math.abs(Math.cos(sway)), false, {
+                        handRootTargets: player.stickGrip });
                 });
             }
         }
@@ -234,7 +239,7 @@ function createWaterView(scene, dam) {
         if (phase !== 'idle' && !spectators && typeof document !== 'undefined') {
             spectators = peopleAround(lookout, [
                 { x: 1.50, z: 1.46, yaw: -2.05, variant: 7 },
-                { x: 1.47, z: -1.07, yaw: -2.24, variant: 10 },
+                { x: 1.47, z: -1.07, yaw: -2.24, variant: 10, uniform: 'hydro' },
                 { x: .24, z: 1.72, yaw: -2.08, variant: 1 }
             ]);
         }

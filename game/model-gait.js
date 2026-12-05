@@ -133,7 +133,7 @@ class Gait {
         this.lastX = NaN;
         this.footfall = null;
     }
-    update(dt, x, y, z, yaw, scale, air, sample, style = 'normal', halfStance = .096) {
+    update(dt, x, y, z, yaw, scale, air, sample, style = 'normal', halfStance = .096, ice=0) {
         const gait = gaitKinematics[style];
         halfStance *= gait.stance;
         this.footfall = null;
@@ -223,7 +223,8 @@ class Gait {
         const walkStride = limit(.50 + .414 * Math.sqrt(travel) + .239 * travel, .52, 1.63);
         const runStride = travel / (1.45 + .21 * three_module_min_js_1.MathUtils.smoothstep(travel, 2.6, 6.25));
         const corner = three_module_min_js_1.MathUtils.smoothstep(Math.abs(this.turn), 1.3, 5) * three_module_min_js_1.MathUtils.smoothstep(travel, .7, 2.9);
-        const stride = scale * Math.max(.50, mix(walkStride, runStride, run)) * gait.stride * (1 - .31 * lateral - .16 * reverse) * (1 - .19 * this.stair) * (1 - .17 * corner);
+        const descending=Math.min(1,Math.max(0,-this.grade*2.4));
+        const stride = scale * Math.max(.50, mix(walkStride, runStride, run)) * gait.stride * (1 - .31 * lateral - .16 * reverse) * (1 - (.19+.11*descending) * this.stair) * (1 - .17 * corner) * (1-.21*ice);
         const duty = Math.min(mix(.62, .255, run), mix(.775, .785, run) * scale / stride);
         const leadPart = mix(.48, .45, run);
         const track = halfStance * scale + lateral * Math.max(0, stride * .25 + .039 * scale - halfStance * scale);

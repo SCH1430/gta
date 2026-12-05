@@ -14,6 +14,8 @@ function splitFrontShell(paint, hood, rows) {
 
 function foldedEdge(hood) {
     const edges = new Map(), positions = hood.pos;
+    let front = Infinity;
+    for (let i=2;i<positions.length;i+=3) front=Math.min(front,positions[i]);
     const key = p => p.map(n => Math.round(n * 10000)).join(',');
     for (let i = 0; i < positions.length; i += 9) {
         const corners = [positions.slice(i, i + 3), positions.slice(i + 3, i + 6), positions.slice(i + 6, i + 9)];
@@ -26,7 +28,7 @@ function foldedEdge(hood) {
                 edges.set(id, [first, last]);
         }
     }
-    const lip = p => [p[0], p[1] - .027, p[2]];
+    const lip = p => [p[0], p[1] - .027, p[2] - (p[2] < front+.035 ? .022 : 0)];
     for (const [a, b] of edges.values())
         hood.quad(a, b, lip(b), lip(a), '#c6cdca');
 }
@@ -75,10 +77,32 @@ function buildHood(kind, spec, cabin, hood, hardware) {
     }
     liner.rod([-w * .45, low + .079, middle], [w * .45, low + .079, middle], .018, '#606a64', true);
     liner.box(0, low - .015, edge + .021, .19, .036, .059, '#283335');
+    liner.rod([-.039,low-.007,edge+.05],[-.039,low-.053,edge+.05],.008,'#9aa195');
+    liner.rod([-.039,low-.053,edge+.05],[.039,low-.053,edge+.05],.008,'#9aa195');
+    liner.rod([.039,low-.053,edge+.05],[.039,low-.007,edge+.05],.008,'#9aa195');
+    compartment.box(0,low-.079,edge+.05,.129,.026,.068,'#535c57');
+    compartment.box(0,low-.063,edge+.05,.058,.015,.036,'#273330');
     liner.box(w * .28, low + .107, middle + .09, .13, .009, .062, '#c6b68b');
 
     foldedEdge(hood);
-    const skin = hood.mesh(), ribs = liner.mesh(), trim = hardware.mesh(), bay = compartment.mesh();
+    const skin = hood.mesh(), ribs = liner.mesh(), bay = compartment.mesh();
+    const ray=new T.Raycaster(), down=new T.Vector3(0,-1,0), origin=new T.Vector3();
+    for(const side of [-1,1]) {
+        let last;
+        for(let i=0;i<=9;i++) {
+            const t=.10+i*.083;
+            ray.set(origin.set(side*w*(.31+.40*t),belt+.65,front+length*t),down);
+            const hit=ray.intersectObject(skin,false)[0];
+            if (!hit) { last=undefined; continue; }
+            const p=[hit.point.x,hit.point.y+.002,hit.point.z];
+            if(last) hardware.rod(last,p,.0029,'#89908a',true);
+            last=p;
+        }
+    }
+    const trim = hardware.mesh();
+    const support = new Batch();
+    support.add(tube,[0,0,0],[.019,1,.019],'#8c978e');
+    const shaft = support.mesh();
     return (paint) => {
         const root = new T.Group(), leaf = new T.Group(), surface = skin.clone();
         surface.name = 'hood-panel-skin';
@@ -93,13 +117,25 @@ function buildHood(kind, spec, cabin, hood, hardware) {
         leaf.name = 'service-hood';
         leaf.position.set(0, pivotY, pivotZ);
         leaf.add(surface, decor, underside);
-        root.add(equipment, leaf);
+        const stay = shaft.clone(), from = new T.Vector3(-w*.63,y+.085,pivotZ-length*.34);
+        const top = new T.Vector3(-w*.63,low+.018-pivotY,middle-pivotZ);
+        const direction = new T.Vector3(), up = new T.Vector3(0,1,0);
+        stay.name='bonnet-support';
+        stay.visible=false;
+        root.add(equipment, leaf, stay);
         let opening = 0;
         return { root, surface, update(dt, visual, parked) {
             const target = parked && visual.systems?.hood ? 1 : 0;
             opening = visual.snapshotPose ? target : T.MathUtils.damp(opening, target, 9, dt);
             leaf.rotation.x = opening * 1.19;
             equipment.visible = underside.visible = opening > .035;
+            stay.visible = opening > .035;
+            if (stay.visible) {
+                direction.copy(top).applyQuaternion(leaf.quaternion).add(leaf.position).sub(from);
+                stay.position.copy(from).addScaledVector(direction,.5);
+                stay.scale.y = direction.length();
+                stay.quaternion.setFromUnitVectors(up,direction.normalize());
+            }
         } };
     };
 }

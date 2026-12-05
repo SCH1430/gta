@@ -116,7 +116,9 @@ function handGrip(mesh, mode) {
         mesh.geometry = pose(mode);
 }
 function sculptHand(side, fit, role, grip = 'rest') {
-    const bare = role === 'vendor' || role === 'mechanic' || (role === 'resident' && (fit.cut === 'windbreaker' || fit.cut === 'workwear'));
+    const uniformGloves = ['electric','freight','sport','guard'].includes(fit.style.kit);
+    const bare = !uniformGloves && (role === 'vendor' || role === 'mechanic' || (role === 'resident' && (fit.cut === 'windbreaker' || fit.cut === 'workwear')));
+    const mitten = fit.style.kit === 'polar' && fit.variant % 2 === 1;
     const work = fit.cut === 'workwear', courier = role === 'hero' || role === 'courier';
     const high = role !== 'resident';
     const age = fit.age ?? .4;
@@ -126,6 +128,8 @@ function sculptHand(side, fit, role, grip = 'rest') {
     const flex = closed ? 1 : holdingCup ? .62 : 0;
     const skin = palette(fit.look.skin), leather = palette(work ? '#896442' : courier ? '#363d3e' : fit.cut === 'wool' ? '#493d38' : '#514942');
     const tone = bare ? skin : leather;
+    if (!bare && work && side<0 && (fit.style.kit==='electric' || fit.style.kit==='freight'))
+        tone.lerp(palette('#90836c'),.24);
     const soft = tone.clone().lerp(palette(bare ? '#a96e61' : '#241e1a'), bare ? .25 : .22);
     const seam = tone.clone().multiplyScalar(bare ? .88 : .58);
     const raised = tone.clone().lerp(palette(bare ? '#dfaf97' : work ? '#ba946c' : '#7e8079'), .32);
@@ -140,7 +144,7 @@ function sculptHand(side, fit, role, grip = 'rest') {
             color.lerp(marking, Math.max(0, Math.sin(a * 3.5 + j * 1.9)) ** 5 * (j >= 2 ? .80 : .25));
         return color;
     };
-    const s = new Sculpt(side, bare ? undefined : 'leather');
+    const s = new Sculpt(side, bare ? undefined : mitten ? 'knit' : 'leather');
     const over = bare ? 1 : work ? 1.159 : 1.095;
     const shape = ([y, w, d, x = 0, z = 0], a) => [
         x + size * over * w * squareRound(Math.cos(a), .87), y, z * breadth + size * over * d * breadth * squareRound(Math.sin(a), .97)
@@ -158,8 +162,15 @@ function sculptHand(side, fit, role, grip = 'rest') {
         return p;
     };
     s.round(palm, palmPoint, blend, high ? 14 : 12, false);
+    if (mitten) {
+        const tuck = .036 * flex;
+        const fingers = [[-.253,.020,.040,.005,-.010],[-.274,.021,.041,-.002,-.012],
+            [-.299,.019,.036,-.010-tuck*.4,-.014],[-.318+flex*.009,.013,.024,-.022-tuck,-.016],
+            [-.324+flex*.011,.003,.006,-.024-tuck,-.016]];
+        s.round(fingers,shape,blend,12,'last');
+    }
     const widths = [.0106, .0110, .0102, .0085], ends = [-.317, -.327, -.316, -.301];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; !mitten && i < 4; i++) {
         const z = -.040 + i * .0193 * size, y = ends[i] + flex * (.011 + i * .0014) + (age < .2 ? .004 : 0);
         const curl = .018 + i * .0026 + flex * (.033 - i * .002), w = widths[i] * (work ? 1.05 : 1);
         const hinge = mix(-.265, y, .48), middle = mix(-.265, y, .73), center = -.002 - curl * .51;
@@ -265,6 +276,8 @@ function sculptBoot(side, fit, role) {
     const rubber = palette('#30332f'), welt = palette(field ? '#9d8468' : city ? '#6f5f57' : sport ? '#8e8b7e' : '#776c56');
     const upper = palette(fit.style.bootColor ?? (field ? '#66564a' : worker ? '#816748' : city ? '#474247' : sport ? '#4c605e' : '#666452'));
     const toecap = upper.clone().lerp(palette('#333535'), worker ? .72 : .35);
+    const grit=fit.style.indoor ? .015 : .05+(fit.variant%5)*.032;
+    toecap.lerp(palette('#8f8773'),grit);
     const quarter = upper.clone().lerp(palette('#23282a'), city ? .28 : .46);
     const trim = upper.clone().lerp(palette('#b4a489'), worker ? .48 : .31);
     const liner = palette(city ? '#40332f' : sport ? '#303938' : '#3d3731');

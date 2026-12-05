@@ -147,7 +147,7 @@ function makeView(scene) {
     }
     return {actor,indoor(ctx,visible,stop){
         if(!visible||!ctx.indoorScene){if(indoorHelper)indoorHelper.root.visible=false;return}
-        if(!indoorHelper){indoorHelper=createPerson('resident',15);ctx.indoorScene.add(indoorHelper.root)}
+        if(!indoorHelper){indoorHelper=createPerson('resident',15,'home');ctx.indoorScene.add(indoorHelper.root)}
         const upper=stop==='landing';
         indoorHelper.root.visible=true;indoorHelper.root.position.set(upper?-1.56:-1.52,upper?3.06:0,upper?-5.65:6.26);
         indoorHelper.root.rotation.y=upper?.58:2.68;

@@ -5,6 +5,7 @@ exports.ico = ico;
 const lines = {
     signal: '<path d="M3 17v3m5-7v7m5-11v11m5-15v15"/>',
     phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2"/><path d="M10 5h4m-3 13.5h2"/>',
+    notebook: '<path d="M5 3h13a1 1 0 0 1 1 1v16H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm1 0v17m4-13h5m-5 4h5"/>',
     pause: '<path d="M8 5v14m8-14v14" stroke-width="3"/>',
     play: '<path d="m8 5 10 7-10 7z"/>',
     map: '<path d="m2.5 5 6-2 7 3 6-2v15l-6 2-7-3-6 2zm6-2v15m7-12v15"/>',
@@ -46,4 +47,4 @@ const lines = {
 function ico(name, size = 20) {
     return `<svg aria-hidden="true" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${lines[name] ?? ''}</svg>`;
 }
-exports.logo = '<svg aria-hidden="true" viewBox="0 0 40 32" width="38" height="31"><rect x="1" y="2" width="38" height="28" rx="2" fill="#e2d9b9" stroke="#635b4d"/><path fill="#383e37" d="M6 8h13v4l-6 12H8l7-12H6zm15 0h13v4l-6 12h-5l7-12h-9z"/></svg>';
+exports.logo = '<svg aria-hidden="true" viewBox="0 0 32 32" width="32" height="32"><path d="M4 6h24v20H4zM4 19h24M11 6v13m10-13v13M4 6l7 13L21 6l7 13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';

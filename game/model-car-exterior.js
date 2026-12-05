@@ -37,8 +37,10 @@ function heatingGrid(batch, surface, low, high, halfWidth) {
 
 function screenTrim(kind, s, roofWidth) {
     const body = new Batch();
-    const windshield = (u, t) => [u * (s.w * .94 + (roofWidth - s.w * .94) * t),
-        s.belt + (s.roof - s.belt) * t + .001, s.a + (s.b - s.a) * t - .004];
+    const windshield = (u,t) => {
+        const p=require('./vehicle-cabin.js').windshieldPoint(kind,u,t);
+        return [p[0],p[1]+.001,p[2]-.004];
+    };
     for (const side of [-1, 1]) {
         body.quad(windshield(side * .997, .015), windshield(side * .927, .015),
             windshield(side * .941, .986), windshield(side * .997, .986), windshieldRim);
@@ -51,7 +53,7 @@ function screenTrim(kind, s, roofWidth) {
     }
     for (const [edge, inner] of [[.006, .048], [.998, .965]])
         body.quad(windshield(-.997, edge), windshield(.997, edge), windshield(.995, inner), windshield(-.995, inner), windshieldRim);
-    if (kind !== 'hatch') {
+    if (kind !== 'hatch' && kind !== 'wagon') {
         const back = (u, t) => [u * (roofWidth + (s.w * .94 - roofWidth) * t),
             s.roof + (s.belt - s.roof) * t, s.c + (s.d - s.c) * t - .006];
         heatingGrid(body, back, .157, .842, .888);
@@ -68,6 +70,11 @@ function headlampOptics(kind, emission, side) {
     const level = kind === 'coupe' ? center.z - .018 : bounds.min.z;
     const contour = round ? Array.from({ length: 14 }, (_, i) => [Math.cos(i * Math.PI / 7), Math.sin(i * Math.PI / 7)])
         : [[-.84, -1], [.83, -1], [1, -.68], [1, .62], [.84, 1], [-.81, 1], [-1, .62], [-1, -.64]];
+    const profile={sedan:[-.14,.07],patrol:[-.14,.07],hatch:[.07,.13],coupe:[.36,.25],pickup:[.11,.035],van:[-.035,.04],taxi:[.15,.12],wagon:[.21,.17],utility:[0,.023],towtruck:[-.06,.065]}[kind];
+    if (profile) for(const p of contour) {
+        const across=p[0]*side;
+        p[1]=p[1]*(1-profile[1]*(1-across)) + across*profile[0];
+    }
     const p = (u, v, inset, z) => [center.x + u * lensW * inset, center.y + v * lensH * inset, level + u * lensW * slope + z];
     const outward = [0, 0, -1];
     for (let i = 0; i < contour.length; i++) {
@@ -137,13 +144,20 @@ function suspensionSpring(batch, side, x, y, z) {
 }
 
 function wheelWells(kind, s) {
-    const liner = new Batch(), runningGear = new Batch();
+    const liner = new Batch(), runningGear = new Batch(), packed = new Batch();
     const high = kind === 'suv' || kind === 'pickup' || kind === 'utility' || kind === 'towtruck';
     const arch = s.r + (high ? .086 : kind === 'van' ? .075 : .052);
     for (const side of [-1, 1])
         for (const z of [s.fw, s.rw]) {
             const outside = s.w * .957, inside = s.w * .653;
             const point = (x, r, a) => [side * x, s.r + Math.sin(a) * r, z + Math.cos(a) * r];
+            for (let k=0;k<8;k++) {
+                const angle = .12+k*.19+(z === s.fw ? .04 : 0), width = k%3 === 0 ? .18 : .10;
+                const inner=arch-.006-(k%3)*.004;
+                packed.quad(point(outside-.09,inner,angle),point(outside+.001,inner,angle),
+                    point(outside,inner,angle+width),point(outside-.064,inner,angle+width),
+                    k%3===0?'#a7a79b':'#c5cac3',[0,-Math.sin(angle),-Math.cos(angle)]);
+            }
             for (let i = 0; i < 12; i++) {
                 const start = i * Math.PI / 12, next = (i + 1) * Math.PI / 12, center = (start + next) * .5;
                 const outward = [0, -Math.sin(center), -Math.cos(center)];
@@ -154,13 +168,15 @@ function wheelWells(kind, s) {
             if (!high)
                 continue;
             liner.box(side * (s.w - .105), .426, z + arch * .99, .154, .276, .036, '#313a3a', [-.13, 0, 0]);
+            for (let k=0;k<3;k++)
+                packed.box(side*(s.w-.144+k*.040),.319+k*.012,z+arch+.028,.035,.068+k*.008,.021,k%2?'#a2a398':'#afb0a4',[-.13,0,0]);
             const x = side * (s.w - .261), y = s.r + .147, q = z + (z === s.fw ? -.149 : .104);
             runningGear.rod([x, y, q], [x - side * .044, y + .338, q], .027, '#899592');
             runningGear.rod([x - side * .022, y + .141, q], [x - side * .045, y + .339, q], .044, '#4e6061');
             suspensionSpring(runningGear, side, x, y + .064, q);
             runningGear.rod([side * s.w * .60, s.r - .09, z + .198], [side * (s.w - .233), s.r - .036, z], .033, '#69736e');
         }
-    return { liners: named(liner, 'wheel-arch-liners', polymer),
+    return { liners: named(liner, 'wheel-arch-liners', polymer), snow: named(packed,'packed-arch-snow',polymer),
         suspension: runningGear.pos.length ? named(runningGear, 'visible-suspension', metal) : null };
 }
 
@@ -168,7 +184,17 @@ function underside(kind, s) {
     const frame = new Batch();
     const heavy = kind === 'utility' || kind === 'towtruck' || kind === 'pickup';
     const span = s.rw - s.fw, center = (s.fw + s.rw) * .5;
-    const clearance = .24;
+    const clearance = kind === 'suv' ? .31 : .24;
+    if (kind === 'van') {
+        const z=s.rear-.52;
+        frame.add(require('./model-geometry.js').tube,[0,.344,z],[.68,.139,.68],'#343a3a');
+        frame.add(require('./model-geometry.js').tube,[0,.269,z],[.454,.025,.454],'#6a756e');
+        frame.add(require('./model-geometry.js').tube,[0,.250,z],[.139,.021,.139],'#495451');
+        for (const x of [-.263,.263]) {
+            frame.box(x,.259,z,.038,.024,.665,'#77817b');
+            frame.rod([x,.265,z-.32],[x,.43,z-.34],.012,'#7f857b',true);
+        }
+    }
     for (const side of [-1, 1]) {
         const x = side * s.w * (heavy ? .54 : .66);
         frame.box(x, clearance - .017, center, heavy ? .135 : .089, .106, span + .40, '#3e4848');
@@ -207,10 +233,10 @@ function underside(kind, s) {
 
 function buildCarExterior(kind, s, roofWidth, body, lights) {
     const optics = lights.map((lamp, i) => headlampOptics(kind, lamp, i === 0 ? -1 : 1));
-    const { liners, suspension } = wheelWells(kind, s);
+    const { liners, suspension, snow } = wheelWells(kind, s);
     const { frame, cap } = chargingFlap(kind, s, body);
     const glass = screenTrim(kind, s, roofWidth);
-    return { optics, cap, detail: [frame, glass, liners].filter(Boolean), undercarriage: underside(kind, s), suspension };
+    return { optics, cap, detail: [frame, glass, liners].filter(Boolean), undercarriage: underside(kind, s), suspension, snow };
 }
 
 module.exports = { buildCarExterior, glassEdge, heatingGrid };

@@ -25,7 +25,7 @@ function swingingDoor(parent, inside) {
     parent.add(leaf);
     const skin = new world_batch_js_1.Batches(leaf);
     const box = (x, y, z, w, h, d, col) => skin.box(s * x, y, s * z, w, h, d, col);
-    box(.66, 1.12, 0, 1.32, 2.24, .070, '#3a565c');
+    box(.66, house_layout_js_1.houseEntry.height / 2, 0, 1.32, house_layout_js_1.houseEntry.height, .070, '#3a565c');
     for (const x of [.045, 1.275])
         box(x, 1.12, .044, .058, 2.19, .025, '#607b79');
     for (const y of [.075, .70, 2.175])
@@ -37,11 +37,27 @@ function swingingDoor(parent, inside) {
     box(.66, 1.45, .086, .94, .028, .018, '#475e60');
     box(1.12, 1.04, .057, .12, .28, .035, '#a3aba0');
     box(1.12, 1.04, .075, .145, .038, .043, '#d0c8a9');
+    box(1.12, 1.04, -.050, .12, .25, .030, '#79857f');
+    box(1.12, 1.04, -.086, .16, .035, .061, '#bab6a0');
+    for (const side of [-1, 1]) {
+        box(1.12, .973, side * .075, .026, .038, .011, '#515851');
+        box(.045, 1.12, side * .044, .018, 2.10, .020, '#343e40');
+    }
+    box(.24, 2.09, -.072, .29, .087, .071, '#697873');
+    box(.32, 2.147, -.10, .21, .026, .033, '#a1a89b');
+    for (const y of [.31, 1.88])
+        box(.015, y, -.04, .061, .13, .064, '#747e73');
     box(.66, .35, .045, 1.08, .43, .018, '#82918a');
     for (const x of [.17, 1.15])
         for (const y of [.18, .51])
             box(x, y, .057, .021, .021, .011, '#596568');
     skin.flush();
+    const stop = new world_batch_js_1.Batches(parent);
+    const openAngle = 1.48, dx = s * (1.19 * Math.cos(openAngle) - .09 * Math.sin(openAngle));
+    const dz = 1.19 * Math.sin(openAngle) + .09 * Math.cos(openAngle);
+    stop.cyl(leaf.position.x + dx, .033, leaf.position.z + dz, .096, .066, '#757d75');
+    stop.cyl(leaf.position.x + dx, .078, leaf.position.z + dz, .087, .049, '#454c48');
+    stop.flush();
     return (amount) => { leaf.rotation.y = (inside ? 1 : -1) * 1.48 * Math.max(0, Math.min(1, amount)); };
 }
 function createHouseDoor(parent) {
@@ -79,10 +95,19 @@ function createHouse() {
     const b = new world_batch_js_1.Batches(rooms), labels = new world_batch_js_1.Panels(rooms);
     const sign = (word, small, x, y, z, w, h, angle = 0, ink = '#d9dbc6', bg = '#46605d') => labels.place('flat-sign' + word + small, () => (0, world_textures_js_1.signTexture)(word, small, ink, bg, w / h), x, y, z, w, h, angle);
     const floor = house_layout_js_1.houseUpper;
+    const matAt = (x,y,z,w,d) => {
+        b.box(x,y+.009,z,w,.016,d,'#424b48');
+        for (let i=1;i<12;i++)
+            b.box(x-w/2+w*i/12,y+.018,z,.016,.006,d-.063,'#697068');
+    };
+    matAt(-.82,.009,6.15,1.38,.67);
+    matAt(house_layout_js_1.housePlan.apartment.x-.47,floor+.010,house_layout_js_1.housePlan.apartment.z,.68,1.04);
     for (const a of house_layout_js_1.housePlan.walls) {
         const w = Math.abs(a.x2 - a.x1) + .16, d = Math.abs(a.z2 - a.z1) + .16, x = (a.x1 + a.x2) / 2, z = (a.z1 + a.z2) / 2;
         b.box(x, 3.12, z, w, 6.50, d, x < 1.66 ? '#cec6ac' : '#cdbda7');
     }
+    b.box(11.106,floor+1.51,2.0,.014,2.91,9.51,'#bdc2ad');
+    b.box(5.4,floor+1.51,-6.805,7.10,2.91,.014,'#bcaa93');
     b.box(3.95, 6.44, .08, 14.64, .20, 14.15, '#d9d4be');
     b.box(-.82, 3.08, 5.96, 4.80, .12, 2.22, '#c5c6b4');
     b.box(-.84, -.07, 5.76, 4.81, .14, 2.53, '#918f83');
@@ -99,6 +124,8 @@ function createHouse() {
         const z = house_layout_js_1.houseSteps.z2 - (n + .5) * tread, h = (n + 1) * floor / house_layout_js_1.houseSteps.count;
         b.box(-.82, h / 2, z, 4.81, h, tread, n % 3 === 0 ? '#a5a396' : '#acaa9a');
         b.box(-.82, h - .018, z + tread / 2 - .016, 4.75, .038, .046, '#d1c4a4');
+        for (const offset of [.082, .126])
+            b.box(-.82, h + .004, z + tread / 2 - offset, 4.55, .006, .017, '#777a71');
         if (n === 0 || n === house_layout_js_1.houseSteps.count - 1)
             b.box(-.82, h + .006, z + tread / 2 - .081, 4.6, .009, .060, '#bd9b60');
     }
@@ -121,9 +148,14 @@ function createHouse() {
         }
     }
     panel(-.82, -6.80, 4.81, .044, floor);
+    for (const edge of [-1,1])
+        for (const [dx,dz,width] of [[.10,.09,.12],[.29,.13,.07],[.34,.056,.09]])
+            b.box(-.82+edge*(2.31-dx),floor+.014,-6.78+dz,width,.008,.029,'#b2a28a');
     for (const x of [-3.045, 1.39]) {
         b.beam(x, .93, 4.62, x, floor + .91, -2.78, .072, '#8e7051');
         b.beam(x, floor + .91, -2.78, x, floor + .91, -3.58, .072, '#8e7051');
+        for(const start of [-3.41,-3.27,-3.06])
+            b.beam(x,floor+.942,start,x,floor+.942,start+.067,.019,'#b3a38c');
         for (let n = 0; n < house_layout_js_1.houseSteps.count; n += 4) {
             const z = house_layout_js_1.houseSteps.z2 - (n + .5) * tread, h = (0, house_layout_js_1.houseFloor)(0, z);
             b.beam(x, h + .84, z, x + (x < 0 ? -.13 : .13), h + .74, z, .041, '#626b63');
@@ -159,6 +191,7 @@ function createHouse() {
     }
     stairLamp(-.83, 2.981, 5.99);
     stairLamp(-.81, 6.20, -4.69);
+    sign('1', 'ЭТАЖ', -3.174, 1.67, 4.92, .41, .49, Math.PI / 2, '#eddbb3', '#506c67');
     sign('2', 'ЭТАЖ', -.66, floor + 1.60, -6.798, .79, .87, 0, '#eddbb3', '#506c67');
     sign('КВ. 7  ›', 'НАПРАВО', -.65, floor + .87, -6.79, 1.05, .37);
     b.box(-3.171, floor + 1.67, -3.23, .078, 1.51, .92, '#697d7b');
@@ -200,9 +233,27 @@ function createHouse() {
     b.flush();
     labels.flush();
     const door = swingingDoor(rooms, true);
+    const tint = document.createElement('canvas');
+    tint.width = 128;
+    tint.height = 96;
+    const ink = tint.getContext('2d');
+    ink.fillStyle = '#ffe1ac';
+    ink.filter = 'blur(2.5px)';
+    for (const x of [9,67])
+        for (const [y,h] of [[8,17],[31,54]])
+            ink.fillRect(x,y,52,h);
+    const daylightPatch = new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(tint), transparent:true, depthWrite:false, opacity:.14, blending:THREE.AdditiveBlending });
+    for (const window of house_layout_js_1.frontWindows) {
+        const pane = new THREE.Mesh(new THREE.PlaneGeometry(window.w,2.57).rotateX(-Math.PI/2),daylightPatch);
+        pane.position.set(window.x+.28,house_layout_js_1.houseUpper+.023,5.02);
+        pane.rotation.y=-.19;
+        pane.renderOrder=1;
+        rooms.add(pane);
+    }
     const updateRoom = (0, interior_view_js_1.extraInterior)(scene, rooms);
     return { scene, update(dt, doorOpen, home, cars = [], mission = 0, elapsed = 0, tram = -1, effects = {}) {
             door(doorOpen);
+            daylightPatch.opacity = .025 + .17 * (effects.daylight ?? .65);
             if (home)
                 updateRoom(dt, home, cars, mission, elapsed, tram, effects);
         } };

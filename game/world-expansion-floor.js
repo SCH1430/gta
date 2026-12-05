@@ -11,6 +11,67 @@ const region_layout_js_1 = require("./region-layout.js");
 const puddles_js_1 = require("./puddles.js");
 const graphics_pavement_js_1 = require("./graphics-pavement.js");
 const { minX: x0, maxX: x1, minZ: z0, maxZ: z1 } = region_roadview_js_1.oldAtlas;
+function paintCanalIce(c) {
+    const { north, south } = world_expansion_layout_js_1.canal, width = x1 - x0;
+    const rnd = (0, world_textures_js_1.random)(872475);
+    const ice = c.createLinearGradient(0, north, 0, south);
+    for (const [stop, color] of [[0, '#687a8b'], [.13, '#516a7c'], [.48, '#6e8d9d'], [.92, '#4e6878'], [1, '#748797']])
+        ice.addColorStop(stop, color);
+    c.fillStyle = ice;
+    c.fillRect(x0, north, width, south - north);
+    c.save();
+    c.beginPath();
+    c.rect(x0, north, width, south - north);
+    c.clip();
+
+    // Wind scours the middle of the channel and leaves pale ridges near each wall.
+    const centre = x => (north + south) * .5 + 1.35 * Math.sin(x * .071) + .56 * Math.sin(x * .183);
+    const blue = c.createLinearGradient(x0, 0, x1, 0);
+    blue.addColorStop(0, 'rgba(27,64,76,0)');
+    blue.addColorStop(.15, 'rgba(27,64,76,.67)');
+    blue.addColorStop(.85, 'rgba(27,64,76,.67)');
+    blue.addColorStop(1, 'rgba(27,64,76,0)');
+    c.beginPath();
+    c.moveTo(x0, centre(x0) - 3.8);
+    for (let x = x0 + 2; x <= x1; x += 2)
+        c.lineTo(x, centre(x) - 3.7 - .35 * rnd());
+    for (let x = x1; x >= x0; x -= 2)
+        c.lineTo(x, centre(x) + 3.9 + .46 * rnd());
+    c.closePath();
+    c.fillStyle = blue;
+    c.fill();
+
+    for (const [shore, side] of [[north, 1], [south, -1]]) {
+        const crust = c.createLinearGradient(0, shore, 0, shore + side * 4.2);
+        crust.addColorStop(0, 'rgba(208,227,229,.12)');
+        crust.addColorStop(.25, 'rgba(216,232,228,.56)');
+        crust.addColorStop(.63, 'rgba(187,214,219,.23)');
+        crust.addColorStop(1, 'rgba(187,214,219,0)');
+        c.fillStyle = crust;
+        c.fillRect(x0, Math.min(shore, shore + side * 4.2), width, 4.2);
+    }
+    for (let i = 0; i < 430; i++) {
+        let x = x0 + rnd() * width, z = north + rnd() * (south - north);
+        const broad = i % 12 === 0, direction = rnd() < .5 ? -1 : 1;
+        c.beginPath();
+        c.moveTo(x, z);
+        for (let k = broad ? 6 : 3; k > 0; k--) {
+            x += .65 + rnd() * (broad ? 3.25 : 1.3);
+            z += direction * (rnd() - .25) * (broad ? 1.9 : .52);
+            c.lineTo(x, z);
+        }
+        c.lineWidth = broad ? .122 : .051;
+        c.strokeStyle = broad ? 'rgba(199,226,227,.69)' : i % 4 ? 'rgba(193,219,224,.33)' : 'rgba(32,64,76,.47)';
+        c.stroke();
+    }
+    for (let i = 0; i < 760; i++) {
+        const x = x0 + rnd() * width, edge = rnd() * 8;
+        const z = i % 2 ? north + edge : south - edge;
+        c.fillStyle = i % 4 ? 'rgba(201,221,226,.28)' : 'rgba(39,71,80,.28)';
+        c.fillRect(x, z, .15 + rnd() * 1.35, .055 + rnd() * .28);
+    }
+    c.restore();
+}
 function cityGroundAtlas() {
     const image = document.createElement('canvas');
     image.width = 2048;
@@ -50,30 +111,12 @@ function cityGroundAtlas() {
             c.fillStyle = grad;
             c.fillRect(b.x - b.w - 4, b.z - b.d - 4, b.w * 2 + 8, b.d * 2 + 8);
         }
-    const ice = c.createLinearGradient(0, world_expansion_layout_js_1.canal.north, 0, world_expansion_layout_js_1.canal.south);
-    ice.addColorStop(0, '#687a8b');
-    ice.addColorStop(.13, '#516a7c');
-    ice.addColorStop(.48, '#6e8d9d');
-    ice.addColorStop(.92, '#4e6878');
-    ice.addColorStop(1, '#748797');
-    c.fillStyle = ice;
-    c.fillRect(x0, world_expansion_layout_js_1.canal.north, x1 - x0, world_expansion_layout_js_1.canal.south - world_expansion_layout_js_1.canal.north);
+    paintCanalIce(c);
     c.save();
     c.beginPath();
-    c.rect(x0, world_expansion_layout_js_1.canal.north, x1 - x0, world_expansion_layout_js_1.canal.south - world_expansion_layout_js_1.canal.north);
+    c.rect(x0, z0, x1 - x0, world_expansion_layout_js_1.canal.north - z0);
+    c.rect(x0, world_expansion_layout_js_1.canal.south, x1 - x0, z1 - world_expansion_layout_js_1.canal.south);
     c.clip();
-    for (let k = 0; k < 530; k++) {
-        let x = x0 + rnd() * (x1 - x0), z = world_expansion_layout_js_1.canal.north + rnd() * (world_expansion_layout_js_1.canal.south - world_expansion_layout_js_1.canal.north);
-        for (let a = 0; a < 4; a++) {
-            const nx = x + 1.2 + rnd() * 2.3, nz = z + (rnd() - .5) * 2.3;
-            stroke(x, z, nx, nz, .045 + rnd() * .055, a % 3 ? '#9ab4c2' : '#506c82');
-            x = nx;
-            z = nz;
-        }
-    }
-    for (let i = 0; i < 1000; i++)
-        fill(x0 + rnd() * (x1 - x0), world_expansion_layout_js_1.canal.north + rnd() * 25, .12 + rnd() * 1.8, .07 + rnd() * .34, 'rgba(227,235,238,.24)');
-    c.restore();
     for (const [extra, col] of [[3.6, '#a9b3bd'], [2.8, '#838c96'], [0, '#36414e']]) {
         for (const r of world_expansion_layout_js_1.expansionRoads) {
             const w = r.width + extra;
@@ -124,6 +167,7 @@ function cityGroundAtlas() {
             fill(x - 10, z + j * 1.04, 3, .53, '#bac3be');
             fill(x + j * 1.04, z + 8.8, .53, 3, '#bac3be');
         }
+    c.restore();
     for (const x of [117.2, 120.6]) {
         fill(x - 1.45, -37, 2.9, 61, '#626b75');
         for (let z = -37; z < 23; z += 1.65)
@@ -189,11 +233,22 @@ function bridgeDeck(parent, x) {
         for (let i = start; i < start + 2 * (rows.length - 1); i += 2)
             idx.push(i, i + 2, i + 1, i + 1, i + 2, i + 3);
     }
-    const lanes = [[-7.15, -5.37, '#84929d'], [-5.37, -5.22, '#bfc4ba'], [-5.22, 5.22, '#414d59'], [5.22, 5.37, '#bfc4ba'], [5.37, 7.15, '#84929d']];
+    const port = x === 46;
+    const walk = port ? '#6f9295' : '#9a877e', edge = port ? '#b3d1cb' : '#d0a380';
+    const lanes = [[-7.15, -7.01, '#b2c0c7'], [-7.01, -5.37, walk], [-5.37, -5.22, edge], [-5.22, 5.22, '#3c4853'],
+        [5.22, 5.37, edge], [5.37, 7.01, walk], [7.01, 7.15, '#b2c0c7']];
     for (const [left, right, color] of lanes)
         strip(left, right, 54, 93, color);
     for (const [a, b] of [[54.8, 57.05], [62, 64.4], [68.4, 70.9], [74.4, 76.9], [80.6, 83.1], [87.6, 90.1]])
         strip(-.113, .113, a, b, '#d7ceae', .014);
+    for (const z of [63.12, 83.88]) {
+        strip(-7.01, 7.01, z - .095, z + .095, '#293844', .013);
+        strip(-7.01, 7.01, z + .095, z + .14, '#7f939b', .013);
+    }
+    for (let z = 62.25; z < 86; z += 1.2) {
+        strip(-6.76, -5.53, z, z + .045, '#4c5d65', .009);
+        strip(5.53, 6.76, z, z + .045, '#4c5d65', .009);
+    }
     const g = new THREE.BufferGeometry();
     g.setIndex(idx);
     g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));

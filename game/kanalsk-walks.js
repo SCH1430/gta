@@ -65,8 +65,8 @@ function makeView(parent, p) {
             const m=batch.mesh();
             m.name=name; root.add(m); resources.push(m.geometry); return m;
         },
-        person(variant,x,z,yaw=0,role='resident') {
-            const actor=createPerson(role,variant);
+        person(variant,x,z,yaw=0,role='resident',uniform) {
+            const actor=createPerson(role,variant,uniform);
             actor.root.position.set(x,0,z); actor.root.rotation.y=yaw;
             root.add(actor.root); return actor;
         },

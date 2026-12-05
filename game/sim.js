@@ -125,6 +125,8 @@ function startingCars() {
             }
         }
     }
+    const workVan = fleet.find(car=>car.id==='service-van');
+    (0,vehicle_road_js_1.equipment)(workVan).dents.rearRight=.32;
     return fleet;
 }
 function resident(id, role, p, yaw) {
@@ -234,6 +236,10 @@ class Simulation {
     clockOffset = 0;
     get cityCalendarMinutes() { return Math.floor((0, city_clock_js_1.districtCalendarMinutes)(this.elapsed) + this.clockOffset); }
     get cityMinutes() { return Math.floor(((0, city_clock_js_1.districtMinutes)(this.elapsed) + this.clockOffset) % 1440); }
+    iceTreatments;
+    roadWeather(calendar = this.cityCalendarMinutes) {
+        return (0, weather_js_1.weatherAt)(this.elapsed, calendar % 1440, this.iceTreatments?.(calendar));
+    }
     lastSpeaker;
     patrolFoot = new foot_patrol_js_1.FootPatrols();
     street = new street_encounter_js_1.StreetEncounter();
@@ -1635,13 +1641,13 @@ class Simulation {
         c.vz = dz / dt;
         c.braking = true;
         this.impactSliding.set(c, this.elapsed + 3.4);
-        this.resolveImpact(c, moved.hit, (0, vehicle_road_js_1.tyreGrip)(c, (x, z) => this.motorPool.snow.isCleared(x, z), (0, weather_js_1.weatherAt)(this.elapsed, this.cityMinutes)).mean);
+        this.resolveImpact(c, moved.hit, (0, vehicle_road_js_1.tyreGrip)(c, (x, z) => this.motorPool.snow.isCleared(x, z), this.roadWeather()).mean);
         return true;
     }
     moveImpactCars(dt) {
         if (!this.impactSliding.size)
             return;
-        const weather = (0, weather_js_1.weatherAt)(this.elapsed, this.cityMinutes);
+        const weather = this.roadWeather();
         const crowd = this.streetBodies();
         const people = this.driven || this.home.inside || this.tramRider.onboard ? crowd : [...crowd, this.hero];
         for (const [car, until] of this.impactSliding) {
@@ -1687,7 +1693,7 @@ class Simulation {
         const system = (0, vehicle_systems_js_1.equipment)(c);
         system.shock *= Math.exp(-dt * 2.6);
         const spray = this.cars.some(v => v !== c && Math.abs(v.speed) > 4 && Math.abs(v.x - c.x) < 3.4 && Math.abs(v.z - c.z) < 5);
-        const conditions = (0, weather_js_1.weatherAt)(this.elapsed, this.cityMinutes), speed = Math.abs(c.speed);
+        const conditions = this.roadWeather(), speed = Math.abs(c.speed);
         system.wet = (0, sim_navigation_js_1.clamp)(system.wet + dt * ((spray ? .44 : .004) + speed * .0009 - (system.wipers ? .60 : 0)), 0, 1);
         const glassWet = system.glassWet ?? system.wet;
         const precipitation = conditions.rain * .068 + conditions.snow * (.018 + conditions.wetSnow * .013);
@@ -1762,7 +1768,7 @@ class Simulation {
             return this.cars.some(other => other !== car && Math.abs(other.speed) < 1.4 && near(other, exit, 4.5));
         };
         let weather;
-        const ice = (x, z) => (0, weather_js_1.roadIceAt)(x, z, weather ??= (0, weather_js_1.weatherAt)(this.elapsed, minutes));
+        const ice = (x, z) => (0, weather_js_1.roadIceAt)(x, z, weather ??= this.roadWeather());
         for (const c of this.cars) {
             if (c.carriedBy || this.impactSliding.has(c))
                 continue;

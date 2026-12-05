@@ -9,6 +9,7 @@ const human_wardrobe_js_1 = require("./human-wardrobe.js");
 const human_head_shapes_js_1 = require("./human-head-shapes.js");
 const human_head_js_1 = require("./human-head.js");
 const human_headwear_js_1 = require("./human-headwear.js");
+const { courierBackStripes, courierCanvas } = require("./human-kits.js");
 const locomotion_poses_js_1 = require("./locomotion-poses.js");
 const torso = 0, leftLeg = 1, rightLeg = 4, leftArm = 7, rightArm = 9, pelvis = 11, head = 12;
 const boneCount = 13;
@@ -134,8 +135,10 @@ function distantWalker(role, variant, look, shoulderWidth, fit) {
     }
     panel(look.shade, [[hem + .014, -.007, .007], [1.08, -.007, .007], [1.245, -.007, .007], [1.405, -.005, .005]]);
     if (role === 'hero') {
-        panel(look.main, [[1.257, -.171, .170], [1.281, -.178, .176], [1.337, -.154, .152], [1.385, -.096, .097]], true, 5);
-        panel(look.accent, [[1.269, .107, .149], [1.286, .104, .151]], true, 3, .015);
+        panel(look.shade, [[1.252, -.175, .175], [1.28, -.196, .196], [1.323, -.200, .202], [1.36, -.157, .157], [1.393, -.096, .097]], true, 5);
+        panel(look.accent, [[1.247, -.174, .174], [1.252, -.171, .171]], true, 5, .015);
+        for (const stripe of courierBackStripes)
+            panel(look.accent, stripe.map(([lo, hi, y]) => [y + .917, lo, hi]), true, 3, .019);
         panel(look.shirt, [[1.181, -.004, .006], [1.285, -.025, .027], [1.389, -.062, .060], [1.426, -.054, .055]], false, 5, .012);
         for (const side of [-1, 1]) {
             const collar = (height, inside, outside) => [height, side < 0 ? -outside : inside, side < 0 ? -inside : outside];
@@ -236,7 +239,7 @@ function distantWalker(role, variant, look, shoulderWidth, fit) {
                 panel(tailoring.style.reflective, [row(1.225, .067, .173), row(1.248, .067, .164)], back, 4, .021);
                 panel(tailoring.style.reflective, [row(1.248, .076, .103), row(1.340, .082, .109)], back, 3, .021);
             }
-    const id = (0, human_head_shapes_js_1.identity)(role, variant), form = (0, human_head_shapes_js_1.faceVariant)(role, variant), neckY = 1.439, skin = (0, human_complexion_js_1.skinTint)(form);
+    const id = (0, human_head_shapes_js_1.identity)(role, variant), form = (0, human_head_shapes_js_1.faceVariant)(role, variant), neckY = 1.439 + tailoring.neckLift, skin = (0, human_complexion_js_1.skinTint)(form);
     const neckShape = (0, human_head_shapes_js_1.neckFit)(id, form);
     loft(torso, look.shirt, [[1.380, .100, .088, .007], [1.421, .092, .082, .007], [1.463, .071, .065, .005]]);
     loft(torso, look.skin, [[1.443, .058, .053, .008], [1.48, .050 * neckShape.width, .048 * neckShape.depth, .002], [1.522, .052 * neckShape.width, .055 * neckShape.depth]]);
@@ -276,7 +279,7 @@ function distantWalker(role, variant, look, shoulderWidth, fit) {
         }
     }
     const hair = role === 'courier' ? '#483b34' : role === 'resident' ? look.hair : ['#322821', '#47372c', '#9b948a', '#38251e'][id];
-    const hairStyle = (0, human_head_js_1.haircut)(id, form), hat = (0, human_headwear_js_1.wearableHeadwear)(role, form);
+    const hairStyle = (0, human_head_js_1.haircut)(id, form), hat = !tailoring.style.indoor && (0, human_headwear_js_1.wearableHeadwear)(role, form, tailoring.style.headKit);
     ink.set(hair);
     const hairRows = 4;
     const hairEnd = hat && hat.cut !== 'earband' ? .72 : 1;
@@ -295,7 +298,7 @@ function distantWalker(role, variant, look, shoulderWidth, fit) {
         const h = neckY + (hairStyle === 'knot' ? .161 : .133), knot = hairStyle === 'knot';
         loft(head, hair, [[h - .031, .014, .016, .099], [h - .012, knot ? .030 : .022, .028, .106], [h + .018, knot ? .034 : .024, .029, .113], [h + .039, .012, .012, .098]], 7);
     }
-    const hatGeometry = (0, human_headwear_js_1.headwearGeometry)(role, id, form, false);
+    const hatGeometry = hat && (0, human_headwear_js_1.headwearGeometry)(role, id, form, false, tailoring.style.headKit);
     if (hatGeometry) {
         const position = hatGeometry.getAttribute('position'), color = hatGeometry.getAttribute('color'), start = pos.length / 3;
         for (let v = 0; v < position.count; v++) {
@@ -318,9 +321,9 @@ function distantWalker(role, variant, look, shoulderWidth, fit) {
         }
     if (role === 'hero') {
         panel('#48554f', [[1.049, .142, .167], [1.135, .064, .092], [1.236, -.024, .005], [1.324, -.102, -.073], [1.392, -.153, -.128]], true);
-        loft(torso, '#5e6356', [[.954, .073, .033, .141, .143], [.977, .105, .047, .154, .140],
+        loft(torso, courierCanvas.body, [[.954, .073, .033, .141, .143], [.977, .105, .047, .154, .140],
             [1.096, .104, .047, .153, .137], [1.135, .081, .039, .145, .136]], 8, .62);
-        loft(torso, '#454d46', [[1.002, .081, .012, .197, .142], [1.015, .100, .015, .199, .141],
+        loft(torso, courierCanvas.flap, [[1.002, .081, .012, .197, .142], [1.015, .100, .015, .199, .141],
             [1.094, .095, .014, .199, .137]], 8, .65);
     }
     else if (kit === 'transit') {
@@ -331,6 +334,10 @@ function distantWalker(role, variant, look, shoulderWidth, fit) {
         loft(torso, look.main, [[1.056, .093, .018, .240], [1.181, .092, .021, .261], [1.211, .080, .016, .259]], 7);
     }
     const { leg: legSize, arm: armSize } = (0, human_wardrobe_js_1.limbFit)(role, tailoring);
+    if (tailoring.skirt) {
+        loft(torso, '#625755', [[.469,.232,.177,.007],[.489,.231,.175,.007],
+            [.659,.206,.156,.006],[.859,.178,.134,.006],[.93,.16,.119,.006]], 14, .90);
+    }
     loft(pelvis, look.pants, [[.810, .084, .061, .014], [.838, hips + .052, .085, .014],
         [.882, hips + .074, .113, .015], [.940, hips + .075, .108, .010], [.975, hips + .049, .091, .007]], 10, .84);
     for (const [side, leg, arm] of [[-1, leftLeg, leftArm], [1, rightLeg, rightArm]]) {
@@ -366,7 +373,9 @@ function distantWalker(role, variant, look, shoulderWidth, fit) {
         loft(arm, look.main, sleeve, 7);
         if (role === 'hero')
             loft(arm, look.accent, [[.906, .039, .044, -.006, wrist], [.918, .041, .047, -.005, wrist]], 7);
-        const hand = role === 'vendor' || (role === 'resident' && (outfit === 'windbreaker' || outfit === 'workwear')) ? look.skin : outfit === 'workwear' ? '#875c3e' : '#44413c';
+        const gloves = ['sport','electric','freight','guard'].includes(kit);
+        const bare = !gloves && (role === 'vendor' || role === 'mechanic' || role === 'resident' && (outfit === 'windbreaker' || outfit === 'workwear'));
+        const hand = bare ? look.skin : outfit === 'workwear' ? '#875c3e' : '#44413c';
         const handFactor = 1 - .10 * neckShape.young + .025 * neckShape.old;
         const handRings = [[.765, .010, .019, -.024, wrist], [.790, .017, .037, -.019, wrist],
             [.821, .023, .040, -.016, wrist], [.856, .022, .034, -.012, wrist], [.888, .017, .027, -.010, wrist]];
@@ -598,11 +607,11 @@ function distantWalker(role, variant, look, shoulderWidth, fit) {
     return { rest, geometry, rigAnimator };
 }
 const distantOutfits = new Map();
-function distantAppearance(role, variant = 0) {
-    const n = role === 'resident' ? Math.abs(variant) % 15 : 0, key = role + ':' + n;
+function distantAppearance(role, variant = 0, uniform = '') {
+    const n = role === 'resident' ? Math.abs(variant) % 15 : 0, key = role + ':' + n + ':' + uniform;
     let outfit = distantOutfits.get(key);
     if (!outfit) {
-        const fit = (0, human_wardrobe_js_1.appearance)(role, n);
+        const fit = (0, human_wardrobe_js_1.appearance)(role, n, uniform);
         outfit = distantWalker(role, n, fit.look, fit.shoulderWidth, fit);
         distantOutfits.set(key, outfit);
     }

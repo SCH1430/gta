@@ -6,7 +6,21 @@ const three_module_min_js_1 = require("../engine/three.module.min.js");
 const { fenceDamageWitness } = require("./city-life.js");
 const { tramStops } = require("./world-railway.js");
 const { shortAngle } = require("./model-gait.js");
+const { inHeadlight } = require("./winter-light.js");
+const { roadIceAt } = require('./weather.js');
 const stationBoards = Object.values(tramStops).map(stop => stop.board);
+function headlightGlare(person, beams) {
+    let glare = 0;
+    for (const beam of beams) {
+        const intensity = inHeadlight(person.x, person.y + 1.55, person.z, beam);
+        if (!intensity) continue;
+        const dx = person.x - beam.x, dz = person.z - beam.z;
+        const facing = (dx * Math.sin(person.yaw) + dz * Math.cos(person.yaw)) / Math.max(.1, Math.hypot(dx, dz));
+        glare = Math.max(glare, Math.min(1, intensity * 4) * Math.max(0, facing));
+    }
+    return glare;
+}
+exports.headlightGlare = headlightGlare;
 function streetPerformancePose(person, conditions, witness, elapsed) {
     if (person.onboard || person.platformStep)
         return {};
@@ -26,7 +40,8 @@ function streetPerformancePose(person, conditions, witness, elapsed) {
     }
     const impactAge = witness?.reason === fenceDamageWitness && witness.t <= elapsed ? elapsed - witness.t : Infinity;
     return {
-        wind, windSide, cold: conditions.temperature < 2,
+        wind, windSide, cold: conditions.temperature < 2, snowfall: conditions.snow ?? 0,
+        ice:Number.isFinite(conditions.roadIce) ? roadIceAt(person.x,person.z,conditions) : 0,
         boardAngle: board ? directionTo(board) : undefined,
         boardPitch: board ? Math.atan2(board.y - person.y - 1.55, Math.hypot(person.x - board.x, person.z - board.z)) : 0,
         impactAge, impactAngle: impactAge < 3 ? directionTo(witness) : undefined

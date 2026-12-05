@@ -11,6 +11,22 @@ const vehicle_cabin_js_1 = require("./vehicle-cabin.js");
 const serviceBody = (kind) => kind === 'taxi' || kind === 'wagon' || kind === 'towtruck' || kind === 'utility';
 exports.serviceBody = serviceBody;
 const slate = '#34464c', rubber = '#21262c', alloy = '#8a9997', amber = '#ffb94f', steel = '#60716f';
+const tapeFinish = new T.MeshPhongMaterial({ vertexColors:true, specular:0xdfdab2, shininess:74, emissive:0x16150e });
+let maintenanceTape;
+exports.maintenanceStripes = function () {
+    if (!maintenanceTape) {
+        const tape = new model_geometry_js_1.Batch();
+        for (const side of [-1,1]) {
+            for (let i=0;i<6;i++)
+                tape.box(side*.982,1.18,.69+i*.422,.012,.072,.35,i%2?'#f9e6a0':'#eaa34b');
+            for (let i=0;i<3;i++)
+                tape.box(side*(.21+i*.26),1.20,3.126,.19,.071,.014,i%2?'#eaa34b':'#f9e6a0');
+        }
+        maintenanceTape=tape.mesh(tapeFinish);
+        maintenanceTape.name='road-service-reflective-tape';
+    }
+    return maintenanceTape.clone();
+};
 function rearCluster(kind, s, side, hardware, lit) {
     const van = kind === 'van', hatch = kind === 'hatch';
     const bottom = s.belt - (van ? .337 : hatch ? .274 : .245);
@@ -23,6 +39,8 @@ function rearCluster(kind, s, side, hardware, lit) {
         const band = (batch, y0, y1, offset, tint) => batch.quad(at(a, y0, offset), at(b, y0, offset), at(b, y1, offset), at(a, y1, offset), tint, normal);
         band(hardware, -.065, 1.065, 0, '#3d4142');
         band(hardware, .02, .97, .003, '#873b36');
+        for (const y of [.19,.38,.57,.78])
+            hardware.rod(at(a,y,.012),at(b,y,.012),.0022,'#a5594b',true);
         if (hatch) {
             band(lit, .69, .88, .008, '#ff5947');
             band(lit, .42, .56, .008, '#e64139');
@@ -41,12 +59,15 @@ function addServiceBody(kind, paint, trim, lamps, tail, far) {
     let beacon;
     if (kind === 'taxi') {
         const sign = new model_geometry_js_1.Batch();
-        trim.box(0, roof + .073, .14, .73, .072, .30, rubber);
+        sign.box(0, roof + .073, .14, .73, .072, .30, rubber);
         sign.box(0, roof + .182, .14, .65, .17, .235, '#efb249');
-        (0, model_geometry_js_1.stencil)(trim, '77', [0, roof + .182, .018], .021, '#252d2c', -1);
-        (0, model_geometry_js_1.stencil)(trim, '77', [0, roof + .182, .262], .021, '#252d2c', 1);
-        far.box(0, roof + .073, .14, .73, .072, .30, rubber);
-        far.box(0, roof + .182, .14, .65, .17, .235, '#efb249');
+        for (const face of [-1,1]) {
+            const front=.14+face*.120;
+            (0, model_geometry_js_1.stencil)(sign, '77', [0, roof + .182, front], .021, '#252d2c', face);
+            for (const end of [-1,1])
+                for (let i=0;i<3;i++)
+                    sign.box(end*(.150+i*.055),roof+.161+(i%2)*.046,front,.051,.044,.005,'#353c37');
+        }
         for (const side of [-1, 1]) {
             trim.box(side * w * .92, h + .048, r - .236, .026, .048, .20, steel);
             for (let i = 0; i < 7; i++)
@@ -59,6 +80,7 @@ function addServiceBody(kind, paint, trim, lamps, tail, far) {
         for (let i = 0; i < 7; i++)
             trim.box(i * .133 - .395, .731, f - .047, .019, .086, .022, alloy);
         beacon = sign.mesh(model_geometry_js_1.lit);
+        beacon.name = 'taxi-roof-sign';
     }
     if (kind === 'wagon') {
         for (const side of [-1, 1]) {
@@ -74,6 +96,7 @@ function addServiceBody(kind, paint, trim, lamps, tail, far) {
         trim.box(0, h + .021, r + .051, 1.19, .016, .014, alloy);
     }
     if (truck) {
+        const amberLens = new model_geometry_js_1.Batch();
         const rear = kind === 'towtruck' ? -.75 : -.13, middle = (r + rear) * .5, deck = r - rear;
         trim.box(0, kind === 'towtruck' ? .49 : .62, middle, 1.61 * w, .095, deck, rubber);
         for (const side of [-1, 1]) {
@@ -83,10 +106,16 @@ function addServiceBody(kind, paint, trim, lamps, tail, far) {
             trim.box(side * w * .956, .57, spec.a + .67, .024, .021, .72, alloy);
             trim.rod([side * w * .78, 1.39, f + .10], [side * w * .86, 1.70, f + .48], .019, alloy, true);
             trim.box(side * .36, roof + .089, spec.b + .25, .238, .137, .266, '#725437');
+            trim.box(side*.36,roof+.153,spec.b+.25,.22,.035,.239,'#afa37e');
+            amberLens.box(side*.36,roof+.207,spec.b+.25,.18,.098,.204,'#f4ae57');
+            for(const dz of [-.071,0,.071])
+                trim.box(side*.36,roof+.213,spec.b+.25+dz,.191,.091,.009,'#bc955f');
             for (let i = 0; i < 3; i++)
                 trim.box(side * w * .89, .573, r - .76 - i * .62, .050, .062, .118, '#b38f50');
         }
-        far.box(0, roof + .115, spec.b + .25, 1.03, .199, .17, '#d5a34f');
+        far.box(0, roof + .115, spec.b + .25, 1.03, .199, .17, '#b39566');
+        beacon=amberLens.mesh(model_geometry_js_1.lit);
+        beacon.name='amber-service-beacon';
         trim.box(0, .79, f - .032, 1.46, .269, .123, rubber);
         for (let i = 0; i < 6; i++)
             trim.box(0, .704 + i * .035, f - .105, 1.29, .009, .018, alloy);
@@ -118,7 +147,6 @@ function addServiceBody(kind, paint, trim, lamps, tail, far) {
             plate.box(x - .075, y, z - .080, .123, .091, .012, '#fff3d3');
             plate.box(x + .075, y, z - .080, .123, .091, .012, '#fff3d3');
             tail.box(side * w * .79, .623, r + .085, .187, .064, .020, '#ff603f');
-            tail.box(side * .36, roof + .158, spec.b + .25, .226, .030, .228, amber);
         }
         else {
             plate.box(x, y + .030, z - .078, .306, .043, .013, '#fff4d4');
@@ -134,7 +162,7 @@ function addServiceBody(kind, paint, trim, lamps, tail, far) {
     }
     return beacon;
 }
-function buildServiceGear(kind) {
+function buildServiceGear(kind, distant = false) {
     if (kind !== 'towtruck' && kind !== 'utility')
         return null;
     const spec = vehicle_cabin_js_1.specs[kind], batch = new model_geometry_js_1.Batch();
@@ -142,14 +170,25 @@ function buildServiceGear(kind) {
         const h = .067, w = spec.w * .94, length = 4.52;
         batch.box(0, 0, length * .5, w * 2, h, length, slate);
         for (const side of [-1, 1]) {
-            batch.box(side * w, .064, length * .5, .085, .115, length, steel);
+            batch.box(side * w, .053, length * .5, .087, .144, length, '#203038');
+            batch.box(side * (w + .035), .083, length * .5, .026, .075, length - .041, '#bc5b3c');
+            batch.box(side * (w + .050), .105, length * .5, .008, .014, length - .09, '#e7a17b');
+            batch.box(side * w * .565, .039, length * .51, w * .59, .014, length - .29, '#4c5554');
+            if (distant) continue;
             for (let i = 0; i < 7; i++) {
                 const z = .22 + i * .62;
-                batch.box(side * w * .64, .037, z, .589, .010, .033, alloy);
-                batch.box(side * w * .89, .103, z, .034, .030, .12, amber);
+                batch.box(side * w * .565, .051, z, w * .55, .012, .032, alloy);
+                batch.box(side * (w + .053), .055, z, .019, .033, .10, amber);
             }
         }
+        batch.box(0, .043, length + .018, 2 * w, .13, .047, '#2a383c');
+        for (const side of [-1, 1])
+            for (let i = 0; i < 3; i++) {
+                const x = side * (.47 + .163 * i), z = length + .045;
+                batch.quad([x - .076, .006, z], [x + .03, .006, z], [x + .076, .078, z], [x - .03, .078, z], i % 2 ? '#f0ded0' : '#e3734d', [0, 0, 1]);
+            }
         batch.box(0, .092, .11, .902, .18, .24, slate);
+        if (distant) return batch.mesh();
         batch.add(model_geometry_js_1.tube, [0, .18, .22], [.145, .38, .145], alloy, [0, 0, Math.PI / 2]);
         for (const side of [-1, 1]) {
             batch.add(model_geometry_js_1.tube, [side * .195, .18, .22], [.262, .034, .262], slate, [0, 0, Math.PI / 2]);
@@ -166,25 +205,43 @@ function buildServiceGear(kind) {
         batch.rod([0, .105, .40], [0, .085, 4.36], .018, '#aba28d', true);
     }
     else {
-        batch.quad([-.96, .11, -.08], [.98, .11, -.08], [1.13, .60, .13], [-1.11, .60, .13], '#c59960', [0, 0, -1]);
+        const profile = [[.106, -.095, .97], [.244, -.100, 1.015], [.422, -.035, 1.07], [.552, .055, 1.11], [.635, .127, 1.11]];
+        const face = ([y, z, width], u, depth = 0) => [u * width, y, z + Math.abs(u) * .068 - depth];
+        const forward = [0, 0, -1];
+        for (let i = 1; i < profile.length; i++) {
+            const lower = profile[i - 1], upper = profile[i];
+            const tint = ['#866049', '#c4814d', '#dfaa64', '#efb95f'][i - 1];
+            for (const [u, v] of [[-1, 0], [0, 1]])
+                batch.quad(face(lower, u), face(lower, v), face(upper, v), face(upper, u), tint, forward);
+        }
+        const shoulder = profile[2], crest = profile[4];
+        for (const side of [-1, 1]) {
+            batch.quad(face(crest, 0), face(crest, side), [side * 1.08, .60, .254], [0, .60, .229], '#354751', [0, 1, 0]);
+            batch.quad(face(profile[0], side), face(crest, side), [side * 1.08, .60, .254], [side * .95, .133, .064], '#504840', [side, 0, 0]);
+            for (const [u, tint] of [[.59, '#403e3a'], [.76, '#f3d7a4']]) {
+                batch.quad(face(profile[1], side * u, .003), face(profile[1], side * (u + .12), .003),
+                    face(shoulder, side * (u + .22), .003), face(shoulder, side * (u + .10), .003), tint, forward);
+            }
+            batch.rod([side * 1.06, .53, .14], [side * 1.08, .87, .17], .012, steel, true);
+            batch.box(side * 1.08, .885, .167, .063, .081, .058, amber);
+        }
         const lip = (x, height, inset = 0) => [x, .032 + height * .078, .005 - .087 * height - inset];
-        batch.quad(lip(-.94, 0), lip(.92, 0), lip(.98, 1), lip(-.96, 1), '#6c7472', [0, 0, -1]);
-        batch.quad(lip(-.94, 0, .001), lip(.92, 0, .001), lip(.928, .18, .001), lip(-.944, .18, .001), '#c2c6b9', [0, 0, -1]);
+        batch.quad(lip(-.94, 0), lip(.92, 0), lip(.98, 1), lip(-.96, 1), '#6c7472', forward);
+        batch.quad(lip(-.94, 0, .001), lip(.92, 0, .001), lip(.928, .18, .001), lip(-.944, .18, .001), '#c2c6b9', forward);
+        if (distant) return batch.mesh();
         for (let i = 0; i < 11; i++) {
             const x = -.87 + .165 * i;
             const a = lip(x, .08), b = lip(x + .100 + .012 * (i % 3), .105), c = lip(x + .028, .32 + .10 * (i % 4));
             a[2] -= .002;
             b[2] -= .002;
             c[2] -= .002;
-            batch.tri(a, b, c, i % 3 === 0 ? '#9c8470' : '#b2b7ac', [0, 0, -1]);
+            batch.tri(a, b, c, i % 3 === 0 ? '#9c8470' : '#b2b7ac', forward);
             batch.box(x + .051, .085, -.057, .032, .023, .020, '#464e4e');
         }
         for (const side of [-1, 1]) {
-            batch.rod([side * .93, .13, -.057], [side * 1.11, .60, .10], .024, steel, true);
-            batch.rod([side * .74, .14, -.036], [side * .78, .53, .088], .018, slate, true);
+            batch.rod([side * .96, .124, -.047], [side * 1.105, .63, .176], .017, steel, true);
+            batch.rod([side * .74, .14, .007], [side * .78, .53, .146], .018, slate, true);
             batch.rod([side * .39, .23, .14], [side * .42, .41, .71], .047, alloy, true);
-            batch.rod([side * 1.06, .53, .12], [side * 1.08, .91, .16], .013, alloy, true);
-            batch.box(side * 1.08, .916, .16, .057, .081, .065, amber);
         }
     }
     return batch.mesh();

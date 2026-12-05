@@ -52,6 +52,8 @@ function streetEntranceLights(parent, entries) {
     const pool = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     const bulb = new THREE.MeshBasicMaterial({ color: '#ffcc8f', transparent: true, depthWrite: false });
     const bulbShape = new THREE.BoxGeometry(.67, .025, .13);
+    const wetReflection = new THREE.MeshBasicMaterial({ map, color: '#fadaae', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const reflectionShape = new THREE.PlaneGeometry(.45, .72).rotateX(-Math.PI / 2);
     const group = new THREE.Group();
     group.name = 'Свет подъездов';
     group.userData.dynamicScenery = true;
@@ -92,15 +94,21 @@ function streetEntranceLights(parent, entries) {
         lamp.position.set(entry.lampX, entry.lampY, .45);
         node.position.set(entry.x, 0, entry.front);
         node.add(floor, lamp);
+        const glint = new THREE.Mesh(reflectionShape, wetReflection);
+        const offset = entry.steps ? Math.min(entry.landing * .5, .43) : .47;
+        glint.position.set(entry.lampX, (0,world_layout_js_1.groundHeight)(entry.x,entry.front+offset)+.013, offset);
+        glint.renderOrder = 2;
+        node.add(glint);
         group.add(node);
         return node;
     });
-    return (daylight, power) => {
+    return (daylight, power, wet = 0) => {
         const amount = THREE.MathUtils.smoothstep(1 - daylight, .15, .82);
         group.visible = amount > .01;
         if (!group.visible)
             return;
         pool.opacity = amount * .68;
+        wetReflection.opacity = amount * THREE.MathUtils.clamp(wet, 0, 1) * .63;
         bulb.opacity = amount;
         for (const node of lights)
             node.visible = !(0, blackout_js_1.blackoutFixture)(power, node.position.x, node.position.z);

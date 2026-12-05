@@ -65,6 +65,15 @@ function workFacade(kind, columns, stories, seed) {
                     }
                     c.fillStyle = grad;
                     c.fillRect(px, py, pw, ph);
+                    if (kind === 'hotel' && (col + row + j) % 4 === 0) {
+                        const drop = ph * (.27 + .09 * ((col + j) % 4));
+                        rect(px, py, pw, drop, 'rgba(92,102,101,.6)');
+                        for (let slat = 1; slat < drop; slat += 3.5)
+                            rect(px, py + slat, pw, .8, 'rgba(212,211,188,.60)');
+                    } else if (kind === 'warehouse' && row === stories - 1 && col % 4 === 0) {
+                        rect(px, py, pw, ph, '#84938e');
+                        rect(px, py + ph * .53, pw, 1.2, '#65736e');
+                    }
                     if (lit && rnd() > .4)
                         rect(px, py, pw * (.25 + .28 * rnd()), ph, 'rgba(76,72,70,.42)');
                     if (rnd() > .52)
@@ -83,5 +92,14 @@ function workFacade(kind, columns, stories, seed) {
     }
     rect(0, 0, w, 4, edge);
     rect(0, 4, w, 4, shadow);
+    const cornice = c.createLinearGradient(0, 7, 0, 22);
+    cornice.addColorStop(0, 'rgba(36,41,43,.31)');
+    cornice.addColorStop(1, 'rgba(36,41,43,0)');
+    c.fillStyle = cornice;
+    c.fillRect(0, 7, w, 15);
+    for (let i = 0; i < columns * 3; i++) {
+        const x = rnd() * w, y = h - 10 - rnd() * 9;
+        rect(x, y, 1 + rnd() * 3, 1 + rnd() * 2, 'rgba(202,192,165,.55)');
+    }
     return (0, world_textures_js_1.texture)(img);
 }

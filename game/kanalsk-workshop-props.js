@@ -28,7 +28,7 @@ function awning(v, title, width = 3.5) {
 
 function put(mesh, x, y, z) { mesh.position.set(x, y, z); return mesh; }
 function part(v, x, y, z, name, paint) { return put(v.mesh(paint, name), x, y, z); }
-function worker(v, variant, x = 1.5, z = -1, yaw = -.65) { return v.person(variant, x, z, yaw); }
+function worker(v, variant, x = 1.5, z = -1, yaw = -.65, uniform) { return v.person(variant, x, z, yaw, 'resident', uniform); }
 function animatePerson(actor, a, moving = false, posture) {
     actor.update(a.c.dt || 0, moving ? .85 : 0, false, posture || { conversation: true });
 }

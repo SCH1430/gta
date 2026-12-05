@@ -105,12 +105,20 @@ function buildWheel(radius, side, kind) {
             engraving.quad(surface(x - .0034, a), surface(x + .0034, a), surface(x + .0034, next), surface(x - .0034, next), '#1c2222');
         }
     }
+    const capSector = new Batch(), grime = new Batch();
+    for (let i=0;i<13;i++) {
+        const a=i*.46, b=a+.095+(i%3)*.013;
+        grime.quad(point(.119,.50,a),point(.119,.50,b),point(.126,.59,b),point(.126,.59,a),'#696153',[side,0,0]);
+    }
     if (kind === 'wagon' || kind === 'taxi') {
-        rim.add(require('./model-geometry.js').tube,[side*(sidewall+.029),0,0],[radius*.89,.033,radius*.89],
-            '#a8aaa4',[0,0,Math.PI/2]);
+        for (let j=0;j<32;j++) {
+            const a=j*Math.PI/16,b=a+Math.PI/16, disk=j<5?capSector:rim;
+            disk.tri(point(sidewall+.046,0,a),point(sidewall+.046,.445,a),point(sidewall+.046,.445,b),'#a8aaa4',[side,0,0]);
+            disk.quad(point(sidewall+.014,.445,a),point(sidewall+.014,.445,b),point(sidewall+.046,.445,b),point(sidewall+.046,.445,a),'#969991');
+        }
         for(let i=0;i<8;i++){
             const a=i*Math.PI/4;
-            rim.box(side*(sidewall+.047),radius*.32*Math.sin(a),radius*.32*Math.cos(a),.007,radius*.07,radius*.13,'#585e5b',[-a,0,0]);
+            (i<2?capSector:rim).box(side*(sidewall+.047),radius*.32*Math.sin(a),radius*.32*Math.cos(a),.007,radius*.07,radius*.13,'#585e5b',[-a,0,0]);
         }
     }
     sidewallStamp(engraving, point, side, sidewall, radius);
@@ -123,6 +131,15 @@ function buildWheel(radius, side, kind) {
     discMesh.name = 'brake-rotor';
     caliper.name = 'brake-caliper';
     roller.add(tireSkin, tread, discMesh, rimSkin);
+    const brakeDust=grime.mesh();
+    brakeDust.name='inner-rim-dirt';
+    brakeDust.visible=false;
+    roller.add(brakeDust);
+    if (capSector.pos.length) {
+        const piece=capSector.mesh(alloy);
+        piece.name='hubcap-sector';
+        roller.add(piece);
+    }
     return { roller, caliper };
 }
 

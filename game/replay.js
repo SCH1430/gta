@@ -9,6 +9,7 @@ const sim_types_js_1 = require("./sim-types.js");
 const vehicle_road_js_1 = require("./vehicle-road.js");
 const { fenceDamage, validFence } = require("./market-fence.js");
 const { validCrashDebris } = require("./street-incidents.js");
+const { roadTreatmentMask } = require('./weather.js');
 const span = 30, step = .12, maxImpacts = 16, maxFrames = Math.ceil(span / step) + 2 + maxImpacts, maxImpressions = 12;
 const roles = ['vendor', 'dispatcher', 'mechanic', 'courier', 'walker'];
 const round = (n) => Math.round(n * 1000) / 1000;
@@ -62,7 +63,7 @@ class ReplayRecorder {
     impacts = [];
     clear() { this.frames.length = 0; this.impacts.length = 0; }
     capture(source) {
-        const { hero, time, clock, tram, wanted, power, freight, driven, patrol, signal, impactLean } = source;
+        const { hero, time, clock, tram, wanted, power, freight, driven, patrol, signal, impactLean, roadTreatments } = source;
         const sampleTime = round(time), last = this.frames.at(-1);
         if (last && (sampleTime < last.time || sampleTime - last.time > 2 || near(hero, last.hero) > 48 ** 2))
             this.clear();
@@ -123,7 +124,7 @@ class ReplayRecorder {
         const fences = source.props?.filter(p => p.kind === 'picket' && (p.fence || p.broken)).map(p => ({
             id: p.id, x: round(p.x), z: round(p.z), broken: p.broken, fence: fenceDamage(p)
         }));
-        this.frames.push({ time: sampleTime, clock: clock % 1440, calendar: clock, tram: round(tram), wanted, power: power === 'normal' ? undefined : power, freight, hero: pose(hero), driven, transfer, cars, people, fences });
+        this.frames.push({ time: sampleTime, clock: clock % 1440, calendar: clock, tram: round(tram), wanted, power: power === 'normal' ? undefined : power, freight, roadTreatments: roadTreatments || undefined, hero: pose(hero), driven, transfer, cars, people, fences });
         let first = 0;
         while (this.frames[first].time < time - span)
             first++;
@@ -188,6 +189,8 @@ function validReplay(value) {
         if (f.calendar !== undefined && (!Number.isSafeInteger(f.calendar) || f.calendar < 0 || f.calendar % 1440 !== f.clock))
             return false;
         if (f.power !== undefined && !['normal', 'search', 'bell', 'restore'].includes(f.power))
+            return false;
+        if (f.roadTreatments !== undefined && (!Number.isInteger(f.roadTreatments) || f.roadTreatments < 0 || f.roadTreatments > roadTreatmentMask))
             return false;
         if (f.transfer !== undefined && (!f.transfer || !name(f.transfer.carId) || !['enter', 'exit'].includes(f.transfer.kind) ||
             ![-1, 1].includes(f.transfer.side) || !['phase', 'opening', 'passengerSlide', 'driverSeatWeight'].every(k => finite(f.transfer[k], 0, 1))))

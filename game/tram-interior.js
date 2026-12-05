@@ -6,6 +6,7 @@ const THREE = require("../engine/three.module.min.js");
 const world_batch_js_1 = require("./world-batch.js");
 const world_textures_js_1 = require("./world-textures.js");
 const world_railway_js_1 = require("./world-railway.js");
+const { createPerson } = require("./model-people.js");
 function breathGlass() {
     const canvas = document.createElement('canvas');
     canvas.width = 192;
@@ -99,6 +100,14 @@ function tramInterior(parent) {
     }
     for (const end of [-1, 1]) {
         const z = end * 5;
+        const cx = -end*.32;
+        b.box(cx,1.25,end*4.03,.50,.10,.44,'#647b75');
+        b.box(cx,1.48,end*3.82,.48,.40,.073,'#647b75');
+        b.box(cx,1.06,end*4.03,.12,.36,.14,steel);
+        b.box(cx,1.59,end*4.49,.96,.17,.32,trim);
+        b.box(cx,1.685,end*4.48,.67,.025,.20,'#576764');
+        for (const dx of [-.20,-.05,.16])
+            b.lamp(cx+dx,1.70,end*4.49,.045,.012,.043,dx < 0 ? '#adbc9d' : ochre);
         b.box(0, 1.18, z, 2.30, .72, .10, '#72928f');
         b.box(0, 2.54, z, 2.30, .26, .13, trim);
         b.box(0, 2.05, z, .05, .82, .10, '#7a999a');
@@ -110,8 +119,36 @@ function tramInterior(parent) {
         group.add(board);
     }
     b.flush();
-    return { group, update(value,line = '07') {
+    let driver, traveller, standing, lastTime, lastSpeed, sway=0;
+    const floor = () => .87;
+    return { group, update(value,line = '07',seconds = 0,reverse = false,speed = 0) {
             if (!group.visible) return;
+            if (!driver) {
+                driver = createPerson('resident',0,'tram');
+                standing = createPerson('resident',4);
+                traveller = createPerson('resident',1);
+                standing.root.name='tram-standing-passenger';
+                traveller.root.name='tram-seated-passenger';
+                standing.root.position.set(.22,.87,-.58);
+                traveller.root.position.set(.784,.87,1.16);
+                traveller.root.rotation.y=Math.PI;
+                group.add(driver.root,standing.root,traveller.root);
+            }
+            const end = reverse ? -1 : 1;
+            driver.root.position.set(-end*.32,.87,end*4.04);
+            driver.root.rotation.y = reverse ? 0 : Math.PI;
+            const elapsed=seconds-(lastTime ?? seconds), dt=Math.min(.12,Math.max(0,elapsed));
+            const accel=elapsed>0 && elapsed<.35 ? (speed-(lastSpeed ?? speed))/elapsed : 0;
+            sway=THREE.MathUtils.damp(sway,THREE.MathUtils.clamp(-accel*.054,-.14,.14),7,dt);
+            driver.update(dt,0,false,{
+                seated:1,seatHeight:.40,handRootTargets:[[-.16,.81,-.38],[.15,.81,-.36]] });
+            const scale=standing.root.scale.x;
+            standing.update(dt,0,false,{ ground:floor,carriageSway:sway,
+                handRootTargets:[null,[.27/scale,1.30/scale,-.21/scale]] });
+            traveller.update(dt,0,false,{ ground:floor,seated:1,seatHeight:.39/traveller.root.scale.x,backrestAngle:.16,
+                driverSeatWeight:0,carry:'duffel',handTargets:[[-.12,.19,-.22],[.13,.19,-.22]] });
+            lastTime=seconds;
+            lastSpeed=speed;
             for (const d of doors)
                 d.leaf.position.z = d.at + d.side * .43 * value;
             if (line !== shownLine) {

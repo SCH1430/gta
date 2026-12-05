@@ -356,23 +356,46 @@ function rainMap() {
     map.needsUpdate = true;
     return map;
 }
+function winterSky(texture) {
+    const { image } = texture;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.min(image.width, 1024);
+    canvas.height = Math.max(1, Math.round(image.height * canvas.width / image.width));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return texture;
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const grade = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    grade.addColorStop(0, '#6784ad');
+    grade.addColorStop(.32, '#9bb9d1');
+    grade.addColorStop(.49, '#e6d5d1');
+    grade.addColorStop(.62, '#9fb6c2');
+    grade.addColorStop(1, '#708896');
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = grade;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const backdrop = new THREE.CanvasTexture(canvas);
+    backdrop.name = 'Канальск · зимнее небо';
+    backdrop.mapping = THREE.EquirectangularReflectionMapping;
+    backdrop.colorSpace = THREE.SRGBColorSpace;
+    return backdrop;
+}
 function createAtmosphere(scene) {
-    scene.background = new THREE.Color(0x767b7b);
-    const fog = new THREE.Fog(0x626769, 55, 244);
+    scene.background = new THREE.Color(0x6e879c);
+    const fog = new THREE.Fog(0x597388, 55, 244);
     scene.fog = fog;
     new THREE.TextureLoader().load((0, local_assets_js_1.assetUrl)('sky/november.webp'), t => {
         t.mapping = THREE.EquirectangularReflectionMapping;
         t.colorSpace = THREE.SRGBColorSpace;
-        scene.background = t;
+        scene.background = winterSky(t);
         scene.environment = t;
         scene.environmentIntensity = .73;
     });
-    const skyLight = new THREE.HemisphereLight(0xc6dbff, 0x646575, 1.34);
+    const skyLight = new THREE.HemisphereLight(0xc6e0ff, 0x656678, 1.34);
     scene.add(skyLight);
     const key = new THREE.DirectionalLight(0xe0e8ff, 1.47);
     key.position.set(64, 39, -28);
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0xffb97f, .76);
+    const rim = new THREE.DirectionalLight(0xffc18f, .76);
     rim.position.set(-55, 18, 64);
     scene.add(rim);
     const updateWeather = (0, winter_effects_js_1.streetWeather)(scene);
@@ -410,9 +433,10 @@ function createAtmosphere(scene) {
     drops.frustumCulled = false;
     drops.visible = false;
     scene.add(drops);
-    const nightFog = new THREE.Color(0x626769), dayFog = new THREE.Color(0xbac0bd), rainFog = new THREE.Color(0x909693);
-    const coldSky = new THREE.Color(0xd6dfe4), dawnSky = new THREE.Color(0xf9d5aa);
-    const dawnFog = new THREE.Color(0xd3c8b8), { marketOpen } = require('./market-hours.js');
+    const nightFog = new THREE.Color(0x40596f), dayFog = new THREE.Color(0xbacbd2), rainFog = new THREE.Color(0x8797a5);
+    const coldSky = new THREE.Color(0xd2e5ff), dawnSky = new THREE.Color(0xf9d5ba);
+    const dawnFog = new THREE.Color(0xd3bbb6), duskFog = new THREE.Color(0x8b95ae);
+    const { marketOpen } = require('./market-hours.js');
     return function update(dt, hero, driven, cars, people, elapsed, camera, broken = fixtures_js_1.intact, quality = 2, isPatrolActive, options = {}) {
         const conditions = options.weather ?? (0, weather_js_1.weatherAt)(elapsed);
         const tier = (0, weather_js_1.effectsQuality)(quality, (options.wanted ?? 0) > 0, !!options.fast);
@@ -425,7 +449,8 @@ function createAtmosphere(scene) {
         const calendar = options.clock ?? (1065 + elapsed / 2);
         const hour = (calendar % 1440) / 60;
         const dawn = Math.max(0, 1 - Math.abs(hour - 7.35) / 1.3);
-        fog.color.lerp(dawnFog, dawn * .56);
+        const dusk = Math.max(0, 1 - Math.abs(hour - 17.65) / 1.45);
+        fog.color.lerp(dawnFog, dawn * .56).lerp(duskFog, dusk * .57);
         key.color.copy(coldSky).lerp(dawnSky, dawn);
         key.position.set(64 + 17 * dawn, 39 - 24 * dawn, -28);
         const canalAir = 1 - THREE.MathUtils.smoothstep(Math.abs(hero.z - 74), 12, 91);
@@ -2893,6 +2918,20 @@ function createCampus(scene) {
         if(d.kind==='entry'){
             b.box(d.x,fy+1.20,d.z,alongX?w-.18:.10,2.41,alongX?.10:w-.18,'#759097');
             b.box(d.x,fy+1.22,d.z,alongX?.07:.14,2.42,alongX?.14:.07,'#4e6063');
+        } else if (room?.kind === 'room') {
+            // The leaf stays open against the jamb. The vision panel is an actual opening.
+            const edge = w / 2 - .054, reach = Math.min(1.0, w - .16);
+            const leaf = (at, y, span, height, depth, tint) =>
+                b.box(d.x + ux * edge + nx * roomSide * at, fy + y, d.z + uz * edge + nz * roomSide * at,
+                    alongX ? depth : span, height, alongX ? span : depth, tint);
+            leaf(reach / 2, .65, reach, 1.28, .057, wing.base);
+            leaf(reach / 2, 2.22, reach, .49, .057, wing.base);
+            for (const at of [reach * .09, reach * .91]) leaf(at, 1.63, reach * .18, .70, .057, wing.base);
+            leaf(reach / 2, 1.62, reach * .64, .032, .062, wing.ink);
+            leaf(reach * .85, 1.03, .13, .038, .135, '#7b8177');
+            for (const k of [-1, 1])
+                b.box(d.x + ux * k * w / 2 + tx * .085, fy + .66, d.z + uz * k * w / 2 + tz * .085,
+                    alongX ? .075 : .064, 1.30, alongX ? .064 : .075, wing.accent);
         }
     }
     function overhead(plan,x,z,text,sub,wing,axis='x',w=2.96){
@@ -3147,6 +3186,100 @@ exports.createCampus=createCampus;
 // 96 px colour tiles resampled from the Godot assets/materials directory.
 // Poly Haven linoleum, white plaster and plywood (CC0); original school floor detail (CC0).
 const campusSurfaces={"lino":{"colors":[195,190,184,196,191,185,196,191,184,197,191,185,197,192,185,197,192,185,197,193,185,198,193,186,198,193,186,198,193,186,199,194,187,199,194,187,199,194,187,199,194,187,200,195,187,200,195,188],"data":"2c20J7IKbWEQCo1zSaaLw9yoZ3aoeaalmoSol2St+FZqZKVdYSaEgkZ4iGSoiKr6eipKgvoXWXqGmnqIR3lI2Hq3t9qIiXeU/Yike4pPpZitdoaKaKt2iHeEuViltVmklyVKirtyt6rafeXfpoYpjEaXuIdFyEd1GXmHqookqnZdRmqi2Kq/r4hU+otpo5mYmIhFJld8qkSjiIJGPt2nWleqRKiNZW9obYh2ja3QrQesX6cCzPcHE6Jq1qYoaNg3jl6oRridXI/0U6eFe92Iqqhqp4pvMvnI2bn4NmVjioiJjYk4ZPRZeGqodtVhupqA2brMqIqZWxvyRdmhmWirpqqmp0WsjK/CVaV4eoX/oaiJaIh4aI2Hu3TXeKVkpUWKalUDqqMHeZVHZfNc2xZZV4d4ZtZpd3iHpoacY1eURrh4RqaojRioqNenpnqmiPqiqoqtWqk8pqtAYfV6eqiKjXevqdUolkVnSCqdJt0krxeoVdqIySimSniGmHzHiq2Ep42Mihtbh23Wer2ImaiEq6d6qGG1iYh5aGmd04hE2zq7XpZtaah3Sqm5eWmaqoRziJaKRlbd2qxqetY4dmht12c5ijamaBiAuN3atW2PgipHFqpnR+1pslanWKYKdJ2Ia3S0h6rWaEpdRZR4pn1FmNqFqmqvcwp2yHeKZmRthlitZZSHmIV5qIim2nl/FotrZXq0jauKZWrYiJg7h414emVZhoJNRVzKFleJlwAmSIOYinJriIc4daakqneZhJgpWl2GbWlaNal4pZyOinVJi3mO12doqFmqdqOa+QftdYlGqu1Xg2iovatIeaaom6j2iIknhnSHh2a3eUiNSNp+iamFraWHh4iWlbSL2WpYiL+ImKlW3FSYmkWnhoh4RtqqOpdms0W6yHeoiqmYqmioV6hneKhb2EgopGhniooopLWIdZmHm6tF43R2iEdrS9CGroilf9qKq32qqIimmIZ2kmJWHYZqqIaIaovIh4miiJ3KhojUeLNLedSdtqR6epQijNq1impGqKKGt1aqYar85FimmIimpIrZ3LGaiZRti4mCbIZGpqVrR+mFZZWahqm253CNSKiIa9SZp/hqxqZL1YbbVYiKRlmEbKjqiniqZ1l62qeCpnp814yCx9iqhmeGikSoSKhtSXWmeqikVohGZkaIfVp3PnPIgZ/nuqSJNnp2mbh3eKl6qGpmpoZstrJ/OaulmcuajYqns5mIqEWmCt2malmTfGCq1jSAAmNMac2XpSd6qteuiZRnaqiolqhXqYtXXKhXiJp8pJh6OHfYaoaSmEikd21Ihokot6WaOzZnaNc4sTmjiqZtqnV1mmOOiZVYR/Z1aERYupmnhoZXhtiXWpiHv2ithmtH/saIPRefSoRqgouEqWTTqsWXqYmEa+OkQaisp4aHdqmp2Hyn14nKOoaWeVV9qJyoqpSlLdaPKciCpmihg5W3d8aMt4gw2EitrYiHax/DlYmGqHmNiYOXikakd7ZkalZ0NSiISdWYUWaPqqiK1vZYOIeaC9e52yqZaqpoqEjHiIcWaKh2RqdpZ6T4SlCVZ6gRdmVXiFqFONa6KXaESqqHSqfNOmqZ92+/RgmIaoiaVWqG2KllSqrauJZGSVq5naR4iK13poitN5Omd3qOiXWohoe6pHpaW4c6WpRrr3tE149m+GtHfWh1V2ec1o2aukSpiKqHdldaSvdI2Dph1GlYqLiWOH1UHUd0Z5KqKKSb1jq61p2YqzeneWqnSIuodYpoZIRIiElqWXRqhgakrdVWdEm9ZK9GRJ1rmKlmRqaNiNqXplZ5FmcmgzrTSIeolknaQql3V02IR2J3RYlWndeYqmFWl8U8lqY8BI2rplilRqdzaUpceHqEqG2Gp5h3amraiKindkyoi7iaZap4aDd2SIpISaGJ2EBbaph4aSuIiIRJgq9m1kr2pmdatp14ZSZwKfhIajhainaoQ6ZqamSIRGmnRpaIs1eMp0c4iHtohYqtZ4qYraiDi4RqVTRsjWqpZ9gvdmeaikaWuWpneNp4+SiEh9pCaMikqpdqaPVPZ2SJWaN7doataq9oirRYXwabhmiIY6uGpms6pqRkZ4aKqYZNWK/SiYpzVArZZrhfqIadRmpZtAN4qA+EV42gjxiojKOYqZNKhXhn1rOpj2RqZpl8mGeo3tdqczqol1R7ZqWZBoaJeXrWqDhhe5Zk+XmWrYdpdXaYpHh1etyGt5iIfYdV3GA31Zltyo2tZNhpqpKoSKSpalaGrbmC2IlYuLpIW4lq2UzXaoSEt4lWmISN3YhqYxpngKZLiTR607iIpqV1eJqChmqIWIqUdLqorHiqTXmJamejOKba9qdmabxylWM7pj3Rt2lKXTrjXaiIdJhqlrmBi9hWSoRGqpipR0dpuap2GIdG/dZomqaqgAWnR6dpiFeFbGtmiIl4aohHutRnvWantrx0lvaGZJlJqEiIeqqLdmla94SJR6iLugqJifm5HaeYTGbWllGN0HqUimYlp3mqUGiX2mqkMqpUhN0Ee6l8h9iNdYarmvIiWp9YSti0WIeIFbh1eNaaZqiniKtopZaHqad7pA2KraZ6pcl8eEVYqWNajYdViXe6aHlrmA2U2qqsUluI+KdznapoqTeKRPhKyKqGqi1qatCo11lmZqd6r2SIpks2Z3iqi/VaJidzpYd8fm2LUZajV6IEeY2m2ti0eGhk5oaMXMbq2bgqWdR/WVTVpY2Knf2ECfiKiodDe/qefIWXiqqCiK+N1lp31luEhmiq8XatR6WGqX2+hcm7ebhmxmG4WGGcmoejmKq6qDVVeZBMlol4QavXVdYZZTh61mhnqlbIM5hGjUf4ideMWKpqadmpWCa6Z5JnVq2GqDOkylfIjW3Yrfa8VYdfqnZqZ2ZGem2UWnTahotAiqY0granSIOKu5NqSfSN3bkjSGvYqRW1h3WIZKQpi9qVRtZKaJiqGV9Sq3iCR87FmEOJS9NN3Xm0pqOCk7htaH2IaIeEOMkdYaVIZiJHrzaSpojTmme6tQaoX6E0h4je67u4WuV4h2c2SOtkdHhlaI3XWJetanloudx0mXnYWWR4mInhv4aKaJh4CoSGdVICJQWkhjWpcrdPaI/2ap01+npViPuvaN2NY5/Po6WqaNiammdYqEaqiK2aamiKm7mIuUuzqH3FV4hYuXBqqqhoSX1aiDCWNUc923mfuIq6SGzmXUmISGi22FioSGt35lqHiWyyaIyJaWlkulM43NRqF5qEVkSC2NPFIDEIOIhlSNpSR0npe6RWj3iFaoucOomDmxqCqgVktNZtcRqGk4hvp3aPefxEi4a1dtoa+TSjeZhtFKo4WGi4k2Z4h3p5Fnxoqll2l7dmmfRJqCrUcuaJhpZ5hoZEiJq4faaL/UejiIuWFrpySjDdpAE7N9R3M4dFSibWeNiGiKh7aod21Sps2Jl3hIioq3fYd4nlSAE50Xio+tv9iu+kpoXfiaB8/d0Vt2mpd3pLqdnXGpeWXWqadT2qAhSi9xaYiapJzVqMq2aVRdUamIuKcNDPZ9l5JumEr3ZZmlRahim4qqmJf2SJadaYlX+m3XqZr8cJeGjcd4etmKqoqIqaeICPhmaKdYZkaIu4qhjWmnZt+puoO0eD56aES0/wZza12ilqjdN4qQqtZUpHOqmFSc+kRNRkahStt2qnhx2gaakyYgEVGf2imN3IdR7UjGU6WHV3erqmqnLaK716tnmKR6vWhp+oioZkhWiXp2hqdZOKR8p8aeSMW6VUzfRCiaqHfIZcd231Nleiz3nbiHYoqamdOLqsKGa2tkh7lm+EaqaqZvqGdkioWoigudVLfojyhqYfpgV7uYyii0RjVXidZxeKCII66ouInzikZomGOtiarYhGpod2NCWXxpuYlmd5cNytviuaD4OKqcozm9aZpiJ4qGd3qqeEZYaDpmiKM2eWYxiGfP02yH2kcZhUZXedgNJpZovFTgSKRseEbWZDx4mJ+4ZphVOWdbaE/CpgiVeocUptQYkHhsXXQIhrSDiLVvSIhmWKqjjIWFqMrH1odYbW/ghoZzioqtipRkZk6K3WmXh6WYYZ2nFKTFyvsah+dZpm21V0rqh6jBqGiImtSJq2qIdNV3+YdldpbqpvxqhjqIiI54smWaaqSJppeUa0gTdmhAWZh9gbSJukhIbHaE3UVaZKeK1IeWlYrBd8qrMqiIaFiGtpeb2heKi6XUWK3dbbpMyoQIQqZqatqIpGd3vYl+aHSkVXeKgm1xeGiqocioZUrEF7pnZKS+hBj2V2ea2Fo3vWqmmpk6RfNmqEpGOnzdSHS7hPhNhpdYqmWoSpJ6l7rYxyCrR4RfqH/km6qIZWqqamvCbqmGiYKNhuqr67RHSnZfhNooh5eqh3dohrhIicZHpkaKR6YEjXRnynSqZLqEQA2BaNirqqdjWG6WYpaBR2h6doRGht2NeIiP1VN6iLE/rqqij6rvqEYleFfFetaKqzepmnaqSXnMvqqTlbeJ14XUetSKmGNqSZRqiqhoaL00honSquR2mXioaoiIjYOKhahtgTapSGlqraZ5hEimx4eWRqkcZrqJ2q6zaqp5dfOFpoqn2viGd16vtq1WoHRkmoSMJEaov5ydqIh6Z22jqmd0V4qMo02gKCDWs0ZYiMSVrUPXY3dKRtAkRVdT2nXZhkoIxpiiu1WYllt3mqm3pIuI2IY3F6aRiob9o5hoZppI1VeGaldqWaeEa5h0fzemp3+GqNTFiqV3UVeJeWiKN7iXqmarGpRF2CaoamqqVzhdYplopLeI229m5mVoqXq1raEnrVFnhb34mqrWvwnUWpMCf6idS+pq1ViHGlUmuJdclY+GEbBaiqOmaPVrgNYWhogoiWi2hGVqeJm+Yqq2jduKhnl2WWbWSahbqavEm4VXqi+CR9qXkYJkWNN5faRedmylZ6mWh4OlhouqU33YVMqYohnUpmZoeKgJhD3YW6fbhwmVlPp1iFqNpdeALeVaelrFIdh1pbM2p0cV/RjFsl12iqm8jJzZp6irlotFV4V5R2iZdoiImTqLqWazpvYpeKrnqJrgZWnaqntoRniX13mKimZNMzXQ9zerN4nPd6u2qmi3eZSKW4VKdziq2NmKloZWp1lUdIqkpFmneailYGurWKhti4VKlVWmdyGcjxjlinvfhgKIp5Qdo4lEInuIWPaISmq7x6rYiIp42HjPcZadZsh4InlIitqoqDqqaDZEeGN1na2vqPbapt3Zmvq2Y6aIqXZLjfh4TXWKokg3jGp4hmV3gbiqaGhaKNWuiqSKjZh5loqYuiFth0XMlthlRvjBWphtTaZYbBR6hpVpz1WKirGmLdWai2ZNiKdKVajXamqqRHTYpF0KloOL/TimaAikhkmUYwjf+KlKqqiPh0Ntpu22VKCJgHGddkpEN5Yxj6qaKpV0PKiYh5WpYTaf2JyYmYezzaZ9cqVoRlaGc5lJhHhpr2S3hueriFmliaqZiKtYiriohmyqiRKbh9Zvdtqou0iImIrIWPeWRGd3d1SkqphkejqzaIdImlOUqKqnGlpIiVSIaYOIjgmInY1aFnphn2rYKGVHjaiKmtNqpkKJSGbDnq2obDmUdFqGuIeMh1ZmqsrZqsCUSLiNrBN6mIpGanimjaU/eDaNhmiaW6c9pl/n0gVSeo1d6WrYaXaCdqSmh6omjFqlmvtV3VSqi3pdrLpphqqMlVRKRgaorY9qqmyolY2FeocdqHrWe9pqdvY0qFc2i12G3lQ0e0uniB/gNG2Tr3bTqoiKytvddy6AQjmqvKr9taiIN6h00yef/omohtqkjaVaGBrHiSyouEikhqWYVmzGraKLhGQ2bQ382nWEVGQTZd2melS5b3J0CFyKZhaEg2NqbVoGyJp4faZ5aqQ6lnqZ3Veniog3SKv9jWemSKREalk4mmqqimapakiGhJ2ngG6CaqZEnUB9gnt/yvhmmn2JaIqmNWp1VEO0RlpZiJ2lqrhOlXiIRlxl6UuETa2nqNRqiG2SjaWLtxlqNopoSHaBXdpqldesxmioppp0iailKYZqqTN3jXelOqJZ1qRHuYANaKfa3Yk3zYTWHYeIYX6hhheIiKp6dqrakWZoZ3JqSkRviJiNjavcW9qA7aRBk6"},"wood":{"colors":[154,122,88,155,124,90,156,125,91,156,126,93,157,127,93,158,128,95,159,129,96,160,130,97,160,131,97,161,132,99,162,133,99,163,134,100,164,135,101,164,136,103,165,137,104,166,138,105],"data":"25iKqWaIqu//3Yirh4mKzuyoery9/tutyplmaKqZyqmpdTMQE1aJiJy7raqWIDR8ZCA0VIqZq87tyovNzcqpeJrLqJmrx3dpzLvO7//9/t+mVnd2Q0MhADM3iWaYd4V1lDVWhnZneJmHiJqpiZlzOMuWmqqXiKu8vsqa3szP6++5iHvN2qhEIEUjI0VkICN6ECVVVUNGaZiXRFeodomFRplVrLiamYiKl2aIaHmXebvN3cu+y7lXVImYeEAAAAACEQAjIQABABAEMBN5d2iImIqJyHiKq93KmJzLmavsre/5Vnhpzuu8qd39m6ZlQwAAuWRENEIQAAAAAAASMxQ1i//KY1h3aHiImpvKmInN3d7aiaqZq6zumpitzJiXVoic3KmYiHdmY0VlMQASUQAAWctmZDZ0RDV4dld4rKvO/v//qHiZeIh4aIeb3b3/2paKp3mZm5h3q8mpZRASIxAAABMxJEd1RDiKlSQkZnrLqarf/Kq8yqmJiarbzdzP/+qa3KvKp3ZpuquoiFRVaXZFQTVSN5m8qoiJq4aKmJp3VHZ3h3iXeIequ6q7mrvM7bm8ms7Lq5a/7KqIhnibundlZUmYeJmqqomYmFRneZuYiFZ3hmmYibmYq8uavN2Zh5Znee26mnV83tu73avLqnhmZ6rMmaqbupqoh2RnZYjcaL2q2qu5doZVVVaaeLqtloZGh5mZh5qZqYq7zcuoh2mJvLuqmJmqmJh3mYh4hVWKq7upya2oU3dCMneHjN293Kd5iKzKu8pURCQ1V2vbmYmKqYdCNnd4l2dmqYh4eJqXiZeMqbqqqpiYiKu5qZuJq7eKiph5mZumeHZDNTiom7ze/8pzRWd2ZHZUREZnWKmJmGeJiIqbqru6l5u4epeIaWNIVWdmV5mGqHmUR2ZkVmRHmnaJhmiIhlZTMxNDRUVnZ3d5qu/du6rMy826zcq5iFAjepd1JENnmHaIeHiZh4dZuWZmdmqGhlVFZlMyIzQzRlMTibqZd2erve7MvM7Ny4Nmre3YRnU2iHZUVXiGeYdpqYZWZGiHmIhlZjIhEjNCM0RjRVd3eJiJvbiqrO6HqIesvJird0EDZWZWZniHiGmZiGZnVWZmh1RWVUM0JTAxMgIlU1iIdlRXnKiszL/7i8iqrcvO2odkmplmZ2VURXmHZ1aJiJmImHVGeHVEVkIyIiRFZHd4dEVmaJeJmr3bm8qb3rmXrcuYZmhmZ1ZEd2VVM0Zniay7u6iamYhmZVRVMzZlRVeIdlZ2ZXZnZWiIiIqd3+/Id5eZeKdmZFdoqoh1JFWJmZeJeoaIioaHiZiHiXiqmIZUM0NCMiNmVXd1M1d6ebu4d3ZVd2VTWHaHV4eIZ3eIh3VoiaiHiL36mqzMyYmZlnZmZlZliIZohmaIZ3ZGh3eZiIZWiHh3eKmpioiauYi6iL3cuquombzcunirqXioYiNEhomJiHiHeGeId4VZdmeJh2ZGeImYvf/au7uauHrIvbuneLqs3suomomYiZi6p1ZGiGiZmXm5qrp1VnhXiHiDRTRYiYebzf/93v/93ImXvJd5l5nOzbvLqau7mauqqqmc3sq5h2mZiYmXZ2Vpu7l4ioh4vu7Kmr3Mupupqom8mImIhYqt/qmYvMh3aHm8yYl5mrq7uFeKmHiHiWaJh3h0NmWbzd3ZVneIiFVmiIi8qpmaqqdGeIpmiHd1R3iqrNupiIecqYZpqneZrKqqdUASI3WZqoeIZUWWeLqXaImpiHiKmIh2dmeKmXeXRmV5zLqrqpm7uYq6mYmadViaaXRFZ4iHaGZ3ZFZmqYhoeKq8zNqqmap0VlVVV5iImYi7zKiZmoiamHeIiaqYlohWVWVBFFeHermZd3eYdTM2d2aKqIh5d5dUM1dlZ2d4mHeZiqp2d0ZFaHdVZolkZ2U0Q1VDRURCJWZlVFeJl2hVNIialkWKiZdmZoiHeJqYdUipu8y6q7qId3d1Z3dVRDISV3dEVWVENDNENFV2iHdXd4qptUepmZiJqtyqyqiZhnm82ompd5iYZXmqq5dmVWQ1WKvKh3d1UxIwAiRohmZDSHd2vJzdubqXWaq7uZmKmZeZd5vKiHV4d1Z3mYiYVWeIN2ZmUyRBNDVCIAFWVFRUR6usuqzd3dymMliHhTWFRlRWhWRoZWVniHhTdWiIdUaGR2ZWZ2dnq4hjZBA1VEVCFFacuJq6d3d3eYiEQiRkVDElVmVodXZ4VENEVVVWdDNWebp4iGiIq93KplV3eIZHaKmYd5q6hpmId3ZmeoeYeGZ4RVUUh1U0VHdplmJHU0RneahVeJl1U3mYiamrqIdoh3hllhNnZ5ZkEQE0eGRndmeJioaHdlV3eZZ5upVWdqeIeKl4qYh0VEZlM0VmdVaKqpiZmJiGYzMiI0QiOLlkRlaKdjRndpmFecy4mqdHZnmXVmd4doqXmph1Z0WHZlSJeId3QzNTMleHmnhkRDQiNEMQARE0RGhlVUVmZUSLvfyGh3aJZTQyd1d4iHdmeWZmeHeGVERXd3iavduId0eIrKiJqqhYp4i7mYeIm6dEJoiIISRWZmh3mahmd2aZqIVWeapkVWisuGiYfMqIiIvLiIms3Lublozsq8qHq5unNUNDmoh1QiIzSNuphjNmZ6hGWVRGmHrN2mRpV4m7q93MqHeJqGZ4mIiHY0Q1h2i93Kyoy4moZnYgAlVmZEZDRTVUFnh3iHisuqhmmIhkF5iYqZiZmUR5mJqWQRNFVVRoeXmpd2eZmal1RTN4U0VVMgJTRWdWmYrshWdmdlZVaJp1ZGaXe2auqqu6d2d5mLmYmpqGWqU2qqrLq8rMmL3blkQzJIdmZ5u93KdkRVR4ipe6q7mou6vf/f67uYmszv/ahFZmOKh1V4irqrqryr3by4mEM1VlaIh4q6qamqlmmKzZiZqs2Ym7mJiauom6iHRXaJdUuprNupmHeZq5qZvKu8uXUkiHeLzbucvLqrupmszbupm8upq8p2d4m7q/65inaM+5hGqqu87u3Id2doib28mama3bipvt3/qal6zN3tuomXeYaFNohoqrhmmpU1ipZleHqIy7urzbqru5maiXd4hlZnmbmprdqrmGZletvMvbvM3Mund2d2eamHZ2RDRnZXiZZ1i7iJibqt7cvdt2RkZzSKm9u8u93IdjVVe97qmYmqdURENUMhMyEBEAADZndlh3RkRpiaq+25zdzd/Lu3vZVmmYaJh3nadkVlQ2dUdGmGZ1IyNEZ3h5d2NXdlV2ZjEARGZVYzRmVnmrzduq3+y4nf/uyZmaqphkNHZBRTe6mamnVlZ6qGV4mGi8qXanWFNVeFQzRTJFZEd4dVRod5y53/79ynNFQzV7hmeXi6h2eIZ4qXes24aJipm7qpmZmau6qoiIdVZndjRBIAIhREVzNord2GVTAAJrzJm6qd/KrLq8ypeszKmIeamamrqrqJy8iqqJdmVpmqh4d1IhAzRiAmmZh5d4ZlZ4nf7rz//9u+/t25asp1VniYVVQ1WIU1ZnVodXZodmeJqYq4mIdjIiMjRVRmaqiahUWFaam97tvMu4q5q+66hVUSM0M0ZUUyNlRDM0UxRVVFdnqnmndnRCI2eFM0VUVFd4iGWHV4mImFV4mYqYnMuYmslkR3ZVQwNTZSIhJDQzM0ZVaHZ3ZoZTaJunRVVmaImKuaq6loipicmJqqmsqHubu9zMzamZhkRXiGmpqXd2ZkQyNFNDVmZDeZd5d4m77IeLuomXd864y87Jmore//7Myqy6i8yWZ4h3mJepmWeHZlQ3dniYZ2homal3d5u6qoY1iqmHVYqJyIaJiae9u/2riJ26vNuomnd2d5iIqqqoeHZFdlQyN4iXm+68zMvduIZViHZ5VWmnmZmIV7vN7IiXeZiausyoncuJqZqpiJmqm7y63Llld2iFZ4dnmYiL2neFndqrupz9zJmbuqqHjNl5mqp2aJqpqa3amKh4h1WIiYm8zbhomYq3WKmauYipqph2aLzLnN/9qqicuYmYrKqay8maZ3qpmXeJh4h2qYiHZoZXm6h4vZmoird4hUZlUyRERql2Uzd2dTVVVFZHdmhnh5doq7yZuYq5iYeGeZmHZleKqLyZmDJERoqIdTZBAQJnq9y6mXVWZ2UlVDJEIAABVTNoeHh0ZmeJMUd4hmdVRWRXZGmXZkRDNWiYaGd0RGdWmJeqzLqKy7qJhHhodDRkVkRneIhlZmVTNoUjREUgE0NEU3d2U0aYWMzJmYqomJZoqaeqq5u8mIvKiKmLp4iGeIh3h3h2ZUNUVFRXZVUyRVU0Vpp0MRETI3mapmZlVXQzRXdmipiHZYqYeJZlRVVDJEZWinVkRENGVUeHl2VURVRURZtWVUMREkU2ZDQiRlVUR2VXl3YxARESNTJERWZlVmVTWGiYl1ZmZENYqnh3RWZlRJmGVWZmZWeHVWeHeIdneKrJh2d1ZnZENlVWdnqXl5hVd2d1RERlhmeFeIZENnVXZEVFRFYhRDeamIhphohmZlRDWJdSIyR3iXmYiXZ4d4ZlYzZWVGd4dkY0eYVHdlZFRXmHZnZVMTNGeIiIuGipeJqZiKl2WGeGZ5iIWJZpqWZ4d3qXZYdlRVeKzHl2ZVVTZ3m3VWYyACRVaJh5maqaqoh4mau6mXqqmaqYiZnLmoVVVniGWGRmh5dml3mFVXZUJXiodWUyERM2jNl2iJmqvdqqirzKqYu87v25aJqYWJeZV4q6p4d3dolkVmZoh3iHiFWIiah3MQJlisylWaqpqZmZmavMqImauq7qVYarl5nbd4ipqXVmM4qCEzVmZGVURFmpd5mIZmeqnfysy8uYV6dmZXeq3v2qyr/qrcy6valniat1MzIjiad2d2V2VXVGeYvdzKuYeXfdq7mIrKu7rP3MqcvP79ve2p7ZmJu5mpiGmHZXQiRneIZ5m7mYeImJh0aYhldWZXaqhVIneJmb3sq4id/dzLvMqnVSWIqXSGaId0ZkVVA1NFREV3l2VFZWmGZld2ZGRnqFZkI0NmVojLq6hVdqu3eHeEQSI1VmYyIjQiJFdCATMTRCEkVCRXVHhorPyodHRXuXUyR3QyREZ5iIVnhoqoYzRTJFZSIhIiIiMyQyMwAAI0IiE3p2aIhmdma9zLlmVoZGY1ealkREM0dCATRSRjJERBI1iGM0MhVWdlZDOFERVkIjIiESRnVVWKd4eqtAESZjeWiXd3UzIzYgR3eImoiHeJl3l4q+yomKl4qEWZeYmYhnmGiFRlIiADI2ioZBAAVWeHi7u7uIuKhUeszdubqtyXu7zduquompmru5z9q6iaeam62J3dYgAAE2VmMgEAElV4Zmarq97ty3fMvMu6y77d3tyJqquHhmV4mruorcmoibrO3d3f2mURNTJEAWMzWoZ2l3Zme+/u7M7/////6JurzN+Y7s7aqGeJzIiaVY/sm83Jrd/d7Jmaq7uoVCNXu3aJ25mpma7d7d28zLu7lmeqzv2suXmrzu693v/Lvfi8us7//93/7by7vO7bqXrL3tqXipmIYjVVUhFHqodmiWV3nck2mZiKu7p4rf/tmah5c3uZmv7f/d3f///+66zv/9zcjN7shEQhIAAANEVnRnZ4ioiImZvMuWeaaJm6Zp63m3l4qsuaupZGnM7cuWhnvKqqqqityJu5dXZmZmiahkRlZmhVZViYvJiJ3rmcq9p0WJeomv6nZDVkVIund3mXjMl2iZh3eJhlVFeXdmer24hSRnmcqZdli9uampiIaLuGRXmqecvJhFQ0RWeYdniYmbq6yol0iHeIqGVnm5d1d4mZmHiKqZmbveyoq8pEWbhjI0eImIh3l1Z4iZu3mGdlNCFGd3mYrKmIiGZFeYiXR6q6q7yXzdypm8usuYmIZ4hnd2hoyqiryYmYmal1mEVVZmMxNEQgRmiXVWh4urupaJRoes3JrLzv/9uIiKymiqh6iKqZvcu6mGVFi92Hp0Roiru4lhAAExIxACRWVmZViXRWmYd5mni7u93N/au6qpvf7uy3aYm5iYhnzLyoZmaszM7bqmZkeIZTIiIjMyECJXV4raqbqpZGipq7qYqty8iWes2t/e3u78l57b7sdUaIiXre2pqWzv25ZGdiEgQgA0RWh2qphohbuHZ4l2rLy7"},"tile":{"colors":[198,198,198,200,200,200,202,202,202,204,204,204,206,206,206,209,209,209,211,211,211,213,213,213,215,215,215,217,217,217,220,220,220,222,222,222,224,224,224,226,226,226,228,228,228,231,231,231],"data":"2Ht3VnRId/h3YwAm/WhneId3e4a7aKd5u3fNd4cklod3iIhEh4h2d2+Wimd3jAiJhHdXlnMmmNpohXBmV2+3ZUZmeneFuYmniHd7h1nGl4h3dG+oaHZ3d4qWFZiHx3+ndaZndnmHlwyOmMOIZWlnyWmFaXeXp2iXd5vrNQe5dnenZbyHhnp2aVR1aZQnlHh4eadpqnd3yCZ2Z3eXdpUG6GaAHPibd3enhoqYnXZnnnVoI4Z5uHiHSFZ1h3ZokUanZ6ZIdkmIi9p5dHmnmpl3hXh2V7h3h7GZiHeIhXRnq3d3WXZHeWmZd4VoSXcvp3anZ3ZFZ3l3fNaGYnlneax5dnd3aEUDg4hpd4V2ZrdWaJdRd4doQ0yHKVSXWXZ4dniGdnaHeXdHZ2yWmJmnmGRZiImXlSaod5p1d0h3mjJ2N4lgmodfp4/XmXtVyCCXd3gAR3c1mXYnNHial4iHeWcJmHd3dmXpdmh2bch3h0eWNxd3y3aHh2h3iniagzZ3eWZgV2ZFl3eoUUKFebh4n3av1VhnZTWqkox3mteHZ3h3dcd4R3qmd6iDKZmseIl4aoSYeXmXqIeHisl3WJlb4GqNtTand22IaH6Hl4lneGd3eYeYDpmaiK6XWHiKeFd4ZGV0dbqHhwZ2Zzd1l3iYiHiZjlmI1+h3SVN4iXSei0d3eYhneXZtdCgRT8YpeZeZeZlzcbxHZYZ4czd1d5aHZ3d3mL2ryHdnd2mJV1J8d3l4ZnhC+HYYphcIp2l2d3d3eHm3ppt3dbprhzqGV5poZ5ZZ+CSpZYeHc0mJd3SYd3h2l2f4dHeHgVZH6niQZ5d3dkitl/lnm3gZl0hnymmVeXRqiAWHhqdFSVb6djb4h3aEl3iuwFiChXd4aHSZWHZ4m3d7d4BFqmYjm3eXmKeHeVOIbNqHd3dmdCaIhzOHQXZDd5lYp2xxnneXZoV5ZlWHiHRXd3VX2VOXiAJrZ3uneohWaLd3hnesZ7hWnFOahWVoeYkkyHeId3iJcnd4i0KHd3u3dzaHd1RzZ2yqZ3iHmnZnlHd3q4OLaJZXeT6IlldwWJh3hld2d1d5pEd5n5REdmmHnCaGE6l3d2xYR1l3eId3aXd2iUF4d0WInImakGRYl6YUh5Z4eVN4k0eYeIZFcng2aZeZibZzZ1dWFmh4d2d3Z3l2dnh3d4QIiGiHZZRHbYdrhmd22zOGdpmZdmZWZalFenZ3l3aGW5WldpOrhpVnZ5dndmSIh3knmF2ZZnNXund3eJd66WZcl+d4f3GWqft3emmGd3ToeVd3ffp4RHuXh4eXiZaLl4t3m5eb95x3aGd3rNd6qIVvRmecu7iGmYjLQ2eIh63od5pyWqJVZ4+oipZmiHuAZ1aIebeEiJm5Z6h3qLp2d32ZZpaNh6d2ZJjEl3dgd+eGd7iCRXjHN6h3Znd3amhViGlTd4dziJiJjYd4erdKe6uod5hc55l3h4Qk2ndFl4d3h4r4hnfJRpmXpjloeHaK+Rp3iXd3vIgTq3RYfaZXaIe6h4uXV2Z0SGVUmJVGiHd5hnqnZ5eHaXiJiGlmZ3aHR6qqmANndAm8dsZuiIdzdoiYd3eXV3mFh+iMd9dFR3lWknf/areIV3dcmph3ZUeTZlhjdkN79mePo1qKl3eYn7d1d0eYZ3dZd7d4l5eHeXgVuXipa5d4UGd5m5eXeAScmGc0l3yedFlUZ2V3d2eGO2d2a6hq2GYFd5eXiICne3aXZ3R3eFdpm5eWh0e3ykdwnXeZh3x2Qoymp3d3eIZka5d3ePd3mFhnV5Q4N3iHd3d3eJZ3h8UYbJd3epmGeHlAiGVZKXqVN5V4ynioV+dVfoiWN3bKZOp2Nnxkl4hnhVeJQ3eHUKeHV7d3Z3d8uMtEqJg0GHRwCphXiniWJY4weHmzB5uMkjhGiGidmnZpyYe6h2dWm1dnZ4Z3V3ruu4d2gWeJhRUEmXd1eHaJt3d4h5mHSZmaVQZmeFZ6nWdrh0Z3eFdFyHaXh3h3lXracGeJe5eJ6lZnipeHd3d4Zmd3h3h3r9WJVGeVdodHiWd/pXdq62V5qHi4doZ5d3iHd5d5iXdnqIhpdBd1Z4d3Jncpd1R1mHcysHeHd3lkeIVbmXeXi1iZaHd3RIh02peHVnaHd2aHd0l3ZFiTN3d3d3ZHevpmiWeHBno2d5mYlUWEiXdlmZidc4p3d3pH6JqXdpl4qJhneWenef10RXV3ZU3Yerh3d5dOd2Y1d5h7d2d1mHeYdoiatnl4d4h4eXl1d4VYx5noeneXvJhoZoeMR3iXl5eUeJqbqXcHOrZ5eZ9ZlIbGqHmHtXuGN3eZN8Zbd4iWd4h3iXh3dmeHmFSLmIeXaXY4d4ZVZXdnaslneIh6eXLHhpuJgGhnZmdpiJFqdpeGdnjHdXd2tCd5mphWeFmXmHc3d6eKcHeGiu3O+Hd3eFdnd6dolXq1aGZrx3ZnqocHl4Vpc3d32ndnd5Z3h3dXl3dKpsyIU4dlv4etsodySZZ2d5dp2HdmeHSYqSidqFmJh4UauXZomXynl2FolXSptmdXhYhWVjT4N3ZpaYd0qYfNd4aFh6dXeKvEnFRopod4emd2RnZpoId3eGku93mH98hnGZeqZkbIWGeJd3d5h4d7hWnWcXnOiKiFeYQndch2eHZFendkI/uHeE35d3VHh6l2J3iIlyBYkDh5qFaJd3UXd2Wld2z5h4doeaeHeXb4l3d3/6mAeayN+JqEiZJHaf55V4iXZzzHhlY3h8aYV2VXaHb6eIb4eUU527d3dneup3rrhpeYeWV5aItXeXl4qIsG2Il0V/qWd/qHd91odXnXR4mGaJsIiGp32ZmJc2mZh4dVpZipeXNDeVf3mZeYdpt713lkeXVlB4mHdGgmZ5vnZjlohotMpn2pd5hIeViGWJdRt6eEZplpd4eHh4l/lnafhHMWdlKYRFl3eXdJuftXdyeZdmZ3d3dYnIaHl2l1V3Z4V6h3WvinZnh3d3iXh6d2eHmnmJiJl2WHhXiJqJdYd4M4Z/hnmUdaeIqnpllXZ5+HNoB1e8h3Z2OJdJaHd4l66YqIqYl3dXmJhmBnZnSTBpZHd/l8fhWJdXnHiGhxSYuGd3VnaId5q/p2ds03d3eZnpYieHmYV+6LdmJ2n5hGaXd3d3V4Z4eGdL/od1Z2inkEZ4nZYIeodqtkp3dXd2F3t1MzV4aIiHKHlnxojMdHNJd3eHp3l3cnaLsjdXl36llmVyGpl2eXdZWZh3aXfW6ZkldUqdN3VZJ8k1aHeYhlVmeZlGh3dziSNmg0eYiHqVd3hlOYi2dXanRod3SHe2d3ZXeKiHZ2YW6deZp3uXdtRHvbhWeHd6eVYx9ne2Sni1Z3M3iPpkc0KHtHhzV4mGl3d2V4hyN2h5V4d8xoW4d9t3nZd4dXiHPdhnldgFiHqgaXFZeKeXj8WvlVV3V1dDmIyABnd3iXiIh3d4iZO0SUcUdahniHqId3QHqbmHs2h3eZh3d0eGp8yVaCqHiHc3eEinl3d5iEZxd3Z1d3x0R2edl2cnaXd3d2FM+Kho6Khmd4h3d5matIdUaEpmRoqIiXeGdnhlaIZSZVlnp353dmZvpmeXegRXd4dFt2enV/pASFZyd2XfoXe51QeZZniHZ4iHZ1RIepd31PZlf7end1mYiVKFd1Vnecdyaan3d4NpmmV4V4SeiFeYh51pl3dmfOBXd3ish2N3ird7i5g5eH6X13WMaIYmuLh3dUfmfIMod4mYine6V5ZYhouthnd1CtSHeXiIZmh5WWd/lml4Q2h4uJmLJIdK+Xd6cUdHqXmXePpotXhnd2ZgF5nnZXd3WImJd6d3dmd3iXl5Vnd6Z3qod3dWhmavqFd5eHaHd2mXdqlJdnaZdEdyenznmFeHh3d4iGd3dDa4d3hXJHacp2mRiFaXd1aMtQi3d3eMh3d3dXn+iniXcXeJuLn5l3eHilJ2Z2dpiIKHiXcGaHmJh5p2lotptAd3unO3dmm3hViZd3rouneHmWiXidmpeZd3i6NndkdliFOlj3iId3pHZ3dod6hXh2d1l3ZDd0iXdUuYl3jGqVY1h3dzB2lr14lndWeGRoaHl6mDd5d4d3ho13d0djSXVkZ4h1h3pITiN4y0Z3aHmGp4ZomEVFiYdXh4l3jZYWd3aZd3d3eLuGdmd3dieVqadnendmlmuFf9p0nHeXdXhFuFZ3f4QQOmybd2Z3SXcVR2ZnmHeJfau2l2eZmGJphmZ3aZl4eaRKmPlnaoaHh3dTaGl5iXZ2Z82+dnl7iHmZd4Z4hYh3mchnhmmJaqd4aQF3eXhlfqrH0IVZwWd4ZmX6a6d3eHd5jL6GdWioimjIeIrOlJuXvoeYZ2tmq4hmeGd3eOkwaoqXMnc3xXeIlZqYdoZ5ZgdXvnnAdUSIRpVnh4/pyoaKWHmnS8dCzJdXi4hnd9eYeHd4bYc1F0Z353tFiGWpereZiafDNnqIGMdHp4ZmhnV3d3eVOadkbImaKZiXd3aIaTJ+n3VJZ3qmZX4a2HdVeoaHeHdrEHd9mNdpZYy3nESWV5eHuWZ0BXhkVXepQnZ5aFiIiFCpncumd3Z4pXmYZnd714l5hHeIhyh4BHqZeVd3d3Z4B3VkdXdwV2ecOqh4d4d3d2eJdofahodwY2u4hneYd+iGBXl3d0R3iHZ5m8d3d2GXZnZd6qVa/UfsN4h3d1h3eT+HQIeaqgp0l3nXh3eHlneIZ3qFiZV4mXl5uIh3PIeMerdXV3xqipZ4Z2Z6dxKZZWiGV3h3rme3hYeEd3eHiFl3dnl5qXl4h2d4iLZ5e3V7m5p4FXtohod0dnd5fZCLmIZVaHSHZnz2d5VFl2VXhWvkd2iId2mZd0eJidd0eFiGyoiHqnZ4dZdOdHd4d7pamWhsZZhnV4d5h4WHd3J3rHqQl3dZl2ediIgaoVdXhySHl2mpyJd8ecebdWl3q4+WeYZ0N2ieuFZoV3mHdXd3Z2+id4d6ioaJenVu9X+YJ3Zmdld3ebeHeKOFR3t3j3eIZ2A4h4bOtkeFgGm3areHhqttphd4iJlnqXCLt3mESXhlXGJ3evh3jFOmaFh3affaeYRnfKdnh3XFUXforNrJN4c6dkZnOYhleXWHWJd2iamImpV3JYiIriejaGiZeMd2h2J5iHd0Z3aKt2Zpp4iGBXeYd3eImSK/uWSHM4ZXh3hZuFd3V4WHlWqQeYDogyx4h3dlYWh0VmdsqkaciJd0J1W5d1dWd5IKmIiXZ2iGB2Zoitd3ZnV5WImZlmZ3ZAlYhndTVFZ4m9h4eGl3j5d4Z2mYd2Z3cYf6h2d5dmGAd3WXeXaqnDR7V2h2ZTCYh3ZnWHfFSAV3r1SNpnd8qXekd2+5eXlnqHe7Jkd3Z8V5l2eommfde2d+ibZ3mWd4l2d5WleHd1ZXdkd8mZd9hWi4RHcIGHhX7Hd4YXfPVnVYCIdocgZmmZmqiVaIp3dReYcXiHd8iYKHd2iTd8nqlXlnA2eGeJV5d6gncDiJqINweYdOYH1omHiHmJV2d3d2mHnkR2Znr6xnmJd3d1h3d1qHqFh53tF5Z/lLlWphqXdVhAdYeJd993mZe9B3d2Z4Z4gzdDeHaXaYpmdme2V5aBV8aIh3h3hxWnWpmZd4x3lod0V3d4aHt5pod2R3dyOHaXdoh2ZmdGl3SHf+aHtXhpZouSBndnmDcAaHeJt2eHh3eXd2d3m3ebqHaetnh6do+Xd3ZWaHtUqJFXW7aYuGspqXyZaXYneJdJQEVp54aHVncnhXZ6mbbaipl9tnd1abR5aXeHlqywU/93d4haNWaHrHU4ZYM6p4d3FblJhwZ5eKomJnln+5aSeYZnyHeEaIBnWql3l4R3UWl2d1NJimB1eCyYdWSYWHdGh5hXaWB6m/74mWV5qXeUaGeHd3l3d+x3d5lEhml3aGmEV4h2eARXmc54l5aGBHdnZ3bbKJaWaHSId4aIiYQGV5dXeHmYhodwZliGclmGuXh1Z6hyeFdneb6YnYdXismnZ1euZ3y0Nnl3e5dVmHeHiBfXl62flqSYZxWXeGo1tmNneXd3mIeJeHj3d2dndqyHJmmsl5tHeLyaiYZ0FoiZdyaRJ46Ydol7eKhnl5h6h4mneNZUh3aJd3iLppd5QYp3Z3p45421gy"},"plaster":{"colors":[215,215,215,216,216,216,217,217,217,219,219,219,220,220,220,221,221,221,223,223,223,224,224,224,225,225,225,227,227,227,228,228,228,229,229,229,231,231,231,232,232,232,233,233,233,235,235,235],"data":"q8iXdmhmZWQyNCAAIiEkV3iIeZqYirmIh2iZq6uruamZpVVnhlaYh5zLqcy87t3LiWmHh1ZlVlIzIQAgEiIiV5iYeZmYq7qYhnmpiqibiKiadlVGZmeIqayquayrzd3HmFZ3dmZmRDIhEAIRERETV6iYmIiJrLqId3eIiHeru7h5dmVEW4dpmruqq6q6zbyYqGVWRWZVQyEBIAADMhMTSJipqnmqq7uZiZmJhWeou7qod4Z1iGaKiZm6vKqpvLu6l3U1Q0VTMyERAAACISETWKq7yoqqrMu7qaqZcSequZqpZ3eXl2Z4qnq8upurq7qad3NDQjIzQSAAAAAQABESWKu8zLuqvM3LqauqhEaJmZqpd1eIiIloh3iruqzLmamZiIUxAAIiIhAAEQECIAMiaazd3NzLu73MurqqmFRXeIeHZEZ4Vol2VlZ4iruqmZuIiGVBAAABEQAAIAACMAAlabzMvLu7u83NypqJdmRURWZFZDRodndFZmVoiqu7qqmHiHRAAAAAAAABAAAQAQE1ecvNy6qaq7vMyZuph2RVZmUyVDNoZ2dlRXZ5qquaqZh3ZVMiABABEQARAAAAECNGir3LqqmKururuZqndlVURUMiVCJGV3hmZ4aKu5u6qXeIVFESEAARIhIQAAABASRnipu4aIeaqru7qWiGU0VUNDQzIiJWZniXeJmbuqu6mWd2UkIRIzIhIyMyEQAQAjWIiYiZiYeKqru6qoiHVDNWZVMzI0VmeImaqpqrur3JmXZlQiIRMzQzRDNERDIiI0aImImamaqrzMzLuqmXZURWd3VEQ2d3m6qaupq7u7uomXZUMjISIkRFVVVnZWU0RWeJl2iqqru83u3czLqZh2Z5mZhmZom6q7u7uau7q7upqYUzREM0QzRVdmZ3d3h3dnZ5Zniay8vN7v7c3MqpmIiYiJiJeInMury7q727m8y8mIZUZUVlZCVmZ4iYd3iHl3h3ZniazMy97u7t3LuqqZmYiZmJmZvcu8y7u7zLqryqt2Zmd2h3h2ZmVoeHV3eIiJmZdYq8uqvO/v/u3Mu7qYh3iImZmJy7u7msy6u7mbqamoZ3dmiHiJd3ZViHl3h3eZiIeIu9uqrOzd7d7czLqYiJmYipiIuLy7eauqzMmbpWeIZ4d4iYmpmXd3d5mIdXiaiImazdy7rO3sze7c3MqZl3iYeYiIqruqi6qpu7u6l3aHeJdXd4iImod4d5mZh4iZqIiK3dzMzM3bzc/N3LmZmHiXeJiHmqiaqpmZmqqpmHd4mIiHeJdpial2iId4iWiZmImc7t3c3tzMm7zNzLiIiImaqIiZipebqpiZmaqomHVWeImHiGeImJh4Z2ZoiYiIdpqu/t3d3c3LrLurzbmXd3mZmJiJiHebqqqamqqoiIdmZ4mXhmiJiJd2ZkVYeJqYmrze7dzN3ey8y7zdq6qnZ4iJl5mZqYeLuqmqm6upqYd3dpmJiHeJiId2VBRnZ5uom8zu7tzN/bmbzMqry7qZiYiHd3iYiImaqrq7vMy6mqiHiIZ3d3d4h4hoZUNHaJqqvd7+7svO3LqonKm93buIiZiHhmeYiJmqu8u8vdzLupqHiIVWh3d4iYeIVWVGeams3d//7sy8zLqarbvczLuHiJmIdmd5iImry7y8zNzLyqmJhmNVZVZniId3ZlUyV5qrzN/97czL3by6zu3d7NuYeIdmZlVmd4i8uqu83MzMuqmId1RGZkVFd3Z2ZyJFV4h4mb3LzMvdzLmavdzN3MuYd3ZEVEZlZ3m7momruqq6qpiHZUVlVkRTVnZ4iGRlVGZmeKu7vLvMuamJvN3MyrmHdmZVU0Z2ZnmZh4iJmZiIiHdndlZUVVRDRGZnd3ZlNEQ1Zpqaq7vLqrmYuqqqqpiHdlVVRWVURFiHdmZmiHdndmRXRUQ1VVVERUVFZ2VlRFRFVYmqrLu7qqqaurq7qYhmZVVUZFZTNWeGRVZVZ2ZWZ1RFRUMkVjQ0RERlVmVURDJEVompqrzMu6qJmru7mYd3ZUVUVndURFVVNEVFaHZWNVVFZCJnZkNEVFU0I1UjRBFjRHeavMzMu7mZmpuoh3h1ZkVlVmZVQwA1ZVM0d2ZlNCAzIkV2VmVFVVVUIjMzNDVTNYqrzM27vLqYmaqYiYZoh2ZWZUVVZERWdmZDZ3ZlRCAyIzRWeGV3ZlZTURATISMzRWqqu7vN29uZiKqZmZiIiIdWVmZnZmVVV3dzNmZWUyFCJEVVZnd2VVRCMBMwAAJURHu7u8zO3Mu5aKuamZmoiZhmZnd3ZWeGaHeGRXdlZkRjAVd1Znh2RFVFQhEwAAATRnqrvNzN3MuneKqaqYiKmZiHZVZ3ZXd2iIiJhVh2d3ZVZWRld2d2VmZEUyAiIAADRomqvLvMy6uoiJqqmZqrmImYdVd3dniHeIeamGeIdnd3ZmZ3hnZnZlVlRSBEIAEzZ4mqrJvMuZuneamamYqZmKmHdnZniIh3doiZiZh3ZneGZnh3eIZndlVVZEIBABNFZomLuqzsu6mniqmZmph4mZmZh3ZleIdnd4hmeIiYh2dld3dniId3hlZVQ0RCIxJFeJiczNvcu6qqqqqZqqh5qrqpmHdlV4eZeId4mJiIiFdURoh3l4hndmZ1RGZDITRld5e+7d3Mu6uru7upu6iJu6q5mZh3ZniYeFaIiIl3Z4YzNXiYmIeHdUVmZUUyQjNEeJms7czLuqvMurmaqZmqu7y7qal4d2iZmImJmImHZphWZXqZqYl3h1ZFVERUQyM0V4rM7Zqbu6vMuriKmImpisqaqZqXeIh4eId3iHiHaJiIaJu7ypmZdld2dVVUVSAFN4q8uYmJq7u8qqh5mZmrmbmrq7mHhmZWeIiJmIh3h3mYV4m8yoqpeIeJh3ZlQhAmR4m7uZqpq7q7upmIqpqpqqu7qYh3dmREd3eJmpmHh3hmaJrMypqYiHibiJl1MlE3Z4iqq7qZqpqqqXh5uYm6qqu7mHh3dVEmZVaImZiYeId2eJzt26qoeHiquqq4ZpmnaImby7uqupmHiHeJqYmqvMvKiZiYZlRDZliHiYeJmZmGeb7t3LuqmXiKy73Lu+2oiYiauru7qZhkVoiJmqq7q6y2iqmIhmZkRWmHh3Z4qHiJmr/t3My9qYic3N7s2pzJqrupvMy6iIh2VneZqZu8zMyry6mIhWU0JGiIh4iImYiJnO7+3d3cuorM7+793K3by7uru9y7iZd3ZleZqIisvcy7u6mHiIQkRHmpmZiJmpmIrO/v3s3cuZzu3Nzc7u7s3M283dy7uph3h2iZhXnLzLq6q7qImYhmZ2iYp4eJiHiJv/3e3d78qs3u7Mvc3v///+zd3Lu7qqh4d3mpllequ7vNzMu5qZmIl3qap5ipeXq73+3d3t7tvM7t/s3e3v///t3d3czLq6mJh4ipqFSJiay8zcuou6qpqau7qaq6iazN7v7t3e3cvM3d7eze3t7t283My7y4rLqYdneJiFAjeazdy7y6q6u6uq3My7u6iby+/+/t3u3cqrze7/3dzM3LzNzKqLy6qqmYeHiJcjQ1Wazczc25m6vLzM7u3MqrvN3v///v7tzMzM3O/u7cy6uqvMy8u7vMqpiImXiXdneHSMqqzJq7u7rMzL3u3dzMze7//////93MzN3N7/7My7mZq7qbqJnMuql4mHh3qohmZomM27mr3Kq7vd3d7c3czd3///7u/tzMze3M7uzLm5iKqrqs26zbupmImJmaiburuJubyqqtvbu7zLms3czbvL3////+3dzNzO7e/dqqioiImpmsuYuaupmYd3iZirze7Nu8qZqsu6yru6mqm7u6nL3/7+/u3dzN3e3e7cq7mZd5qrmqqYuayqh2VWmbq87f3/y7qrvLvKu7u7qqqquHir3u7+3u3e3d3u3f/MzLqaqbq6eJuHqqmJh1NWeJu77f7u27vN+rqrvLzaq7qqqpmr7N3u3vzt7dve/v3c3Lqau7u6qtuZqqiJhiJHdpvc3v/t3Mzcy9u7vNzcy7qrqsy73e3NvM3tzaze/u3u7My7q7urvNq8mZibqGY0Z6vO7u/+3szNzMzKvd3c28u6vMzM3cy7u8vN3Lzv/c3t/dy6u5qZm6pqmHm8l3ZTV7ve7+3dvNysy8zLzd3NzdzMzd7e3cyay7y83O7v7u7t7+uqu6mIq7qIqYqql2NCN6zu/+3e3MvLvO3LzdvNvdzMzd7d3c28vMy7vO////7t39u8u5qoiaiHh3m6qXNEV7ze/t7f3tzM3e3M3d3MvNzMzLzuzIy8yqvczf//////3N3Ly7qqp4iIisu8uohoiK3u7+/u3tzNzOzO/d3Lq7zdy77tyqq82azN3v/////v6+y7u7vMqYmoq7vMypiJmM3u7/7///7MzPzf/szMury8y73cuqqL7N7e3v/////f7cy7maq7uqupyauszKuZm93u7/7v//3c297/7s67zLvLq83Nu8u+3c3v7/////7d3bqqmJqru9uriJu7y7uru97+/t7v/+u+/d79zN3Ku5rbu7zcy7qt3czsz+///by7u6mpl4mqzLzKurzMzKy8zO///e/+7szf7u7tzd26mqrMyr3buomsrczM7v7uy5q7qZmZmYmaqqvJupzNzLvb3N///N7bvLvd7e/szNzLqqq8qs27upisuqy73dzcqomIiIeYaZiamsmpeKvM3KrM3t7///7d27y8vO2L7czMupu8y8yZuqqru7zL3czKmoZ2Z3d4iJmaqaqaiYq73Lu8zLzv//7Nzduqe8273cu8qau6u7qJqpq6q8vMzLqZuoVlZ1dld4mZh4mqhoeZy7urzLzN7//J3dzKu7zbvMy7m8u7vMy6qomZqsubzcu4mYh1VVRjVniZmHenV1Z5vLzLu7u93u3MzKmsmq3MrMy7y8zKq9uch4ibq7qt7cu5mZeGVWVUZnmpmYmEVmeJq7vM26u8zcrNu6q9ub27rLrMu8y6q7uquoiZnLzM7Mu6q6hmRFVWd2ipiIlmVViKu7zc3czMu83NurzLqLmsy5i8ybzbnMeJm6qY3e3c3Mu5m7pXZUVmh3Z4h3l2ZVWMu7ze3MzcvLzczYmqmLq8u4q6vMzazNhnnJqKvu3dy6q4mqlYeHRWZWRXeJh4hoeavM3dzs3c3Ly8zIeah4uqmqu8y8zL3smom6qKzeyrq6mZl3h3dVZmVHVFaJhnZ4irvM7cvaze3dyrqrrLmZqoi6u728vL3Mu6eZmty7iYeHZWYlVXhkZmZoU1eJiGV4iazd3d3Lzdzfy4jLzbrJmYnczNzNvMyaqoeYmbrKiYhzE1ZCNVZTVURVQ1Zod0Rnh5zv7c26u87sqpiazKaah4rMzN3uurqpq5l3ebqqqqd1REVmVVZDNGZSNERkZjM2d5vf7czMy6vcunaqupaJp4q7y+7NzLzLy7uXiKq7u6eIhFV4dVVFNochNFRDRUMlZ6vd3N283L3KmYqIiIloeauMyc3MzN7e28p4maqqu7ial1dnZlZlVWUxE1VENTAkZpq7u7u7zMzcmauriIeIrLqqmbzIis//7cl4mJiry6qqhomXd2Z1ZWUyVmVVQzIjVpqqiImqqsqZesvKiZmKu7upm8qpm7z9urqImqqqzcupmZmHeId2VTI1VVVVRENEWJqZh3ebmrqpibq7urusmrq5rJrLu6zMuc2Ym7zc7dy7qZl4mXd2VCJGVURWVURFaKq6l3iJmbuLqamszMm5iamrqrytua67u7vKrb3c29q6upiIiIaGQjI0ZkRWZmZXiKu6mHiIrNvdyKu828yrqs3Ku6rMu7/u3Mq+3N7d3ampqoeIiIZ2UkVlZDVnmId3eKqqqYeImsy82prLq7yqmsyqmom5zd7e3N3v/N3tu6mYmpdnhlVlNDR1VERoiIiHiaq7mXh4qs2puYmrvLmomauniKirveze787szszNlod4mYdSU2ZVU2ZURVVXiYiZmqqpmHh4ib7azLmrqamoiImKqJisvc3s3t397/2rl5dmeGVTRFRUQlMzNFRod3d6maqod4dnec3u3tqqiIq4aGh6toqpvJzt7sv//vuquomVZmVVZENEEjIyIjV4iHiKmZmpiXeHeLzty5rMqImFdFQ2iIioubrO3M3N/c"}};
+
+},
+"game/canal-landmarks.js": function(require, module, exports) {
+'use strict';
+
+const { canal } = require('./world-expansion-layout.js');
+
+const snow = '#d8e1e3';
+const foundry = { body: '#925a48', shadow: '#4e3738', trim: '#c68762', lamp: '#ffd093' };
+const port = { body: '#397b79', shadow: '#28494f', trim: '#84b4ab', lamp: '#ffd49a' };
+
+function addCanalQuays(b, segments) {
+    for (const shore of [canal.north, canal.south]) {
+        const side = shore === canal.north ? 1 : -1;
+        for (const [start, end] of segments) {
+            const a = Math.max(start, -173), c = Math.min(end, 172);
+            if (c - a < .75)
+                continue;
+            const x = (a + c) * .5, face = shore + side * .359;
+            b.box(x, -.58, face, c - a, .17, .065, '#354f5b');
+            b.box(x, -.21, face, c - a, .18, .072, '#897967');
+            for (let p = Math.ceil((a + .4) / 6) * 6; p < c - .4; p += 6) {
+                b.box(p, -.04, face, .055, .67, .052, '#435864');
+                if (p % 12 === 0) {
+                    b.box(p, .34, shore + side * .29, .65, .18, .28, '#455a60');
+                    b.box(p, .435, shore + side * .29, .62, .034, .284, snow);
+                }
+            }
+        }
+    }
+}
+
+function addPortTruss(b, x, side) {
+    const nodes = [2.27, 3.54, 4.64, 5.07, 4.64, 3.54, 2.27];
+    const rail = x + side * 6.85, outer = rail + side * .16, inner = rail - side * .16;
+    const yBase = 1.61, start = 63, span = 3.5;
+    b.box(rail, yBase, 73.5, .34, .22, 21, port.shadow);
+    for (const [i, height] of nodes.entries()) {
+        const z = start + i * span;
+        b.beam(rail, yBase, z, rail, height, z, .22, port.body, true);
+        b.box(inner, yBase, z, .087, .44, .56, port.trim);
+        if (i === nodes.length - 1)
+            continue;
+        const nextZ = z + span, nextH = nodes[i + 1];
+        b.beam(rail, height, z, rail, nextH, nextZ, .32, port.body, true);
+        b.beam(outer, height + .047, z, outer, nextH + .047, nextZ, .066, snow, true);
+        const [from, to] = i % 2 ? [height, yBase] : [yBase, nextH];
+        b.beam(rail, from, z, rail, to, nextZ, .18, port.trim, true);
+        b.box(inner, yBase + .16, z + span * .5, .10, .21, 1.18, port.shadow);
+        b.lamp(inner - side * .056, yBase + .16, z + span * .5, .025, .07, .95, port.lamp);
+    }
+    for (const z of [63, 84]) {
+        b.box(outer, -.03, z, .62, 1.93, 1.28, '#6b7d82');
+        b.box(outer, .92, z, .73, .18, 1.38, '#97a4a4');
+        b.box(rail, 2.48, z, .29, .28, .37, port.shadow);
+        b.lamp(inner, 2.48, z, .041, .15, .25, port.lamp);
+    }
+}
+
+function addFoundrySpan(b, x, side) {
+    const rail = x + side * 6.85, outside = rail + side * .145;
+    const start = 63, end = 84, length = end - start;
+    b.box(rail, .86, (start + end) * .5, .44, .53, length, foundry.shadow);
+    for (let i = 0; i < 7; i++) {
+        const z = start + (i + .5) * length / 7;
+        b.box(outside, .86, z, .19, .39, 2.91, foundry.body);
+        for (const offset of [-1.15, 1.15])
+            b.box(outside + side * .103, .86, z + offset, .036, .33, .078, foundry.trim);
+    }
+    for (const z of [start, end]) {
+        b.box(outside, .22, z, .94, 1.60, 1.56, '#74696a');
+        b.box(outside, .98, z, 1.04, .15, 1.66, '#a89b8c');
+        b.box(rail, 1.75, z, .32, 1.17, .36, foundry.body);
+        b.box(rail, 2.33, z, .38, .083, .42, snow);
+        b.lamp(rail - side * .17, 2.00, z, .034, .17, .14, foundry.lamp);
+    }
+}
+
+function canalBridgeStyle(x) {
+    if (x === 46)
+        return port;
+    if (x === -126)
+        return foundry;
+    return null;
+}
+
+function addCanalBridgeSpan(b, x, side) {
+    if (x === 46)
+        addPortTruss(b, x, side);
+    if (x === -126)
+        addFoundrySpan(b, x, side);
+}
+
+module.exports = { addCanalQuays, addCanalBridgeSpan, canalBridgeStyle };
 
 },
 "game/canal-walk.js": function(require, module, exports) {
@@ -3953,7 +4086,21 @@ const three_module_min_js_1 = require("../engine/three.module.min.js");
 const { fenceDamageWitness } = require("./city-life.js");
 const { tramStops } = require("./world-railway.js");
 const { shortAngle } = require("./model-gait.js");
+const { inHeadlight } = require("./winter-light.js");
+const { roadIceAt } = require('./weather.js');
 const stationBoards = Object.values(tramStops).map(stop => stop.board);
+function headlightGlare(person, beams) {
+    let glare = 0;
+    for (const beam of beams) {
+        const intensity = inHeadlight(person.x, person.y + 1.55, person.z, beam);
+        if (!intensity) continue;
+        const dx = person.x - beam.x, dz = person.z - beam.z;
+        const facing = (dx * Math.sin(person.yaw) + dz * Math.cos(person.yaw)) / Math.max(.1, Math.hypot(dx, dz));
+        glare = Math.max(glare, Math.min(1, intensity * 4) * Math.max(0, facing));
+    }
+    return glare;
+}
+exports.headlightGlare = headlightGlare;
 function streetPerformancePose(person, conditions, witness, elapsed) {
     if (person.onboard || person.platformStep)
         return {};
@@ -3973,7 +4120,8 @@ function streetPerformancePose(person, conditions, witness, elapsed) {
     }
     const impactAge = witness?.reason === fenceDamageWitness && witness.t <= elapsed ? elapsed - witness.t : Infinity;
     return {
-        wind, windSide, cold: conditions.temperature < 2,
+        wind, windSide, cold: conditions.temperature < 2, snowfall: conditions.snow ?? 0,
+        ice:Number.isFinite(conditions.roadIce) ? roadIceAt(person.x,person.z,conditions) : 0,
         boardAngle: board ? directionTo(board) : undefined,
         boardPitch: board ? Math.atan2(board.y - person.y - 1.55, Math.hypot(person.x - board.x, person.z - board.z)) : 0,
         impactAge, impactAngle: impactAge < 3 ? directionTo(witness) : undefined
@@ -4120,7 +4268,9 @@ function createCityAdditions(scene) {
             if(now-r.phaseAt>38){r.walkerZ=r.walkerGoal;r.signal=0}
         }
         ctx.sim.neighbourhoodSignal=r.signal;
-        view.actor('crosser',{x:38.43,z:r.walkerZ,yaw:r.walkerGoal<r.walkerZ?0:Math.PI,speed:r.signal===2&&enRoute?1.43:0},ctx);
+        const watching=!enRoute && (r.signal===1 || r.signal===2);
+        view.actor('crosser',{x:38.43,z:r.walkerZ,yaw:r.walkerGoal<r.walkerZ?0:Math.PI,speed:r.signal===2&&enRoute?1.43:0},ctx,
+            {glance:watching?.80*Math.sin(now*2.4):0});
     }
     function update(ctx){
         const m=ctx.minutes,now=ctx.sim.elapsed,dt=Math.max(0,ctx.dt||0),p=ctx.player;
@@ -4169,7 +4319,7 @@ function createCityAdditions(scene) {
             };
         }else ctx.sim.cityExtraGoals=null;
         const wet=ctx.weather?.wet>.48;
-        view.actor('bench',{x:wet?14.7:-6,z:wet?21.88:17.39,yaw:Math.PI,speed:0},ctx,wet?{}:{seated:1,seatHeight:.43});
+        view.actor('bench',{x:wet?14.7:-6,z:wet?21.88:17.39,yaw:Math.PI,speed:0},ctx,wet?{carry:'duffel'}:{seated:1,seatHeight:.43,carry:'duffel',bagBeside:true,driverSeatWeight:0});
         view.actor('driver',{x:-42.15,z:45.81,yaw:1.86,speed:0},ctx,{conversation:within(p,-43.2,45.3,7),nod:.36});
         if(m>=420&&m<1080)view.actor('foreman',{x:-41.78,z:44.6,yaw:.68,speed:0},ctx);
         else view.hideActor('foreman');
@@ -6605,8 +6755,50 @@ function createRoofSnow() {
     const {snowRoofAt}=require('./camera-volume.js'), {roofWidth}=require('./vehicle-cabin.js');
     const geometry=snowCapGeometry(), material=new T.MeshLambertMaterial({color:'#d5dfe1'});
     const surface=new Map(), visible=new Map();
+    const hoodSnow = new WeakMap();
+    // Sample the pressed hood itself: each model has a different crown and opening pivot.
+    function bonnetCap(panel, spec) {
+        let shape = hoodSnow.get(panel.geometry);
+        if (!shape) {
+            const local = new T.Mesh(panel.geometry, panel.material);
+            const ray = new T.Raycaster(), down = new T.Vector3(0, -1, 0);
+            const positions = [], melt = [], indices = [];
+            const rows = 7, cols = 11, length = spec.a - spec.front;
+            for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+                const u = i / (cols - 1), v = j / (rows - 1);
+                const x = (u - .5) * spec.w * 1.30;
+                const z = spec.front + length * (.19 + .76 * v) + Math.cos(i * 1.4) * .014;
+                ray.set(new T.Vector3(x, spec.roof + 1, z), down);
+                const hit = ray.intersectObject(local, false)[0];
+                const y = hit?.point.y ?? spec.belt - .30;
+                const edge = Math.min(u, 1-u, v, 1-v);
+                // Narrow brush passes leave broken parallel streaks on the driver's side.
+                const layer = x < 0 && i % 3 === 1 ? .003 : .019 + .009 * Math.sin(i * 2.13 + j);
+                const depth = edge <= 0 || !hit ? -.005 : layer;
+                positions.push(x, y - .012, z);
+                melt.push(0, .012 + depth, 0);
+                const k = j * cols + i;
+                if (j && i) indices.push(k-cols-1,k-1,k,k-cols-1,k,k-cols);
+            }
+            shape = new T.BufferGeometry();
+            shape.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+            shape.setIndex(indices);
+            shape.computeVertexNormals();
+            shape.morphTargetsRelative = true;
+            shape.morphAttributes.position = [new T.Float32BufferAttribute(melt, 3)];
+            hoodSnow.set(panel.geometry, shape);
+        }
+        const cap = new T.Mesh(shape,material);
+        cap.name = 'Талый снег на капоте';
+        panel.add(cap);
+        return cap;
+    }
+    function detach(record) {
+        record.cap.removeFromParent();
+        record.bonnet?.removeFromParent();
+    }
     function clear(){
-        for(const record of visible.values()) record.cap.removeFromParent();
+        for(const record of visible.values()) detach(record);
         visible.clear();surface.clear();
     }
     function restore(raw) {
@@ -6635,37 +6827,45 @@ function createRoofSnow() {
                 surface.set(car.id,item);
             }
             item.stopped=standing ? item.stopped+dt : 0;
+            const warm = !standing || car.auto || c.sim.driven === car.id;
+            item.heat = T.MathUtils.damp(item.heat ?? 0, warm ? 1 : 0, warm ? .08 : .012, dt);
             const pickup=exposed ? .011*snow*freeze : 0;
             const melt=.0019*Math.max(0,temperature-.1)+(outdoors ? rain*.007 : 0);
             const shedding=.0016*Math.max(0,speed-.7)+.0011*Math.max(0,speed-9);
             item.cover=T.MathUtils.clamp(item.cover+(pickup-melt-shedding)*dt,0,1);
             const distance=(car.x-c.player.x)**2+(car.z-c.player.z)**2;
             if(c.zone==='street' && distance<36**2 && item.cover>.025)
-                candidates.push({car,spec,distance,cover:item.cover});
+                candidates.push({car,spec,distance,cover:item.cover,heat:item.heat});
         }
         for(const id of surface.keys()) if(!active.has(id))surface.delete(id);
         candidates.sort((a,b)=>a.distance-b.distance);
         const shown=new Set();
-        for(const {car,spec,cover} of candidates) {
+        for(const {car,spec,cover,heat} of candidates) {
             if(shown.size>=8)break;
             const model=c.cars?.get(car.id)?.model?.root;
             if(!model?.parent) continue;
             let record=visible.get(car.id);
             if(record?.model!==model) {
-                record?.cap.removeFromParent();
+                if (record) detach(record);
                 const body=model.getObjectByName('sprung-chassis');
                 if(!body)continue;
                 const cap=new T.Mesh(geometry,material);
                 cap.name='Снег на крыше';body.add(cap);
-                visible.set(car.id,record={cap,model});
+                const panel = body.getObjectByName('hood-panel-skin');
+                visible.set(car.id,record={cap,model,bonnet:panel && bonnetCap(panel,spec)});
             }
             const cap=record.cap;
             const spread=Math.sqrt(cover), radius=.13+.86*spread;
             cap.position.set(0,spec.roof+.051-.024*spread,(spec.b+spec.c)*.5);
             cap.scale.set(roofWidth(car.kind)*.91*radius,.012+.065*cover,(spec.c-spec.b)*.46*radius);
+            if (record.bonnet) {
+                const depth = Math.sqrt(cover) * (1 - heat * .95);
+                record.bonnet.visible = depth > .28;
+                record.bonnet.morphTargetInfluences[0] = depth;
+            }
             shown.add(car.id);
         }
-        for(const [id,record] of visible) if(!shown.has(id)){record.cap.removeFromParent();visible.delete(id);}
+        for(const [id,record] of visible) if(!shown.has(id)){detach(record);visible.delete(id);}
     }
     return {update,restore,save:()=>Array.from(surface,([id,v])=>[id,v.cover]),
         justParked:id=>{const item=surface.get(id);return item && item.cover>.09 && item.stopped>0 && item.stopped<120;}};
@@ -7236,7 +7436,7 @@ function createDistrictDeliveries(scene) {
             announce(c, 'Почтальон вывесил новый график завтраков у кафе «Горячий лёд».');
             c.persist?.();
         }
-        view?.post(atNight(c), sorted?.delivered ?? false);
+        view?.post(atNight(c), sorted?.delivered ?? false, c);
         let van = vanById(c);
         if (trip) {
             const route = routes[trip.route];
@@ -7421,10 +7621,28 @@ function sortingWindow(scene) {
     window.box(.72, 1.25, .37, .56, .25, .19, '#928c67');
     window.box(.28, 1.15, .44, .30, .023, .16, '#efe0b3');
     window.lamp(0, 2.36, .55, 1.86, .031, .080, '#ffe5aa');
+    for (const x of [-.85,-.49]) {
+        window.box(x,1.135,.42,.31,.094,.23,'#667e78');
+        for (let i=0;i<4;i++)
+            window.box(x+.025*Math.sin(i),1.19+i*.008,.421,.225,.009,.151,
+                i%2 ? '#d4c6a8' : '#ded8c5',i*.045);
+    }
     window.flush();
     open.visible = false;
     group.add(open);
-    return { shutter, open };
+    let clerk;
+    const localGround = () => 0;
+    return { shutter, open, sort(near,elapsed,dt) {
+        if (!near) { if (clerk) clerk.root.visible=false; return; }
+        if (!clerk) {
+            clerk = require('./model-people.js').createPerson('resident', 1, 'post');
+            clerk.root.position.set(-.69,0,.84);
+            open.add(clerk.root);
+        }
+        clerk.root.visible=true;
+        const reach = Math.sin(elapsed*2.2);
+        clerk.update(dt,0,false,{ground:localGround,handTargets:[[-.14+.07*reach,.22,-.35],[.14+.06*reach,.21,-.34]]});
+    } };
 }
 
 function cafeBoard(scene) {
@@ -7469,9 +7687,11 @@ function createDistrictDeliveryView(scene) {
     scene.add(beacon);
     beacon.visible = false;
     return {
-        post(open, delivered) {
+        post(open, delivered, context) {
             post.shutter.visible = !open;
             post.open.visible = open;
+            const near = open && context?.zone === 'street' && Math.hypot(context.player.x-143.48,context.player.z+18.2)<23;
+            post.sort(near, context?.sim.elapsed ?? 0, context?.dt ?? 0);
             cafe.pending.visible = !delivered;
             cafe.delivered.visible = delivered;
         },
@@ -7722,8 +7942,9 @@ const deliveries = require("./district-deliveries.js");
 const venues = require("./district-venues.js");
 const winterShifts = require('./winter-shifts.js');
 const kanalsk = require('./kanalsk-walks.js');
+const iceWatch = require('./ice-watch.js');
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
-const destinationGuides = [...outskirts.guides, ...deliveries.guides, ...venues.guides, ...winterShifts.guides];
+const destinationGuides = [...outskirts.guides, ...deliveries.guides, ...venues.guides, ...winterShifts.guides, ...iceWatch.guides];
 const baseGuides = [
     ['Канальные гаражи', -40, 42, 'Машины, инструмент и мастерская'],
     ['Поворот у «Спектра»', 38.35, 36.35, 'Кнопка пешеходного перехода'],
@@ -7778,6 +7999,7 @@ exports.createDistrictPlay = function(scene, ui, context, persist) {
         deliveries: deliveries.createDistrictDeliveries(scene),
         venues: venues.createDistrictVenues(scene),
         winter: winterShifts.createWinterShifts(scene),
+        iceWatch: iceWatch.createIceWatch(scene),
         walks: kanalsk.createWalks(scene),
         world: worldLife
     };
@@ -7869,6 +8091,8 @@ exports.createDistrictPlay = function(scene, ui, context, persist) {
         return {notes:notes.slice(),parking,...Object.fromEntries(Object.entries(modules).map(([key,mod])=>[key,mod.save?.()]))};
     }, destinations: atlasGuides.map(p => ({ label:p[0], x:p[1], z:p[2], area:nav.districtAt(p[1],p[2]), approach:approaches.get(p), walk:kanalsk.guides.includes(p) })),
     get lookout() { return worldLife.lookout; },
+    iceTreatments: modules.iceWatch.treatments,
+    previewIce: modules.iceWatch.preview,
     radio() {
         const c = ctx();
         return Object.values(modules).flatMap(mod => mod.radio?.(c) ?? []);
@@ -8132,7 +8356,66 @@ module.exports = { createDistrictVenues, guides };
 const carStops = [-37.4, -34.8, -32.2].map(x => ({ x, z: 18.75, w: .13, d: .13, h: .81 }));
 const booth = { x: -157.8, z: 102.9, w: 2.45, d: 2.32, h: 2.54 };
 const fence = { x: -162.8, z: 101.73, w: 7.5, d: .09, h: 2.08 };
-const streetSolids = [...carStops, booth, fence];
+const wings = [
+    { x:-77.5,z:10,w:3,d:10,h:7.02,side:-1,kind:'shop' },
+    { x:79,z:2.50,w:3,d:3.80,h:3.37,side:1,kind:'shop' },
+    { x:-74.55,z:-28,w:3.10,d:5.5,h:3.06,side:-1,kind:'shed' },
+    { x:-39.78,z:-9,w:2.56,d:3.7,h:2.55,side:-1,kind:'shed' },
+    { x:-1.96,z:-10,w:3.08,d:5.7,h:3.30,side:1,kind:'boiler' }
+];
+const binScreens = [{x:-37,z:51.17,w:2.72,d:.10,h:1.33},
+    ...[-1,1].map(side=>({x:-37+side*1.31,z:52.01,w:.10,d:1.77,h:1.33}))];
+const bank = require('./world-expansion-layout.js');
+const boatSheds = [-92,-87.4,-82.8].flatMap(x=>[60.8,62.8,64.8].map((z,i)=>({
+    x,z,w:4.44,d:2,h:2.72-i*.13,base:bank.shoreHeight(z),bay:i
+})));
+const streetSolids = [...carStops, booth, fence, ...wings, ...binScreens, ...boatSheds];
+
+function courtyardWings(b, sign) {
+    b.box(-37,.032,52.11,3.05,.064,2.26,'#92928a');
+    for (const {x,z,w,d,h} of binScreens) {
+        b.box(x,h/2,z,w,h,d,'#738078');
+        b.box(x,h+.018,z,w+.036,.051,d+.036,'#bdc2b8');
+    }
+    for (const {x,z,w,d,h,side,kind} of wings) {
+        const edge = x + side*w/2, outward = extra => edge + side*extra;
+        const shop=kind==='shop', shed=kind==='shed', facade=shed?'#80796a':shop?'#91918a':'#8a766a';
+        b.box(x,h/2,z,w,h,d,facade);
+        b.box(x,h+.03,z,w+.16,.15,d+.20,shed?'#707570':'#85918c');
+        b.box(x,h+.13,z,w+.18,.071,d+.22,'#c5cdca');
+        if (shop) {
+            const yaw=side*Math.PI/2, bays=Math.max(1,Math.round(d/3.1));
+            for (let i=0;i<bays;i++) {
+                const p=z-d*.5+(i+.5)*d/bays;
+                b.box(outward(.045),1.65,p,.12,1.86,d/bays-.20,'#647474');
+                b.box(outward(.115),1.65,p,.036,1.68,d/bays-.37,'#8daca8');
+                b.box(outward(.147),1.65,p+.31,.028,1.72,.049,'#babdb0');
+                if(h>5) {
+                    b.box(outward(.065),4.76,p,.14,1.32,1.28,'#647578');
+                    b.box(outward(.15),4.75,p,.037,1.12,1.12,'#91a4a4');
+                }
+            }
+            if (h>5) b.box(x,3.28,z,w+.08,.22,d+.07,'#7d807a');
+            const endZ=z+d/2;
+            b.box(x,1.10,endZ+.04,1.07,2.20,.12,'#616c60');
+            b.box(x,1.58,endZ+.11,.78,.74,.038,'#99a99c');
+            sign(side>0?'БАКАЛЕЯ':'ТКАНИ','ВХОД С ТОРЦА','#e4dac0','#586961',outward(.16),2.90,z,2.18,.43,yaw);
+        } else if (shed) {
+            const bay=d*.68;
+            b.box(outward(.056),1.03,z,.12,2.06,bay,'#756b58');
+            for (let i=0;i<7;i++)
+                b.box(outward(.129),1.06,z-bay*.45+i*bay*.15,.025,1.95,.022,'#574e42');
+            b.beam(outward(.146),.20,z-bay*.43,outward(.146),1.90,z+bay*.43,.095,'#99866a',true);
+            b.box(x,.19,z,w+.03,.32,d+.04,'#74746a');
+        } else {
+            sign('КОТЕЛЬНАЯ','КАНАЛЬНАЯ · 32','#e6d4af','#575f53',outward(.065),2.27,z,1.81,.43,side*Math.PI/2);
+            for(let i=0;i<8;i++) b.box(outward(.09),1.08+i*.085,z,.16,.035,1.51,'#4f5955');
+            b.cyl(x-.63,h+1.53,z-d*.31,.44,3.06,'#858377');
+            b.cyl(x-.63,h+3.08,z-d*.31,.52,.11,'#aca899');
+            b.box(x-.66,2.06,z-d*.49,1.87,.30,.29,'#8c9083');
+        }
+    }
+}
 
 function canalHouses(b, sign, layout) {
     for (const a of layout.apartments) {
@@ -8171,6 +8454,26 @@ function canalHouses(b, sign, layout) {
 }
 
 function entrances(b, sign) {
+    const { door } = require('./venue-layout.js').metal;
+    const dx = door.x, wall = door.z + .04;
+    b.box(dx, 1.12, wall, 1.31, 2.24, .09, '#5e6d66');
+    b.box(dx, 1.62, wall - .055, .82, .47, .032, '#81928c');
+    b.box(dx - .44, 1.05, wall - .089, .18, .039, .047, '#bdba9f');
+    sign('СЛУЖЕБНЫЙ ВХОД', 'МАЛЫЙ ЗАЛ · СО ДВОРА', '#e2d6b6','#57645b',dx,2.51,wall-.075,1.75,.38,Math.PI);
+    sign('ДК МЕТАЛЛУРГ', 'РЕПЕТИЦИОННЫЙ ЗАЛ', '#f3dbac','#685d50',dx,3.11,wall-.084,3.24,.60,Math.PI);
+    sign('СЛАВА ТРУДУ','ДВОРЕЦ КУЛЬТУРЫ','#b49a85','#97897d',dx+3.95,2.46,wall-.055,3.75,.87,Math.PI);
+    b.box(dx+4.23,2.46,wall-.074,2.82,.92,.026,'#9d9284');
+    b.box(dx+2.80,2.48,wall-.078,.10,.79,.024,'#a19485');
+    for (const side of [-1,1]) {
+        b.box(dx+side*.99,3.49,wall-.18,.46,.09,.26,'#5d635b');
+        b.lamp(dx+side*.99,3.437,wall-.20,.36,.026,.15,'#f1d0a0');
+    }
+    const loading = require('./world-layout.js').buildings.booth3;
+    const rear = loading.z - loading.d / 2;
+    for (const side of [-1,1])
+        b.box(loading.x+side*1.65,.009,rear-2.02,.074,.017,3.63,'#b6aa85');
+    b.box(loading.x,.009,rear-3.83,3.37,.017,.075,'#b6aa85');
+    sign('РАЗГРУЗКА', 'РЫНОК СПЕКТР', '#e6dbc0','#57675e',loading.x,1.74,rear-.08,1.64,.52,Math.PI);
     b.box(35.8,1.14,54.69,1.12,2.24,.17,'#797763');
     b.box(35.8,1.55,54.789,.86,.94,.025,'#98a7a0');
     b.box(36.19,1.08,54.82,.033,.21,.045,'#dad1b7');
@@ -8183,6 +8486,18 @@ function entrances(b, sign) {
 }
 
 function quay(b,sign,layout) {
+    for (const shed of boatSheds) {
+        const {x,z,w,d,h,base,bay}=shed, top=base+h;
+        b.box(x,base+h/2,z,w,h,d,'#817d68');
+        b.box(x,top+.044,z,w+.15,.092,d+.09,'#73837e');
+        b.box(x,top+.104,z,w+.17,.047,d+.11,'#c4cdc7');
+        if (bay===0) {
+            b.box(x,base+1.08,z-d/2-.026,w-.42,2.16,.08,'#687a6f');
+            b.box(x,base+1.08,z-d/2-.073,.044,2.14,.027,'#4d5b51');
+            b.box(x,top-.20,z-d/2-.063,w-.16,.15,.13,'#8a978b');
+        }
+        if (bay===2) b.box(x,top-.56,z+d/2+.04,1.6,.52,.08,'#96ada9');
+    }
     const {x,z,w,d} = booth, base = layout.groundHeight(x,z);
     b.box(x,base+1.21,z,w,2.42,d,'#a09d88');
     b.box(x,base+2.48,z,w+.26,.12,d+.30,'#7d8174');
@@ -8221,6 +8536,7 @@ function quay(b,sign,layout) {
 
 function addDistrictDetails(b, sign, layout) {
     canalHouses(b, sign, layout);
+    courtyardWings(b, sign);
     entrances(b, sign);
     quay(b, sign, layout);
 }
@@ -9467,7 +9783,8 @@ function createFrostSheets(scene) {
         for (const { road, strips } of sheets) {
             const near = Math.hypot(road.x - camera.position.x, road.z - camera.position.z) < 137;
             for (const [i, strip] of strips.entries()) {
-                const strength = (i === 1 ? 1 - .94 * weather.clearedRoad : 1) * weather.roadIce * road.shade * .44;
+                const strength = (i === 1 ? 1 - .94 * weather.clearedRoad : 1) * weather.roadIce * road.shade * .44 *
+                    (0, weather_js_1.roadTreatmentFactor)(road, weather);
                 strip.visible = near && strength > .014;
                 strip.material.opacity = strength;
             }
@@ -9493,7 +9810,7 @@ const boarding = require("./vehicle-boarding.js");
 const world_railway_js_1 = require("./world-railway.js");
 const models_js_1 = require("./models.js");
 const human_kits_js_1 = require("./human-kits.js");
-const { streetPerformancePose } = require("./character-performance.js");
+const { streetPerformancePose, headlightGlare } = require("./character-performance.js");
 const { courtyardShelter } = require("./world-life-discoveries.js");
 const sim_js_1 = require("./sim.js");
 const ui_js_1 = require("./ui.js");
@@ -9647,10 +9964,11 @@ async function start(boot, listen) {
             if (extraDays) garage.advanceWait(extraDays * 1440);
             return true;
         },
-        weather:conditions ?? (0, weather_js_1.weatherAt)(sim.elapsed, clockMinutes()),
+        weather:conditions ?? sim.roadWeather(calendarMinutes()),
         scene, camera, renderer, ui, world, follow, guidePhoto, snapshotAt, hero, people, cars, audio, garage, jobs, parcels, zone:sim.home.zone, indoorScene:house?.scene, interiorScene:house?.scene
     }), () => persist());
     districtPlay.restore(saved?.districtPlay);
+    sim.iceTreatments = districtPlay.iceTreatments;
     ui.update({ districtDestinations: districtPlay.destinations });
     audio.onDialogueResume = text => ui.notify(text);
     audio.onDistrictBulletin = text => {
@@ -9819,6 +10137,7 @@ async function start(boot, listen) {
     }
     function swapWorld(next, yaw = next.player.yaw) {
         sim = next;
+        sim.iceTreatments = districtPlay.iceTreatments;
         lastPopulationRevision = -1;
         applyPopulationSettings();
         prunePopulationModels();
@@ -9853,7 +10172,7 @@ async function start(boot, listen) {
             if (id === 'shift-tune') { radioChannel = (radioChannel + 1) % callsigns.length; radioAnswer = ''; }
             else {
                 const rail = (0, world_railway_js_1.linePose)(sim.tramTime);
-                const weather = (0, weather_js_1.weatherAt)(sim.elapsed,clockMinutes());
+                const weather = sim.roadWeather(calendarMinutes());
                 const bulletins = districtPlay.radio();
                 radioAnswer = radioChannel === 0 ? (rail.visible ? 'Вагон на линии. ' + sim.tramRider.stopName(sim.tramTime) : 'Вагон сейчас в депо.') :
                     radioChannel === 1 ? (bulletins.find(b => b.subtitle)?.subtitle || 'Текущий участок · ' + sim.district()) :
@@ -10294,7 +10613,9 @@ async function start(boot, listen) {
                 if (clip)
                     audio.voice(clip, speaker, scene);
                 if (person && clip && !(0, dialogue_js_1.dialogueDelivery)(clip, scene).phone && !sim.home.inside && !sim.driven && (position?.distance ?? Infinity) < 3.2)
-                    portrait = { id: person.id, until: sim.elapsed + 2 };
+                    portrait = { id: person.id, until: sim.elapsed + 2,
+                        denial:/(?:^|\s)(?:нет|нельзя|не могу)(?=[\s,.!?]|$)/i.test(event.text),
+                        pointing:/(?:слева|справа|прямо|за углом|вон там)/i.test(event.text) };
             }
             else if (event.type === 'reward') {
                 const car = ladoga();
@@ -10348,7 +10669,7 @@ async function start(boot, listen) {
         const active = sim.activeCar(), stop = availableTourStop(), campaignObjective = sim.objective();
         const objective = stop ? { title: outer_tour_js_1.tourTitle, goal: stop.action, reward: outer_tour_js_1.tourReward } : jobs.current() ?? campaignObjective, opts = actions();
         const minutes = clockMinutes(), time = [Math.floor(minutes / 60), minutes % 60].map(x => String(x).padStart(2, '0')).join(':');
-        const conditions = (0, weather_js_1.weatherAt)(sim.elapsed, minutes), air = Math.round(conditions.temperature);
+        const conditions = sim.roadWeather(calendarMinutes()), air = Math.round(conditions.temperature);
         const clock = time + ' · ' + (air < 0 ? '−' + Math.abs(air) : air > 0 ? '+' + air : '0') + ' °C';
         const serviceCar = sim.garageCar(), displayCar = active ?? serviceCar;
         const pursuitInfo = sim.pursuitStatus;
@@ -10356,6 +10677,7 @@ async function start(boot, listen) {
         const description = pursuitInfo.vehicle;
         if (!mainSession && journal.order(sim.mission, calendarMinutes()) && audioStarted) phoneSignal();
         ui.update({ shiftMessages: journal.messages, campaignPay, campaignStage:sim.stage, tramTime: sim.tramRider.onboard ? sim.tramTime : null,
+            weatherLabel: weather_js_1.weatherNames[conditions.id],
             pursuitVehicle: description ? { name: vehicle_cabin_js_1.vehicleNames[description.kind], color: description.color, abandoned: description.abandoned } : undefined, pursuitOnFoot: pursuitInfo.onFoot, campaignObjective, sidePanel: stop ? 'outer-tour' : undefined, sideStage: stop ? { step: tour.stage + 1, total: tour.total } : jobs.active ? { step: jobs.active.stage + 1, total: (0, story_catalog_js_1.districtJob)(jobs.active.id).steps.length } : undefined, archiveMap: sim.home.archiveMap, actions: opts, clock, interiorId: sim.home.zone, interiorPlan: sim.home.inside ? (0, interior_layout_js_1.interiorAtlas)(sim.home.zone) : undefined, cockpit: !!active && sim.motorPool.cockpit, inside: sim.home.inside, x: sim.player.x, z: sim.player.z, heading: sim.player.yaw, driving: !!active, money: sim.money, wanted: sim.wanted, missionIndex: sim.mission,
             missionTitle: objective.title, objective: objective.goal, reward: objective.reward, hint: opts[0]?.label, target: targetPoint(), district: sim.district(),
             search: sim.search, pursuit: pursuitInfo, population: sim.home.inside ? null : sim.populationStatus, lastContact: pursuitInfo.lastSeen, police: sim.wanted ? [...sim.cars.filter(patrolLight), ...sim.footPatrols] : [], atGarage: sim.atGarage(), speed: active?.speed ?? 0,
@@ -10380,7 +10702,7 @@ async function start(boot, listen) {
     new ResizeObserver(resize).observe(canvas);
     resize();
     let contextLost = false;
-    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); contextLost = true; persist(); boot.hidden = false; boot.textContent = 'Видеопамять освобождена. Возвращаем изображение…'; });
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); contextLost = true; persist(); boot.hidden = false; boot.querySelector('#boot-status').textContent = 'Видеопамять освобождена. Возвращаем изображение…'; });
     canvas.addEventListener('webglcontextrestored', () => { location.reload(); });
     let hidden = document.hidden, lastPersist = performance.now(), lastHud = -1000, stabilize = 2;
     const frameClock = new graphics_quality_js_1.FrameClock(lastPersist);
@@ -10401,7 +10723,7 @@ async function start(boot, listen) {
     }
     let soundedAtTurn = false;
     function updateAudio(dt, paused) {
-        const c = sim.activeCar(), player = sim.player, conditions = (0, weather_js_1.weatherAt)(sim.elapsed, clockMinutes());
+        const c = sim.activeCar(), player = sim.player, conditions = sim.roadWeather(calendarMinutes());
         if (!paused)
             townNews.update(sim);
         const direction = soundBearing(), anchor = sim.home.inside ? sim.hero : player;
@@ -10525,7 +10847,7 @@ async function start(boot, listen) {
             visibility = sample.visibility;
             world.update(trial.seconds, -1, sample.focus, sim.brokenFixtures, 'normal', conditions.daylight);
             weather(ms / 1000, sample.focus, true, sample.cars, [], trial.seconds, c, sim.brokenFixtures, graphics.quality, car => car.police, { weather: conditions, wanted: 3, fast: true, clock });
-            world.cull(c);
+            world.cull(c, graphics.quality);
             renderer.render(scene, c);
         }
         else if (indoor) {
@@ -10536,7 +10858,7 @@ async function start(boot, listen) {
             const focus = { x: c.position.x, z: c.position.z };
             const daylight = (0, weather_js_1.daylightAt)(trial.mode==='quarter' ? 21*60 : clockMinutes());
             world.update(trial.seconds, trial.seconds, focus, sim.brokenFixtures, jobs.blackoutPhase, daylight);
-            world.cull(c);
+            world.cull(c, graphics.quality);
             renderer.render(scene, c);
         }
         const drawMs = performance.now() - drawStart;
@@ -10590,7 +10912,8 @@ async function start(boot, listen) {
         if (!replay)
             return;
         const { frame, camera: shot, cars: vehicles, focus } = replay;
-        const conditions = (0, weather_js_1.weatherAt)(frame.time, frame.clock);
+        const conditions = (0, weather_js_1.weatherAt)(frame.time, frame.clock, frame.roadTreatments);
+        districtPlay.previewIce(conditions, focus);
         world.setTramCabin(false);
         world.update(frame.time, frame.tram, focus, sim.brokenFixtures, frame.power, conditions.daylight, frame.calendar ?? frame.clock);
         motorWorld.updateCrashDebris(replay.crashes, frame.time, focus);
@@ -10598,7 +10921,7 @@ async function start(boot, listen) {
         recordedFreight.restore(frame.freight);
         freightView.update(recordedFreight, frame.time, focus);
         weather(dt, focus, !!frame.driven, vehicles, [], frame.time, shot, sim.brokenFixtures, graphics.quality, car => frame.cars.some(c => c.id === car.id && c.active), { weather: conditions, wanted: frame.wanted, fast: Math.abs(focus.speed) > 11, clock: frame.calendar ?? frame.clock, blackout: frame.power });
-        world.cull(shot);
+        world.cull(shot, graphics.quality);
         renderer.render(scene, shot);
         replayView.afterDraw();
     }
@@ -10666,7 +10989,7 @@ async function start(boot, listen) {
             threshold.style.opacity = String(fade);
         world.setHouseDoor(sim.home.open);
         world.setTramCabin(sim.tramRider.onboard);
-        const floor = inside ? indoorFloor : heroFloor, conditions = (0, weather_js_1.weatherAt)(sim.elapsed, clockMinutes());
+        const floor = inside ? indoorFloor : heroFloor, conditions = sim.roadWeather(calendarMinutes());
         districtPlay.update(dt, conditions);
         const opening = !mainSession && journal.walk(sim, calendarMinutes());
         if (opening) {
@@ -10690,6 +11013,14 @@ async function start(boot, listen) {
         const carried = storyBlock() || jobs.carryFinale;
         const speaker = outside && portrait && sim.elapsed <= portrait.until ? sim.people.find(n => n.id === portrait.id) : undefined;
         const listening = speaker ? Math.atan2(p.x - speaker.x, p.z - speaker.z) - p.yaw : 0;
+        const beams = [];
+        if (!inside && conditions.daylight < .80) {
+            for (const c of sim.cars) {
+                if (!c.lights || (c.x - p.x) ** 2 + (c.z - p.z) ** 2 > 36 ** 2) continue;
+                beams.push({ x: c.x, z: c.z, ground: c.y, sin: Math.sin(c.yaw), cos: Math.cos(c.yaw),
+                    left: c.systems?.leftLamp ?? true, right: c.systems?.rightLamp ?? true });
+            }
+        }
         hero.root.visible = (!car || !!transfer) && !sim.tramRider.onboard && !lookout;
         hero.root.position.set(p.x, p.y, p.z);
         hero.root.rotation.y = p.yaw;
@@ -10698,8 +11029,9 @@ async function start(boot, listen) {
             const airborne = (!inside && !transfer && p.vault == null && sim.jumpVelocity !== 0)
                 || p.y > floor(p.x, p.z) + .07;
             hero.update(dt, p.speed, airborne, {
-                ...sim.streetPose, conversation: !!speaker, glance: speaker ? Math.atan2(Math.sin(listening), Math.cos(listening)) : 0,
-                ground: floor, pushDoor: sim.home.grip, coat: sim.home.coat, carry: carried ? 'block' : parcels.held ? 'crate' : jobs.carryNightTape || sim.mission === 2 && sim.stage > 0 ? 'tape' : undefined, wetness: inside ? 0 : .52, vault: p.vault, vaultHand: p.vaultHand, squeeze: p.squeeze, duck: p.duck,
+                ...sim.streetPose, snowfall: inside ? 0 : conditions.snow, wind: inside ? 0 : Math.hypot(conditions.gustX, conditions.gustZ),
+                glare: headlightGlare(p, beams), cold: !inside && conditions.temperature < 2, ice:inside?0:weather_js_1.roadIceAt(p.x,p.z,conditions), conversation: !!speaker, glance: speaker ? Math.atan2(Math.sin(listening), Math.cos(listening)) : 0,
+                ground: floor, pushDoor: sim.home.grip, coat: sim.home.coat, carry: carried ? 'block' : parcels.held ? 'crate' : jobs.carryNightTape || sim.mission === 2 && sim.stage > 0 ? 'tape' : undefined, wetness: inside ? 0 : conditions.wet, vault: p.vault, vaultHand: p.vaultHand, squeeze: p.squeeze, duck: p.duck,
                 hasBlock: carried, handoff: sim.handoff, handoffRole: exchange, handTarget: sim.handoffPoint ?? undefined,
                 ...boarding.actorPose(transitionCar, transfer, floor),
                 neighbourhood: !transfer && !exchange && !car ? sim.neighbourhoodPose : undefined
@@ -10753,7 +11085,7 @@ async function start(boot, listen) {
                 const door = transferring ? transfer : undefined, pursuitDoor = sim.patrolDoorFor(c.id);
                 model.update(Math.min(.14, poseDt), c.speed, c.steer, c.lights, c.braking, 1 - c.health / 100, {
                     doorSide: door?.side ?? pursuitDoor?.side, doorOpen: door?.doorOpen ?? pursuitDoor?.open, occupied: occupied && !door, hasBlock: carried && occupied,
-                    cameraDistance: camera.position.distanceTo(model.root.position),
+                    cameraDistance: camera.position.distanceTo(model.root.position), cameraPosition:camera.position, snowfall: conditions.snow, wetness: conditions.wet, daylight: conditions.daylight,
                     npcDriver: !door && c.id !== sim.driven && (c.auto || c.police && Math.abs(c.speed) > .2),
                     scrapes: c.scrapes, systems: c.systems, impactLean: sim.impactLean(c), coat: sim.home.coat, patrolActive: patrolLight(c), patrolClock: sim.elapsed, indicator: trafficLight(c),
                     cockpit: sim.motorPool.cockpit && c.id === sim.driven, groundHeight: (x, z) => c.carriedBy ? c.y : sim.motorPool.road(x, z, sim)
@@ -10786,7 +11118,7 @@ async function start(boot, listen) {
                 if (!model) {
                     const role = npc.role === 'walker' ? 'resident' : npc.role;
                     const slot = npc.id.startsWith('ambient-walker-') ? Number(npc.id.slice('ambient-walker-'.length)) : variants.get(npc.id) ?? 0;
-                    model = (0, models_js_1.createPerson)(role, (0, human_kits_js_1.streetWardrobe)(npc.id, Number.isFinite(slot) ? slot : 0));
+                    model = (0, models_js_1.createPerson)(role, (0, human_kits_js_1.streetWardrobe)(npc.id, Number.isFinite(slot) ? slot : 0), human_kits_js_1.streetUniform(npc.id));
                     people.set(npc.id, model);
                     const neck = model.root.getObjectByName('neck');
                     if (neck)
@@ -10811,19 +11143,36 @@ async function start(boot, listen) {
                     continue;
                 peoplePoseAt.set(npc.id, sim.elapsed);
                 const speech = audio.mouth(npc.id), closeFace = speaker?.id === npc.id || range < 6 ** 2 && (participating || speech > 0);
+                let servicing;
+                if (npc.role === 'mechanic' && npc.speed < .12 && !participating && !speech && range < 28**2) {
+                    for (const parked of sim.cars) {
+                        if (!parked.systems?.hood || Math.abs(parked.speed) > .2) continue;
+                        const spec = vehicle_cabin_js_1.specs[parked.kind], local = collision_js_1.toLocal(parked,npc);
+                        if (Math.abs(local.x) > spec.w+.24 || local.z > spec.front+.12 || local.z < spec.front-.68) continue;
+                        const nose = collision_js_1.toWorld(parked,Math.max(-spec.w*.72,Math.min(spec.w*.72,local.x)),spec.front+.09);
+                        const distance=Math.hypot(nose.x-npc.x,nose.z-npc.z), scale=model.root.scale.y;
+                        model.root.rotation.y = Math.atan2(npc.x-nose.x,npc.z-nose.z);
+                        servicing={workLean:.39,handRootTargets:[[-.16,(spec.belt-.10)/scale,-distance/scale],[.14,(spec.belt-.07)/scale,-distance/scale]]};
+                        break;
+                    }
+                }
                 model.update(poseDt, npc.speed, false, {
+                    ...servicing,
                     ...streetPerformancePose(npc, conditions, sim.cityLife.witnesses[npc.id], sim.elapsed),
+                    denial:speaker?.id===npc.id && portrait?.denial, pointing:speaker?.id===npc.id && portrait?.pointing,
+                    lateShift:npc.role!=='walker' && (frame.clock>=20*60 || frame.clock<5*60) && !riding,
+                    glare: !riding && range < 20 ** 2 ? headlightGlare(npc, beams) : 0,
                     passing: npc.speed > .15 && range < 16 ** 2 ? (0, pedestrian_controller_js_1.passingAngle)(npc, sim.people) : 0,
                     anticipation: !car && !lookout && range < 4.2 ** 2,
                     railNear: npc.role === 'dispatcher' && rail.visible && Math.hypot(rail.x - npc.x, rail.z - npc.z) < 19,
-                    conversation: participating || speaker?.id === npc.id, speech, closeFace, speechShape: closeFace ? audio.mouthShape(npc.id) : 0, wetness: .48, carry: npc.purchase ? 'parcel' : npc.id === 'pass-12' ? 'cup' : undefined, ground: npc.onboard ? () => npc.y : undefined, nod: sim.elapsed < (npc.lookUntil ?? 0) ? 1 : 0, glance: npc.lookYaw, reaction: npc.reaction, handoff: participating ? sim.handoff : -1, handoffRole: participating ? exchange : null,
+                    conversation: participating || speaker?.id === npc.id, speech, closeFace, speechShape: closeFace ? audio.mouthShape(npc.id) : 0, wetness: npc.onboard ? 0 : conditions.wet, carry: npc.purchase ? 'shopping' : npc.id === 'pass-12' ? 'cup' : npc.id === 'pass-07' ? 'thermos' : undefined, ground: npc.onboard ? () => npc.y : undefined, nod: sim.elapsed < (npc.lookUntil ?? 0) ? 1 : 0, glance: npc.lookYaw, reaction: npc.reaction, handoff: participating ? sim.handoff : -1, handoffRole: participating ? exchange : null,
                     handTarget: participating ? sim.handoffPoint ?? undefined : undefined, hasBlock: carried
                 });
                 if (!npc.onboard && model.footfall && (npc.x - p.x) ** 2 + (npc.z - p.z) ** 2 < 26 ** 2)
                     tracks.footprint(model.footfall, sim.elapsed);
             }
         if (inside)
-            house.update(dt, sim.home.open, sim.home, sim.cars, sim.mission, sim.elapsed, sim.tramTime, jobs.effects);
+            house.update(dt, sim.home.open, sim.home, sim.cars, sim.mission, sim.elapsed, sim.tramTime, {...jobs.effects,daylight:conditions.daylight});
         if (outside) {
             explore.update(sim.elapsed, sim.home, focus, sim.tramTime, sim.cars, sim.cityTraffic, sim.cityCalendarMinutes, sim.stage === 0 && (sim.mission === 0 || sim.mission === 2));
             const shutter = garage.shutter === undefined ? sim.cityLife.shutter : Number(garage.shutter);
@@ -10922,15 +11271,15 @@ async function start(boot, listen) {
         const portraitCar = garage.ladoga.pendingPhoto && outside ? ladoga() : undefined;
         const albumShot = portraitCar && Math.hypot(portraitCar.x - focus.x, portraitCar.z - focus.z) < 28 ? albumCamera.frame(portraitCar, sim.cars, camera.aspect) : null;
         if (albumShot) {
-            world.cull(albumShot);
+            world.cull(albumShot, graphics.quality);
             renderer.render(scene, albumShot);
             if (garage.ladoga.captureFrame(canvas))
                 persist();
         }
         if (outside)
-            world.cull(camera);
+            world.cull(camera, graphics.quality);
         if (!inside && !sim.tramRider.onboard)
-            recorder.capture({ time: sim.elapsed, clock: calendarMinutes(), tram: sim.tramTime, wanted: sim.wanted,
+            recorder.capture({ time: sim.elapsed, clock: calendarMinutes(), tram: sim.tramTime, wanted: sim.wanted, roadTreatments: conditions.roadTreatments,
                 power: jobs.blackoutPhase, freight: sim.cargoRail.poses.length ? sim.cargoRail.save() : undefined, hero: sim.hero, driven: sim.driven, transfer: sim.transition, cars: sim.cars, people: sim.people, props: sim.motorPool.props, patrol: patrolLight, signal: trafficLight, impacts: replayImpacts, impactLean: c => sim.impactLean(c) });
         replayImpacts.length = 0;
         const drawStart = performance.now();
@@ -11608,8 +11957,8 @@ function furnishHouse(b, labels) {
     b.beam(7.11, house_layout_js_1.houseUpper + 1.17, 4.75, 7.14, house_layout_js_1.houseUpper + 1.63, 4.91, .023, '#a2aba4');
     box(1.78, 1.75, 2.63, .11, 1.0, 1.46, edge);
     labels.place('home-print', () => (0, house_paint_js_1.foyerPrint)('picture'), 1.843, house_layout_js_1.houseUpper + 1.75, 2.63, 1.31, .86, Math.PI / 2);
-    windowBay(4.78, 6.91, 3.15, Math.PI, 1);
-    windowBay(9.47, 6.91, 2.20, Math.PI, 2);
+    for (const {x,w,seed} of house_layout_js_1.frontWindows)
+        windowBay(x,6.91,w,Math.PI,seed);
     windowBay(11.03, .87, 2.03, -Math.PI / 2, 3);
     function windowBay(x, z, w, rot, seed) {
         const co = Math.cos(rot), si = Math.sin(rot);
@@ -11646,6 +11995,36 @@ function furnishHouse(b, labels) {
         box(10.35, .71, z - .18, .045, .042, .19, iron);
     }
     box(10.71, .94, 1.33, .82, .092, 3.80, '#d3c5ab');
+    // Tile behind the counter; switches and outlets are flush with the wall.
+    box(11.075, 1.30, 1.33, .037, .66, 3.81, '#8e9c94');
+    for (let column = 0; column < 16; column++)
+        for (let row = 0; row < 3; row++)
+            box(11.050, 1.086 + row * .215, -.45 + column * .237, .024, .203, .226,
+                ['#c4c6ad', '#cbd0b8', '#bdc6af'][(column * 7 + row) % 3]);
+    for (const z of [-.35, 2.63]) {
+        box(11.024, 1.30, z, .029, .105, .166, '#e2d8bc');
+        for (const dz of [-.045, -.023, .022, .044])
+            box(11.006, 1.30, z + dz, .010, .014, .009, '#565f59');
+    }
+    for (const [x, z] of [[1.76, -3.61], [7.62, 1.37]]) {
+        box(x, 1.05, z, .036, .124, .092, '#dad0b9');
+        box(x + .023, 1.06, z, .017, .069, .061, '#b6b6a5');
+    }
+    box(2.27, .016, -4.91, .89, .024, 1.20, '#59574c');
+    for (let i = 0; i < 9; i++)
+        box(1.92 + i * .085, .030, -4.91, .027, .010, 1.09, '#7f7663');
+    for (const [x,z,turn] of [[2.15,-4.98,.16],[2.46,-4.79,-.06]]) {
+        dot(x, .037, z, .104, .006, .18, '#625e51', turn);
+        dot(x + .012, .037, z + .15, .09, .006, .062, '#625e51', turn);
+    }
+    box(7.18, 1.61, 3.76, .57, .056, 1.64, wood);
+    for (const z of [3.15, 4.37])
+        b.beam(7.42, house_layout_js_1.houseUpper + 1.35, z, 7.03, house_layout_js_1.houseUpper + 1.58, z, .033, iron);
+    for (let i = 0; i < 12; i++) {
+        const height = i < 6 ? .23 + (i % 3) * .022 : .32;
+        box(7.02, 1.64 + height / 2, 3.14 + i * .098, i < 6 ? .19 : .31, height,
+            i < 6 ? .072 : .027, ['#777d70','#8e705d','#a79c7e','#556771'][i % 4]);
+    }
     box(10.67, .988, .55, .51, .016, .62, '#85999a');
     box(10.67, 1.00, .55, .39, .018, .48, '#637a80');
     cyl(10.99, 1.06, .27, .045, .19, iron);
@@ -11678,6 +12057,8 @@ function furnishHouse(b, labels) {
     cyl(9.35, 1.027, 4.56, .17, .038, '#b9c4ac');
     b.beam(9.34, house_layout_js_1.houseUpper + .97, 4.55, 9.18, house_layout_js_1.houseUpper + .97, 4.55, .044, '#9caf9f');
     cyl(9.63, .895, 4.47, .10, .09, '#d0c8a8');
+    box(5.12,3.225,-4.72,.45,.068,.35,'#847f72');
+    b.lamp(5.12,house_layout_js_1.houseUpper+3.177,-4.72,.36,.046,.27,'#f0d8ad');
     for (const [x, z] of [[4.8, 2.6], [9.37, 4.58]]) {
         cyl(x, 2.90, z, .025, .64, iron);
         b.piece('taper', x, house_layout_js_1.houseUpper + 2.57, z, .51, .28, .51, x < 7 ? '#b18458' : '#739084');
@@ -11700,7 +12081,8 @@ exports.houseClearance = houseClearance;
 const campusMotion = require("./campus-movement.js");
 const interior_layout_js_1 = require("./interior-layout.js");
 const { plantShelf } = require("./world-life-neighbor-layout.js");
-exports.houseEntry = { x: -34.96, z: 15.80 };
+exports.houseEntry = { x: -34.96, z: 15.80, height: 2.24 };
+exports.frontWindows = [{x:4.78,w:3.15,seed:1}, {x:9.47,w:2.20,seed:2}];
 exports.houseOutside = { x: -34.96, z: 17.0, yaw: Math.PI };
 exports.houseSpawn = { x: -.85, z: 5.90, yaw: 0 };
 exports.houseUpper = 3.06;
@@ -12182,7 +12564,7 @@ function swingingDoor(parent, inside) {
     parent.add(leaf);
     const skin = new world_batch_js_1.Batches(leaf);
     const box = (x, y, z, w, h, d, col) => skin.box(s * x, y, s * z, w, h, d, col);
-    box(.66, 1.12, 0, 1.32, 2.24, .070, '#3a565c');
+    box(.66, house_layout_js_1.houseEntry.height / 2, 0, 1.32, house_layout_js_1.houseEntry.height, .070, '#3a565c');
     for (const x of [.045, 1.275])
         box(x, 1.12, .044, .058, 2.19, .025, '#607b79');
     for (const y of [.075, .70, 2.175])
@@ -12194,11 +12576,27 @@ function swingingDoor(parent, inside) {
     box(.66, 1.45, .086, .94, .028, .018, '#475e60');
     box(1.12, 1.04, .057, .12, .28, .035, '#a3aba0');
     box(1.12, 1.04, .075, .145, .038, .043, '#d0c8a9');
+    box(1.12, 1.04, -.050, .12, .25, .030, '#79857f');
+    box(1.12, 1.04, -.086, .16, .035, .061, '#bab6a0');
+    for (const side of [-1, 1]) {
+        box(1.12, .973, side * .075, .026, .038, .011, '#515851');
+        box(.045, 1.12, side * .044, .018, 2.10, .020, '#343e40');
+    }
+    box(.24, 2.09, -.072, .29, .087, .071, '#697873');
+    box(.32, 2.147, -.10, .21, .026, .033, '#a1a89b');
+    for (const y of [.31, 1.88])
+        box(.015, y, -.04, .061, .13, .064, '#747e73');
     box(.66, .35, .045, 1.08, .43, .018, '#82918a');
     for (const x of [.17, 1.15])
         for (const y of [.18, .51])
             box(x, y, .057, .021, .021, .011, '#596568');
     skin.flush();
+    const stop = new world_batch_js_1.Batches(parent);
+    const openAngle = 1.48, dx = s * (1.19 * Math.cos(openAngle) - .09 * Math.sin(openAngle));
+    const dz = 1.19 * Math.sin(openAngle) + .09 * Math.cos(openAngle);
+    stop.cyl(leaf.position.x + dx, .033, leaf.position.z + dz, .096, .066, '#757d75');
+    stop.cyl(leaf.position.x + dx, .078, leaf.position.z + dz, .087, .049, '#454c48');
+    stop.flush();
     return (amount) => { leaf.rotation.y = (inside ? 1 : -1) * 1.48 * Math.max(0, Math.min(1, amount)); };
 }
 function createHouseDoor(parent) {
@@ -12236,10 +12634,19 @@ function createHouse() {
     const b = new world_batch_js_1.Batches(rooms), labels = new world_batch_js_1.Panels(rooms);
     const sign = (word, small, x, y, z, w, h, angle = 0, ink = '#d9dbc6', bg = '#46605d') => labels.place('flat-sign' + word + small, () => (0, world_textures_js_1.signTexture)(word, small, ink, bg, w / h), x, y, z, w, h, angle);
     const floor = house_layout_js_1.houseUpper;
+    const matAt = (x,y,z,w,d) => {
+        b.box(x,y+.009,z,w,.016,d,'#424b48');
+        for (let i=1;i<12;i++)
+            b.box(x-w/2+w*i/12,y+.018,z,.016,.006,d-.063,'#697068');
+    };
+    matAt(-.82,.009,6.15,1.38,.67);
+    matAt(house_layout_js_1.housePlan.apartment.x-.47,floor+.010,house_layout_js_1.housePlan.apartment.z,.68,1.04);
     for (const a of house_layout_js_1.housePlan.walls) {
         const w = Math.abs(a.x2 - a.x1) + .16, d = Math.abs(a.z2 - a.z1) + .16, x = (a.x1 + a.x2) / 2, z = (a.z1 + a.z2) / 2;
         b.box(x, 3.12, z, w, 6.50, d, x < 1.66 ? '#cec6ac' : '#cdbda7');
     }
+    b.box(11.106,floor+1.51,2.0,.014,2.91,9.51,'#bdc2ad');
+    b.box(5.4,floor+1.51,-6.805,7.10,2.91,.014,'#bcaa93');
     b.box(3.95, 6.44, .08, 14.64, .20, 14.15, '#d9d4be');
     b.box(-.82, 3.08, 5.96, 4.80, .12, 2.22, '#c5c6b4');
     b.box(-.84, -.07, 5.76, 4.81, .14, 2.53, '#918f83');
@@ -12256,6 +12663,8 @@ function createHouse() {
         const z = house_layout_js_1.houseSteps.z2 - (n + .5) * tread, h = (n + 1) * floor / house_layout_js_1.houseSteps.count;
         b.box(-.82, h / 2, z, 4.81, h, tread, n % 3 === 0 ? '#a5a396' : '#acaa9a');
         b.box(-.82, h - .018, z + tread / 2 - .016, 4.75, .038, .046, '#d1c4a4');
+        for (const offset of [.082, .126])
+            b.box(-.82, h + .004, z + tread / 2 - offset, 4.55, .006, .017, '#777a71');
         if (n === 0 || n === house_layout_js_1.houseSteps.count - 1)
             b.box(-.82, h + .006, z + tread / 2 - .081, 4.6, .009, .060, '#bd9b60');
     }
@@ -12278,9 +12687,14 @@ function createHouse() {
         }
     }
     panel(-.82, -6.80, 4.81, .044, floor);
+    for (const edge of [-1,1])
+        for (const [dx,dz,width] of [[.10,.09,.12],[.29,.13,.07],[.34,.056,.09]])
+            b.box(-.82+edge*(2.31-dx),floor+.014,-6.78+dz,width,.008,.029,'#b2a28a');
     for (const x of [-3.045, 1.39]) {
         b.beam(x, .93, 4.62, x, floor + .91, -2.78, .072, '#8e7051');
         b.beam(x, floor + .91, -2.78, x, floor + .91, -3.58, .072, '#8e7051');
+        for(const start of [-3.41,-3.27,-3.06])
+            b.beam(x,floor+.942,start,x,floor+.942,start+.067,.019,'#b3a38c');
         for (let n = 0; n < house_layout_js_1.houseSteps.count; n += 4) {
             const z = house_layout_js_1.houseSteps.z2 - (n + .5) * tread, h = (0, house_layout_js_1.houseFloor)(0, z);
             b.beam(x, h + .84, z, x + (x < 0 ? -.13 : .13), h + .74, z, .041, '#626b63');
@@ -12316,6 +12730,7 @@ function createHouse() {
     }
     stairLamp(-.83, 2.981, 5.99);
     stairLamp(-.81, 6.20, -4.69);
+    sign('1', 'ЭТАЖ', -3.174, 1.67, 4.92, .41, .49, Math.PI / 2, '#eddbb3', '#506c67');
     sign('2', 'ЭТАЖ', -.66, floor + 1.60, -6.798, .79, .87, 0, '#eddbb3', '#506c67');
     sign('КВ. 7  ›', 'НАПРАВО', -.65, floor + .87, -6.79, 1.05, .37);
     b.box(-3.171, floor + 1.67, -3.23, .078, 1.51, .92, '#697d7b');
@@ -12357,9 +12772,27 @@ function createHouse() {
     b.flush();
     labels.flush();
     const door = swingingDoor(rooms, true);
+    const tint = document.createElement('canvas');
+    tint.width = 128;
+    tint.height = 96;
+    const ink = tint.getContext('2d');
+    ink.fillStyle = '#ffe1ac';
+    ink.filter = 'blur(2.5px)';
+    for (const x of [9,67])
+        for (const [y,h] of [[8,17],[31,54]])
+            ink.fillRect(x,y,52,h);
+    const daylightPatch = new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(tint), transparent:true, depthWrite:false, opacity:.14, blending:THREE.AdditiveBlending });
+    for (const window of house_layout_js_1.frontWindows) {
+        const pane = new THREE.Mesh(new THREE.PlaneGeometry(window.w,2.57).rotateX(-Math.PI/2),daylightPatch);
+        pane.position.set(window.x+.28,house_layout_js_1.houseUpper+.023,5.02);
+        pane.rotation.y=-.19;
+        pane.renderOrder=1;
+        rooms.add(pane);
+    }
     const updateRoom = (0, interior_view_js_1.extraInterior)(scene, rooms);
     return { scene, update(dt, doorOpen, home, cars = [], mission = 0, elapsed = 0, tram = -1, effects = {}) {
             door(doorOpen);
+            daylightPatch.opacity = .025 + .17 * (effects.daylight ?? .65);
             if (home)
                 updateRoom(dt, home, cars, mission, elapsed, tram, effects);
         } };
@@ -13082,7 +13515,8 @@ function complexion(id, neck = false, variant, clearEyes = false) {
         map.wrapS = T.RepeatWrapping;
         maps.set(mapKey, map);
     }
-    material = new T.MeshLambertMaterial({ map, color: (0, exports.skinTint)(variant ?? 0) });
+    const tone=(0, exports.skinTint)(variant ?? 0);
+    material = new T.MeshPhongMaterial({ map, color:tone, emissiveMap:map, emissive:tone, emissiveIntensity:.026, specular:'#161312', shininess:15 });
     skin.set(key, material);
     return material;
 }
@@ -13207,7 +13641,9 @@ function handGrip(mesh, mode) {
         mesh.geometry = pose(mode);
 }
 function sculptHand(side, fit, role, grip = 'rest') {
-    const bare = role === 'vendor' || role === 'mechanic' || (role === 'resident' && (fit.cut === 'windbreaker' || fit.cut === 'workwear'));
+    const uniformGloves = ['electric','freight','sport','guard'].includes(fit.style.kit);
+    const bare = !uniformGloves && (role === 'vendor' || role === 'mechanic' || (role === 'resident' && (fit.cut === 'windbreaker' || fit.cut === 'workwear')));
+    const mitten = fit.style.kit === 'polar' && fit.variant % 2 === 1;
     const work = fit.cut === 'workwear', courier = role === 'hero' || role === 'courier';
     const high = role !== 'resident';
     const age = fit.age ?? .4;
@@ -13217,6 +13653,8 @@ function sculptHand(side, fit, role, grip = 'rest') {
     const flex = closed ? 1 : holdingCup ? .62 : 0;
     const skin = palette(fit.look.skin), leather = palette(work ? '#896442' : courier ? '#363d3e' : fit.cut === 'wool' ? '#493d38' : '#514942');
     const tone = bare ? skin : leather;
+    if (!bare && work && side<0 && (fit.style.kit==='electric' || fit.style.kit==='freight'))
+        tone.lerp(palette('#90836c'),.24);
     const soft = tone.clone().lerp(palette(bare ? '#a96e61' : '#241e1a'), bare ? .25 : .22);
     const seam = tone.clone().multiplyScalar(bare ? .88 : .58);
     const raised = tone.clone().lerp(palette(bare ? '#dfaf97' : work ? '#ba946c' : '#7e8079'), .32);
@@ -13231,7 +13669,7 @@ function sculptHand(side, fit, role, grip = 'rest') {
             color.lerp(marking, Math.max(0, Math.sin(a * 3.5 + j * 1.9)) ** 5 * (j >= 2 ? .80 : .25));
         return color;
     };
-    const s = new Sculpt(side, bare ? undefined : 'leather');
+    const s = new Sculpt(side, bare ? undefined : mitten ? 'knit' : 'leather');
     const over = bare ? 1 : work ? 1.159 : 1.095;
     const shape = ([y, w, d, x = 0, z = 0], a) => [
         x + size * over * w * squareRound(Math.cos(a), .87), y, z * breadth + size * over * d * breadth * squareRound(Math.sin(a), .97)
@@ -13249,8 +13687,15 @@ function sculptHand(side, fit, role, grip = 'rest') {
         return p;
     };
     s.round(palm, palmPoint, blend, high ? 14 : 12, false);
+    if (mitten) {
+        const tuck = .036 * flex;
+        const fingers = [[-.253,.020,.040,.005,-.010],[-.274,.021,.041,-.002,-.012],
+            [-.299,.019,.036,-.010-tuck*.4,-.014],[-.318+flex*.009,.013,.024,-.022-tuck,-.016],
+            [-.324+flex*.011,.003,.006,-.024-tuck,-.016]];
+        s.round(fingers,shape,blend,12,'last');
+    }
     const widths = [.0106, .0110, .0102, .0085], ends = [-.317, -.327, -.316, -.301];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; !mitten && i < 4; i++) {
         const z = -.040 + i * .0193 * size, y = ends[i] + flex * (.011 + i * .0014) + (age < .2 ? .004 : 0);
         const curl = .018 + i * .0026 + flex * (.033 - i * .002), w = widths[i] * (work ? 1.05 : 1);
         const hinge = mix(-.265, y, .48), middle = mix(-.265, y, .73), center = -.002 - curl * .51;
@@ -13356,6 +13801,8 @@ function sculptBoot(side, fit, role) {
     const rubber = palette('#30332f'), welt = palette(field ? '#9d8468' : city ? '#6f5f57' : sport ? '#8e8b7e' : '#776c56');
     const upper = palette(fit.style.bootColor ?? (field ? '#66564a' : worker ? '#816748' : city ? '#474247' : sport ? '#4c605e' : '#666452'));
     const toecap = upper.clone().lerp(palette('#333535'), worker ? .72 : .35);
+    const grit=fit.style.indoor ? .015 : .05+(fit.variant%5)*.032;
+    toecap.lerp(palette('#8f8773'),grit);
     const quarter = upper.clone().lerp(palette('#23282a'), city ? .28 : .46);
     const trim = upper.clone().lerp(palette('#b4a489'), worker ? .48 : .31);
     const liner = palette(city ? '#40332f' : sport ? '#303938' : '#3d3731');
@@ -13743,8 +14190,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.clothV = clothV;
 exports.wovenMaterial = wovenMaterial;
 const T = require("../engine/three.module.min.js");
-const width = 256, height = 512, band = 56;
-const bands = { outerwear: 0, sleeves: 1, trousers: 2, wool: 3, quilted: 4, leather: 5, boot: 6, waxed: 7, knit: 8 };
+const width = 256, height = 576, band = 56;
+const bands = { outerwear: 0, sleeves: 1, trousers: 2, wool: 3, quilted: 4, leather: 5, boot: 6, waxed: 7, knit: 8, fleece: 9 };
 function clothV(pattern, y) {
     if (!pattern)
         return .995;
@@ -13771,6 +14218,7 @@ function materialGrain(page, x, y, angle) {
         case bands.quilted: return 1.2 * cross + 2.2 * Math.cos(y * .83 + .55 * Math.cos(angle * 2));
         case bands.waxed: return 1.4 * twill + 2.2 * Math.cos(angle * 21 - y * .42) * Math.sin(y * 1.1);
         case bands.knit: return 8.0 * Math.sin(x * Math.PI / 4) + 2.6 * Math.sin(y * Math.PI / 2) * Math.sin(x * Math.PI / 4);
+        case bands.fleece: return 4.1 * Math.sin(x*1.77+Math.cos(y*1.21)) * Math.cos(y*1.93+Math.sin(x*.65)) + 1.6 * Math.sin(angle*17+y*.91);
         case bands.leather:
         case bands.boot: return 1.7 * Math.sin(x * .91 + Math.sin(y * .78)) * Math.sin(y * .91 + Math.cos(x * .56));
         default: return 1.6 * cross + 1.1 * twill;
@@ -13838,13 +14286,13 @@ function wovenMaterial() {
             const weave = materialGrain(page, x, row, a);
             const faded = 4.2 * Math.sin(a * 3 + .3) * Math.sin(v * 19) + 3 * Math.sin(a * 11 + 8 * v);
             const pleat = page === bands.quilted ? 8 * Math.sin(v * 49 + .9 * Math.sin(a * 2)) ** 7 : 0;
-            const n = page > bands.knit ? 250 : T.MathUtils.clamp(Math.round(241 + light[i] + faded + weave + pleat + ((grain >>> 6) % 7 - 3)), 150, 255);
+            const n = page > bands.fleece ? 250 : T.MathUtils.clamp(Math.round(241 + light[i] + faded + weave + pleat + ((grain >>> 6) % 7 - 3)), 150, 255);
             const offset = i * 4;
             albedo[offset] = n;
             albedo[offset + 1] = n;
             albedo[offset + 2] = n;
             albedo[offset + 3] = 255;
-            if (page <= bands.knit)
+            if (page <= bands.fleece)
                 relief[i] = light[i] * .60 + weave * .85 + pleat * .55;
         }
     for (let y = 0; y < height; y++)
@@ -14011,9 +14459,10 @@ function faceInk(id, variant, theta, x, y, result) {
     const fuzz = (.93 + .065 * Math.sin(x * 1470 + y * 83) + .042 * Math.cos(y * 1290 + x * 86));
     const dark = stubble * (jaw * (1 - mouth) * (.86 + .11 * gauss(x / .032)) + .42 * temple) * fuzz * (.52 + .48 * forward);
     const years = facialAge(id, variant), old = T.MathUtils.smoothstep(years, .46, .97);
-    const bruising = years * gauss((side - .039) / .019) * gauss((y - .149) / .006) * forward;
+    const bruising = .61 * years * gauss((side - .039) / .022) * gauss((y - .149) / .008) * forward;
     const lines = .066 * old * gauss((side - .043) / .035) * gauss((y - .201) / .020) * Math.pow(.5 + .5 * Math.cos(y * 713 + x * 3.7), 5) * forward;
-    const mole = !variant && id === 1 ? .24 * gauss((x + .056) / .0028) * gauss((y - .119) / .0033) * forward : 0;
+    const mole = !variant && id === 1 ? .24 * gauss((x + .056) / .0028) * gauss((y - .119) / .0033) * forward
+        : !variant && id === 3 ? .21 * gauss((x - .042) / .0032) * gauss((y - .156) / .0031) * forward : 0;
     const wind = !variant && id === 3 ? .092 * exposed * forward : 0;
     const flush = .07 * gauss((side - .048 - .007 * asymmetry(id, variant)) / .027) * gauss((y - .132) / .021) * forward;
     return result.setRGB(1 - .46 * dark - .053 * bruising + red * .045 - lines - mole - wind * .32 + flush * .12, 1 - .54 * dark - .071 * bruising - red * .15 - lines - mole - wind - flush, 1 - .53 * dark - .031 * bruising - red * .067 - lines * .9 - mole * .9 - wind * .76 - flush * .63);
@@ -14219,6 +14668,9 @@ function makeHairMaterial(color, id, cut, variant) {
     const portrait = (0, human_complexion_js_1.complexion)(id).map.image;
     const dye = (0, human_complexion_js_1.skinTint)(variant).clone().convertLinearToSRGB();
     const natural = variant === 0;
+    const age = (0, human_head_shapes_js_1.facialAge)(id, variant);
+    const thinning = T.MathUtils.smoothstep(age,.61,.94) * (cut === 'part' || cut === 'crop' || cut === 'buzz' ? .70 : .26);
+    const scalp = [198*dye.r,151*dye.g,132*dye.b];
     const roots = [new T.Color('#322821'), new T.Color('#47372c'), new T.Color('#9b948a'), new T.Color('#352720')][id].convertLinearToSRGB();
     const short = cut === 'buzz' || cut === 'fade';
     const contrast = short ? .58 : id === 2 ? .83 : 1;
@@ -14241,11 +14693,13 @@ function makeHairMaterial(color, id, cut, variant) {
             const offset = 4 * (iy * portrait.width + ix);
             const shell = T.MathUtils.smoothstep(t, .014, extent);
             const tintStrength = natural ? 0 : T.MathUtils.smoothstep(py, rim - .003, rim + .028);
+            const parting = gauss((theta + .37 - .16*t) / (.09 + .22*t));
+            const bare = thinning * T.MathUtils.smoothstep(t,.28,.91) * (.25 + .75*parting) * (.52 + .48*grain);
             for (let c = 0; c < 3; c++) {
                 const channel = channels[c], raw = portrait.data[offset + c];
                 const matched = raw * T.MathUtils.lerp(dye[channel], ratios[c], tintStrength);
                 const groom = 255 * base[channel] * strand * nape + (5 - c) * shift;
-                pixels[at + c] = Math.min(255, T.MathUtils.lerp(matched, groom, shell));
+                pixels[at + c] = Math.min(255, T.MathUtils.lerp(matched, T.MathUtils.lerp(groom,scalp[c],bare), shell));
             }
             pixels[at + 3] = Math.round(255 * T.MathUtils.clamp(v - edge - .7 * grain, 0, 1));
         }
@@ -14260,7 +14714,7 @@ const hairlines = [[0, .220], [.23, .221], [.48, .222], [.66, .217], [.83, .207]
     [1.10, .189], [1.18, .167], [1.24, .155], [1.29, .166], [1.37, .174], [1.51, .178],
     [1.63, .176], [1.75, .171], [1.86, .162], [1.96, .148], [2.07, .128], [2.26, .116], [2.64, .108], [pi, .103]];
 const roleCuts = ['wave', 'knot', 'part', 'tail'];
-const residentCuts = ['crop', 'bob', 'curl', 'knot', 'buzz', 'tail', 'part', 'slick', 'curl', 'knot', 'buzz', 'bob', 'fade', 'slick', 'part', 'curl'];
+const { residentCuts } = require('./human-kits.js');
 const styles = {
     fade: { height: .009, rim: .005, crest: -.01, sweep: .23, wave: .0013 },
     part: { height: .016, rim: .007, crest: -.48, sweep: .66, wave: .0017 },
@@ -14301,7 +14755,9 @@ function hairline(id, variant, a) {
     return rim;
 }
 function hairForm(id, variant, a, t, hat) {
-    const cut = haircut(id, variant), style = styles[cut], rim = hairline(id, variant, a);
+    const cut = haircut(id, variant), style = styles[cut];
+    const coatClearance = .029+.021*T.MathUtils.smoothstep(Math.abs(a),1.38,2.55);
+    const rim = Math.max(hairline(id,variant,a),coatClearance);
     const y = rim + (.269 - rim) * Math.sin(t * pi * .5), p = (0, human_head_shapes_js_1.skull)(id, a, y, variant);
     const sideFade = (cut === 'wave' || cut === 'fade' || cut === 'buzz' || cut === 'crop') ? gauss((Math.abs(a) - 1.62) / 1.01) : 0;
     const crest = Math.sin(pi * t) ** .72;
@@ -14336,13 +14792,14 @@ function looseLocks(id, variant, cut, hat, color) {
     const b = new human_head_shapes_js_1.Surface(), ink = new T.Color(), base = new T.Color(color);
     const old = (0, human_head_shapes_js_1.facialAge)(id, variant), longer = cut === 'curl' || cut === 'bob';
     const across = cut === 'wave' || cut === 'crop' || cut === 'part' ? -.22 : .13;
-    const starts = hat && hat !== 'earband' ? [1.10, 1.32, 1.89] : [.32, .66, 1.06, 1.39, 2.00];
+    const starts = hat === 'knit' ? [.37,.63,1.10,1.32,1.89] : hat && hat !== 'earband' ? [1.10, 1.32, 1.89] : [.32, .66, 1.06, 1.39, 2.00];
     const sides = variant ? 4 : 6, rows = variant ? 4 : 5;
     for (const side of [-1, 1]) {
         for (let n = 0; n < starts.length; n++) {
             const theta = side * starts[n] + across * (n < 2 ? 1 : .28);
-            const y0 = hairline(id, variant, theta) + .023 + (n % 2) * .006;
-            const reach = (longer ? .032 : .020) + (n % 3) * .0035, bend = side * (.21 - .044 * n);
+            const fringe = hat === 'knit' && n < 2;
+            const y0 = fringe ? .201 : hairline(id, variant, theta) + .023 + (n % 2) * .006;
+            const reach = (fringe ? .025 : longer ? .032 : .020) + (n % 3) * .0035, bend = side * (.21 - .044 * n);
             const curl = cut === 'curl' ? .055 : .014;
             for (let row = 0; row <= rows; row++) {
                 const t = row / rows, a = theta + bend * t + curl * Math.sin(1.3 * Math.PI * t), y = y0 - reach * t;
@@ -14410,11 +14867,13 @@ function facialHair(id, variant, color) {
         }
     }
     if (full > .55) {
-        const n = 16;
+        const n = 16, shape = (variant || id) % 3;
         for (let j = 0; j <= 4; j++) {
             for (let i = 0; i <= n; i++) {
-                const theta = (i / n * 2 - 1) * .48, t = j / 4, arch = 1 - Math.abs(theta) / .51;
-                const y = .105 + .006 * arch + .002 * Math.sin(theta * 14) + t * (.0057 + .0015 * arch);
+                const extent = [.48, .57, .39][shape];
+                const theta = (i / n * 2 - 1) * extent, t = j / 4, arch = 1 - Math.abs(theta) / extent;
+                const tip = shape === 1 ? -.004 * (1 - arch) ** 2 : shape === 2 ? .0025 * (1 - arch) : 0;
+                const y = .105 + .006 * arch + tip + .002 * Math.sin(theta * 14) + t * (.0041 + (.0018 + shape * .0008) * arch);
                 const p = (0, human_head_shapes_js_1.skull)(id, theta, y, variant);
                 const thick = .0007 + full * .0022 * arch * Math.sin(t * Math.PI);
                 ink.copy(base).lerp(silverHair, .19 * old).multiplyScalar(.86 + .15 * arch);
@@ -14428,8 +14887,28 @@ function facialHair(id, variant, color) {
     result.name = full > .50 ? 'sculpted-beard-and-moustache' : 'textured-stubble';
     return result;
 }
-function hairSurface(role, id, variant, color) {
-    const b = new human_head_shapes_js_1.Surface(), cut = haircut(id, variant), hat = (0, human_headwear_js_1.wearableHeadwear)(role, variant)?.cut;
+function plait(color) {
+    const surface = new human_head_shapes_js_1.Surface(), ink = new T.Color(color), shade = new T.Color();
+    // Three interwoven strands taper to a bound end above the coat collar.
+    for (let strand = 0; strand < 3; strand++) {
+        for (let row = 0; row <= 20; row++) {
+            const t = row / 20, a = t * Math.PI * 5 + strand * 2 * Math.PI / 3;
+            const r = .009 - .0045 * t, x = Math.sin(a) * r + .026 * t;
+            const z = .102 + .022 * Math.sin(Math.PI * t) + Math.cos(a) * r * .64;
+            for (let col = 0; col <= 6; col++) {
+                const turn = col * Math.PI / 3;
+                shade.copy(ink).multiplyScalar(.84 + .23 * (.5 + .5 * Math.cos(turn + a)));
+                const k = surface.vertex(x + r * Math.cos(turn), .177 - .116 * t, z + r * Math.sin(turn), col / 6, t, shade);
+                if (row && col) surface.quad(k - 8, k - 1, k, k - 7, true);
+            }
+        }
+    }
+    const braid = new T.Mesh(surface.build(), lockMaterial);
+    braid.name = 'winter-plait';
+    return braid;
+}
+function hairSurface(role, id, variant, color, indoor, kit) {
+    const b = new human_head_shapes_js_1.Surface(), cut = haircut(id, variant), hat = indoor ? undefined : (0, human_headwear_js_1.wearableHeadwear)(role, variant, kit)?.cut;
     const covered = hat && hat !== 'earband', lead = role !== 'resident', rows = covered ? 8 : lead ? 15 : 10, cols = covered ? 42 : lead ? 68 : 46;
     for (let j = 0; j <= rows; j++)
         for (let i = 0; i <= cols; i++) {
@@ -14443,7 +14922,9 @@ function hairSurface(role, id, variant, color) {
     const locks = looseLocks(id, variant, cut, hat, color);
     if (locks)
         hair.add(locks);
-    if (cut === 'knot' || cut === 'tail') {
+    if (role === 'resident' && variant === 10) {
+        hair.add(plait(color));
+    } else if (cut === 'knot' || cut === 'tail') {
         const pinned = cut === 'knot', knot = new human_head_shapes_js_1.Surface(), cols = 20, rows = 14;
         for (let j = 0; j <= rows; j++)
             for (let i = 0; i <= cols; i++) {
@@ -14529,7 +15010,8 @@ function neckSurface(id, variant) {
             const fold = fit.old * Math.max(0, f) * (.003 * gauss((y - .010) / .012) + .0015 * gauss((y - .039) / .009));
             const shape = 1 - T.MathUtils.smoothstep(Math.abs(y - .016), .063, .091);
             const x = s * (w + tendon) * T.MathUtils.lerp(1, fit.width, shape), z = c - f * (d * T.MathUtils.lerp(1, fit.depth, shape) + tendon + larynx + fold);
-            const shade = 1 - fit.old * Math.max(0, f) * .14 * gauss((y - .024) / .008);
+            const collarShade = .12 * (1 - T.MathUtils.smoothstep(y,-.05,.014)) * (.88 - .12*f);
+            const shade = 1 - collarShade - fit.old * Math.max(0, f) * .14 * gauss((y - .024) / .008);
             ink.setRGB(shade, shade * (1 - .02 * fit.old), shade);
             const k = b.vertex(x, y + .0034 * Math.max(0, -f) * gauss((y - .054) / .036), z, i / n, (.11 - y) / .15, ink);
             if (i && j)
@@ -14541,24 +15023,39 @@ function neckSurface(id, variant) {
     neck.name = 'cervical-muscles';
     return neck;
 }
-function humanHead(role, variant = 0, skin = '#be8f76', hair) {
+function humanHead(role, variant = 0, skin = '#be8f76', hair, indoor = false, kit) {
     const id = (0, human_head_shapes_js_1.identity)(role, variant), v = (0, human_head_shapes_js_1.faceVariant)(role, variant);
     const tone = role === 'courier' ? '#483b34' : role === 'resident' && hair ? hair : ['#322821', '#47372c', '#9b948a', '#38251e'][id];
-    const key = [role, v, skin, tone].join('/');
+    const key = [role, v, skin, tone, indoor, kit].join('/');
     let template = templates.get(key);
     if (!template) {
         const material = (0, human_complexion_js_1.complexion)(id, false, v, true).clone();
         material.vertexColors = true;
-        const head = new T.Mesh((0, human_head_shapes_js_1.facialGeometry)(id, v, role === 'resident' ? 'street' : 'close'), material);
+        const geometry = (0, human_head_shapes_js_1.facialGeometry)(id, v, role === 'resident' ? 'street' : 'close');
+        if (!indoor) {
+            const positions = geometry.getAttribute('position'), colors = geometry.getAttribute('color');
+            const visor = (0, human_headwear_js_1.wearableHeadwear)(role, v, kit)?.cut;
+            if (colors) for (let i = 0; i < colors.count; i++) {
+                const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+                if (z > -.045) continue;
+                const cheek = gauss((Math.abs(x) - .049) / .024) * gauss((y - .121) / .018);
+                const nose = gauss(x / .016) * gauss((y - .121) / .013);
+                const lips = gauss(x / .023) * gauss((y - .096) / .0065);
+                const flush = .12 * cheek + .16 * nose + (role === 'mechanic' || role === 'courier' ? .17 * lips : 0);
+                const shade = visor ? 1 - .12 * gauss((y - .19) / .019) * gauss(x / .078) : 1;
+                colors.setXYZ(i, shade * colors.getX(i) * (1 + flush * .38), shade * colors.getY(i) * (1 - flush), shade * colors.getZ(i) * (1 - flush * .75));
+            }
+        }
+        const head = new T.Mesh(geometry, material);
         head.name = 'anatomical-face';
         head.userData.faceStructure = id;
         const size = (0, human_head_shapes_js_1.headScale)(role, v);
         head.scale.set(size.x, size.y, size.z);
-        head.add(neckSurface(id, v), earSurface(id, v), hairSurface(role, id, v, tone));
+        head.add(neckSurface(id, v), earSurface(id, v), hairSurface(role, id, v, tone, indoor, kit));
         const beard = facialHair(id, v, tone);
         if (beard)
             head.add(beard);
-        const accessories = (0, human_headwear_js_1.workAccessories)(role, id, v);
+        const accessories = (0, human_headwear_js_1.workAccessories)(role, id, v, indoor, kit);
         if (accessories)
             head.add(accessories);
         template = head;
@@ -14594,7 +15091,10 @@ const hats = {
 };
 const serviceCap = { cut: 'flat', main: '#58656f', trim: '#35454f', badge: '#c0a787' };
 const messengerCap = { cut: 'knit', main: '#745c3e', trim: '#534431', badge: '#daba7a' };
-function wearableHeadwear(role, variant) {
+const sportCap = { cut:'knit', slim:true, main:'#445969', trim:'#394b63', badge:'#afbfbb' };
+const uniformHats = { electric: hats[5], freight: hats[10], guard: serviceCap, station: hats[0], post: hats[4], sport: sportCap };
+function wearableHeadwear(role, variant, kit) {
+    if (uniformHats[kit]) return uniformHats[kit];
     return role === 'dispatcher' ? serviceCap : role === 'courier' ? messengerCap : role === 'resident' ? hats[variant - 1] : undefined;
 }
 const threads = new Map();
@@ -14624,9 +15124,9 @@ function addCrown(surface, hat, id, variant, detail) {
     const n = detail ? 36 : 12;
     const main = new T.Color(hat.main), trim = new T.Color(hat.trim), shade = new T.Color();
     const knitted = hat.cut === 'knit', flare = hat.cut === 'earflap', rail = hat.cut === 'rail', shell = hat.cut === 'shell';
-    const width = flare ? .106 : rail ? .098 : shell ? .095 : .090;
+    const width = flare ? .106 : rail ? .098 : shell ? .095 : hat.slim ? .085 : .090;
     const from = flare ? .171 : rail ? .177 : shell ? .177 : knitted ? .179 : .204;
-    const peak = flare ? .298 : rail ? .279 : shell ? .286 : knitted ? .288 : .279;
+    const peak = flare ? .298 : rail ? .279 : shell ? .286 : hat.slim ? .276 : knitted ? .288 : .279;
     const profile = [
         { y: from - .002, w: width - .012, d: .097, z: .010, lower: flare ? .052 : 0, front: .012, color: hat.trim },
         { y: from + .007, w: width - .005, d: .106, z: .009, lower: flare ? .046 : 0, front: .010, color: hat.trim },
@@ -14712,8 +15212,8 @@ function addInsignia(surface, hat) {
     if (hat.cut === 'rail' || hat.cut === 'shell')
         square(x - .006, x + .006, y - .0012, y + .0016, -.1141, hat.main);
 }
-function headwearGeometry(role, id, variant, detail = true) {
-    const hat = wearableHeadwear(role, variant);
+function headwearGeometry(role, id, variant, detail = true, kit) {
+    const hat = wearableHeadwear(role, variant, kit);
     if (!hat)
         return;
     const surface = new human_head_shapes_js_1.Surface();
@@ -14793,11 +15293,11 @@ function spectacles(id, variant, design, name) {
     frames.add(rims, lenses);
     return frames;
 }
-function workAccessories(role, id, variant) {
-    const hat = wearableHeadwear(role, variant);
+function workAccessories(role, id, variant, indoor, kit) {
+    const hat = !indoor && wearableHeadwear(role, variant, kit);
     const residentGlasses = role === 'resident' ? glassesByVariant[variant] : undefined;
     if (hat) {
-        const geometry = headwearGeometry(role, id, variant);
+        const geometry = headwearGeometry(role, id, variant, true, kit);
         const material = hat.cut === 'shell' ? new T.MeshLambertMaterial({ vertexColors: true }) : threadTrim(undefined, hat.cut === 'earflap');
         const cap = new T.Mesh(geometry, material);
         cap.name = 'headwear-' + hat.cut;
@@ -14863,6 +15363,8 @@ function workAccessories(role, id, variant) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.civilians = exports.jobs = void 0;
 exports.streetWardrobe = streetWardrobe;
+exports.residentCuts = ['crop', 'bob', 'curl', 'knot', 'buzz', 'tail', 'part', 'slick', 'curl', 'knot', 'buzz', 'bob', 'fade', 'slick', 'part', 'curl'];
+exports.streetUniform = id => regionalOutfits[id];
 exports.addKit = addKit;
 exports.jobs = {
     hero: { cut: 'field', kit: 'courier', main: '#705447', shade: '#503e39', accent: '#c7a36b', shirt: '#c2cbc7', pants: '#89867b', scale: 1, build: .16 },
@@ -14872,6 +15374,11 @@ exports.jobs = {
     courier: { cut: 'quilted', kit: 'messenger', scarf: '#8a7566', main: '#667564', shade: '#3e4941', accent: '#c1a37b', shirt: '#836e57', pants: '#393d3e', scale: 1.025, build: -.56 }
 };
 const heroJacket = exports.jobs.hero;
+exports.courierCanvas = { body: '#46595b', reinforcement: '#2e3b42', flap: '#a77853', tape: '#f0d6a5' };
+exports.courierBackStripes = [
+    [[.067, .091, .353], [.098, .122, .384], [.133, .156, .418]],
+    [[.109, .133, .353], [.140, .164, .384], [.174, .195, .418]]
+];
 exports.heroCoats = [
     { name: 'Табачная куртка', dyes: [heroJacket.main, heroJacket.shade, heroJacket.accent] },
     { name: 'Еловая куртка', dyes: ['#477a72', '#365b53', '#c4c892'] },
@@ -14887,13 +15394,13 @@ exports.civilians = [
     { ...polar, scarf: '#c4aa91', main: '#725765', shade: '#51404e', accent: '#c5a6a0', shirt: '#a98b8b', pants: '#44494e', scale: .954, build: -.19, hemOffset: -.096, gait: 'commuter' },
     { ...transit, openKnit: true, main: '#456d69', shade: '#344f50', accent: '#b69c76', shirt: '#c8bca5', pants: '#434c59', scale: .992, build: -.53, bootColor: '#a39f89' },
     { ...site, main: '#ac843f', shade: '#674b35', accent: '#dfca85', shirt: '#5a543e', pants: '#424557', scale: 1.071, build: .53 },
-    { ...commuter, main: '#605e58', shade: '#3e4242', accent: '#bf863f', shirt: '#a58663', pants: '#454446', scale: .967, build: .19, hemOffset: .065, gait: 'careful' },
+    { ...commuter, main: '#686461', shade: '#434342', accent: '#b58956', shirt: '#a58663', pants: '#454446', scale: .967, build: .19, hemOffset: .065, gait: 'careful' },
     { ...transit, main: '#49676e', shade: '#313d52', accent: '#83afa6', shirt: '#5d6b75', pants: '#728184', scale: 1.021, build: -.45, gait: 'courier' },
     { ...canal, main: '#617266', shade: '#455549', accent: '#b8a37f', shirt: '#7b6d61', pants: '#455052', scale: .992, build: .36 },
-    { ...polar, main: '#5b657c', shade: '#3b4758', accent: '#ccc4a8', shirt: '#b2a080', pants: '#454b59', scale: .933, build: .18 },
+    { ...polar, main: '#495d72', shade: '#35424f', accent: '#bcb7a6', shirt: '#b2a080', pants: '#454b59', scale: .933, build: .18 },
     { ...site, workJacket: true, main: '#546979', shade: '#394b57', accent: '#bb9875', shirt: '#a76e54', pants: '#52574f', scale: 1.018, build: .77, legEase: .11, hemOffset: -.028 },
     { ...transit, openKnit: true, main: '#784c54', shade: '#573b44', accent: '#c7ad8c', shirt: '#c3b7a2', pants: '#404853', scale: 1.031, build: -.24 },
-    { ...rail, main: '#65535a', shade: '#4d4148', accent: '#ceb17e', shirt: '#756b64', pants: '#504649', scale: .982, build: .55 },
+    { ...rail, shearling:true, main: '#756055', shade: '#504740', accent: '#ceb17e', shirt: '#756b64', pants: '#504649', scale: .982, build: .55 },
     { ...commuter, scarf: '#c8b18c', main: '#77616b', shade: '#4d454d', accent: '#cd9f8b', shirt: '#baa495', pants: '#484350', scale: .920, build: .24, hemOffset: -.035, posture: .043, bootColor: '#8c6552' },
     { ...polar, main: '#5c6850', shade: '#454c38', accent: '#b7b185', shirt: '#6f6545', pants: '#444c43', scale: 1.050, build: .70, legEase: .09, gait: 'worker' }
 ];
@@ -14908,6 +15415,32 @@ const outerWardrobe = {
     mill: [14, 12]
 };
 const streetOrder = [0, 3, 4, 5, 1, 8, 2, 7, 6, 10, 9, 12, 11, 13, 14];
+const regionalOutfits = {
+    'region-water-walker-0':'angler', 'region-radio-walker-2':'radioFan',
+    'region-cargo-walker-0':'customs', 'region-mill-walker-2':'garageVisitor'
+};
+// Fittings are selected by the scene. Face, height and build still come from the resident.
+exports.uniforms = {
+    tram: { cut: 'workwear', kit: 'station', main: '#475c61', shade: '#2e4144', shirt: '#b4c6c6', accent: '#bd9e66' },
+    cleaner: { cut: 'quilted', kit: 'worksite', main: '#546d70', shade: '#364f56', shirt: '#8a9c94', accent: '#d6c291', reflective: '#d9d9bb' },
+    road: { cut: 'workwear', kit: 'worksite', main: '#ae7750', shade: '#725547', shirt: '#65767d', accent: '#e6b85b', reflective: '#dedfc6' },
+    railDriver: { cut: 'workwear', kit: 'rail', main: '#526471', shade: '#374754', shirt: '#a8a99c', accent: '#b4a57c' },
+    teacher: { indoor: true, cut: 'windbreaker', kit: 'cardigan', main: '#706969', shade: '#504b51', shirt: '#d0bba6', accent: '#b79d7f' },
+    musician: { indoor: true, cut: 'windbreaker', kit: 'stage', main: '#3e4654', shade: '#2e3440', shirt: '#d9ceba', accent: '#aa685a' },
+    home: { indoor: true, cut: 'windbreaker', kit: 'cardigan', main: '#78827b', shade: '#5d6965', shirt: '#ccbdaa', accent: '#a89f84' },
+    security: { cut: 'workwear', kit: 'guard', main: '#424f62', shade: '#303846', shirt: '#7f8890', accent: '#b1c1c1' },
+    electric: { cut: 'workwear', kit: 'electric', main: '#486176', shade: '#354552', shirt: '#9a9585', accent: '#e0ba72' },
+    freight: { cut: 'workwear', kit: 'freight', main: '#68746c', shade: '#45534f', shirt: '#9e9d87', accent: '#e5b275' },
+    post: { cut: 'quilted', kit: 'post', main: '#465e81', shade: '#344768', shirt: '#9aaec1', accent: '#dfc781' },
+    hydro: { cut: 'waxed', kit: 'canal', main: '#74847a', shade: '#465953', shirt: '#85958a', accent: '#d0b572', bootColor: '#424e4b' },
+    station: { cut: 'wool', kit: 'station', main: '#455e70', shade: '#344957', shirt: '#9aafa7', accent: '#c3b38a' },
+    arena: { cut: 'windbreaker', kit: 'sport', main: '#496b82', shade: '#354858', shirt: '#c4d3cc', accent: '#d6a76d' },
+    angler: { cut:'waxed',kit:'canal', fishing:true,main:'#707550',shade:'#444c39',shirt:'#81745f',accent:'#bead78',bootColor:'#3f4d44' },
+    radioFan: { cut:'quilted',kit:'radioFan',main:'#7a6b59',shade:'#524e45',shirt:'#ae9d83',accent:'#a5aa92' },
+    customs: { cut:'wool',kit:'guard',main:'#405c54',shade:'#344641',shirt:'#a2b6b0',accent:'#bab28d' },
+    garageVisitor: { cut:'workwear',kit:'transit',vest:true,main:'#6e7875',shade:'#4c5553',shirt:'#b2a583',accent:'#98815e' },
+    nightCourier: { cut:'quilted',kit:'messenger',backpack:true,main:'#465968',shade:'#363f50',shirt:'#95846c',accent:'#d1bd84',reflective:'#c8d4c3' }
+};
 const regularWardrobe = {
     'shop-0': 4, 'shop-1': 5, 'shop-2': 6, 'pass-07': 7, 'pass-12': 8, 'pass-07m': 9,
     'pass-shift': 10, 'pass-shiftm': 11, 'call-cab-canal': 12, 'call-cab-port': 13, 'call-cab-north': 14, 'call-cab-cargo': 0
@@ -14946,7 +15479,81 @@ function addKit(surface, style, point, shoulder) {
             [y + height * .5, width * .80, depth * .67, depth * .67, x, z]
         ], color, 0, 9, .63, undefined, true);
     }
+    if (kit === 'guard' || kit === 'freight' || kit === 'electric') {
+        for (const back of [false,true])
+            patch([[.050,-.139,.139],[.074,-.142,.142]],'#43413b',back,.020);
+        for (const y of [.051,.074]) line([[-.021,y],[.022,y]],.004,'#a4a195',false,.027);
+        for (const x of [-.021,.022]) line([[x,.051],[x,.074]],.004,'#a4a195',false,.027);
+        if (kit === 'electric') {
+            line([[-.113,.067],[-.124,.052],[-.115,.035],[-.102,.041],[-.103,.058],[-.113,.067]],.004,'#a89e84',false,.037);
+            for (const x of [-.113,-.102]) line([[x,.042],[x-.002,.012],[x+.007,.016]],.004,'#aaa591',false,.037);
+        }
+        if (kit === 'guard') {
+            pouch(.125,.085,-.108,.019,.088,.020,'#383e3f');
+            pouch(.125,.137,-.108,.024,.024,.024,'#797f77');
+            line([[.102,.094],[.144,.094]],.011,shade,false,.033);
+        }
+    }
+    if (kit === 'station') {
+        patch([[.305,.050,.102],[.329,.050,.104]],'#866c53',false,.018);
+        line([[.054,.326],[.102,.326]],.004,'#c6bda7',false,.023);
+    }
     switch (kit) {
+        case 'radioFan':
+            line([[-.11,.461],[-.045,.329],[.103,.138]],.015,'#6c5747',false,.026);
+            pouch(.116,.117,-.148,.083,.10,.036,'#484e49');
+            pouch(.089,.23,-.149,.003,.145,.004,'#969e96');
+            patch([[.119,.053,.166],[.145,.053,.166]],'#b3a686',false,.044);
+            for(let i=0;i<4;i++) line([[.066,.080+i*.008],[.153,.080+i*.008]],.0025,'#858478',false,.047);
+            break;
+        case 'cardigan':
+        case 'stage':
+            for (const s of [-1, 1]) {
+                line([[s * .069, .465], [s * .049, .352], [0, .263]], kit === 'stage' ? .020 : .013, shade, false, .021);
+                line([[s * .07, .159], [s * .143, .162]], .010, shade, false, .015);
+            }
+            if (kit === 'stage') {
+                patch([[.315, .062, .115], [.339, .065, .106], [.349, .083, .089]], accent, false, .025);
+                line([[0, .446], [.004, .389], [0, .348]], .020, accent, false, .025);
+            } else for (const y of [.14, .19, .24])
+                line([[.006, y], [.013, y + .002]], .008, accent, false, .016);
+            break;
+        case 'electric':
+        case 'freight':
+        case 'guard':
+        case 'post':
+        case 'station':
+            for (const s of [-1, 1]) {
+                patch([[.241, s * .045, s * .13], [.301, s * .042, s * .134]], shade, false, .015);
+                line([[s * .042, .303], [s * .137, .299]], .012, accent, false, .022);
+            }
+            if (kit === 'post') {
+                line([[-.131,.421],[-.072,.318],[.063,.167],[.145,.082]],.023,'#665748',false,.024);
+                pouch(.143,.065,-.126,.122,.159,.055,'#7a6954');
+                line([[.077,.302],[.106,.288],[.131,.302]],.007,accent,false,.024);
+            } else if (kit === 'station' || kit === 'guard') {
+                line([[-.06, .47], [.021, .278], [.071, .454]], .006, '#353a40', false, .022);
+                patch([[.224, -.010, .057], [.274, -.011, .056]], '#d8d9c8', false, .027);
+                line([[.005, .255], [.044, .255]], .005, accent, false, .032);
+            } else {
+                pouch(.118, .062, -.126, .066, .106, .038, shade);
+                for (const x of [.097, .121, .144])
+                    line([[x, .093], [x - .006, .157]], .010, accent, false, .036);
+                if (kit === 'electric') {
+                    pouch(-.137,.066,-.112,.059,.142,.036,'#615b48');
+                    for (const x of [-.151,-.127])
+                        line([[x,.112],[x+.004,.167]],.009,'#ba915c',false,.036);
+                    for (const x of [.049,.073])
+                        line([[x,.084],[x+.004,.078],[x+.014,.086],[x+.014,.098]],.005,'#797363',false,.025);
+                }
+            }
+            break;
+        case 'sport':
+            for (const s of [-1, 1]) {
+                line([[s * .17, .405], [s * .114, .349], [s * .063, .337]], .018, accent, false, .016);
+                line([[s * .17, .375], [s * .114, .319], [s * .063, .307]], .009, shirt, false, .015);
+            }
+            break;
         case 'courier':
             patch([[.247, -.162, -.062], [.291, -.171, -.067], [.326, -.171, -.070], [.349, -.157, -.075]], (0, human_cloth_js_1.tint)(main, .76), true, .008, 1);
             patch([[.210, .021, .079], [.246, .046, .135], [.307, .066, .163], [.359, .077, .156], [.400, .075, .143]], '#626454', false, .018);
@@ -14963,6 +15570,8 @@ function addKit(surface, style, point, shoulder) {
             line([[.050, .155], [.098, .158], [.140, .166]], .012, accent, true, .046);
             break;
         case 'repair':
+            patch([[.307,.032,.093],[.343,.033,.094]], '#d8cfaa', false, .034);
+            line([[.045,.329],[.082,.329]], .004, '#496269', false, .040);
             patch([[.097, -.130, .133], [.127, -.142, .145], [.276, -.112, .104], [.316, -.082, .083]], '#3b4945', false, .013);
             line([[-.088, .291], [-.099, .355], [-.109, .428], [-.097, .468]], .022, '#aaa184', false, .016);
             line([[.075, .294], [.088, .365], [.103, .425], [.095, .463]], .020, '#aaa184', false, .016);
@@ -15006,6 +15615,15 @@ function addKit(surface, style, point, shoulder) {
             const rust = style.scarf ?? shirt;
             surface.loft([[.477, .092, .090, .080, 0, .006], [.502, .085, .082, .075, 0, .003], [.526, .076, .071, .069, 0, .002], [.543, .071, .066, .067, 0, .001]], (0, human_cloth_js_1.tint)(rust, .90), 0, 18, .96, (p, a) => { p[1] += .016 * Math.sin(a - .4); p[2] += .006 * Math.cos(a * 3); }, false);
             patch([[.187, -.042, .026], [.284, -.052, .030], [.377, -.055, .052], [.453, -.063, .067], [.488, -.071, .063]], rust, false, .033);
+            if (style.scarf) {
+                for (let i = 0; i < 6; i++) {
+                    const y = .219 + i * .032;
+                    line([[-.039, y], [.028, y+.006]], .007, shade, false, .039);
+                    line([[-.039, y+.007], [.028, y+.013]], .0025, accent, false, .041);
+                }
+                for (const x of [-.025, .009])
+                    line([[x,.208],[x-.002,.313],[x+.007,.39]],.004,accent,false,.040);
+            }
             for (let n = 0; n < 4; n++) {
                 const x = -.039 + n * .019;
                 line([[x, .184], [x - .004, .200], [x + .001, .219]], .004, (0, human_cloth_js_1.tint)(accent, .84), false, .039);
@@ -15028,6 +15646,11 @@ function addKit(surface, style, point, shoulder) {
                 const edge = (0, human_cloth_js_1.tint)(style.scarf, .72);
                 patch([[.235, .036, .088], [.253, .030, .093], [.342, .009, .076], [.414, -.005, .065], [.481, -.034, .062]], style.scarf, false, .014);
                 patch([[.245, .032, .090], [.253, .030, .092]], edge, false, .018);
+                for (let rib=0; rib<7; rib++) {
+                    const dx = rib*.007;
+                    line([[.038+dx,.255],[.022+dx,.337],[.004+dx,.403],[-.009+dx,.459]],.0018,
+                        (0,human_cloth_js_1.tint)(style.scarf,rib%2?1.14:.88),false,.022);
+                }
                 const wrap = (p, a) => { p[1] += .019 * Math.cos(a) - .012 * Math.max(0, -Math.sin(a)); };
                 surface.loft([[.453, .104, .096, .096], [.473, .119, .106, .102], [.496, .099, .095, .089],
                     [.512, .105, .092, .086], [.538, .084, .073, .076], [.543, .064, .056, .061]], style.scarf, 0, 22, .86, wrap);
@@ -15044,6 +15667,13 @@ function addKit(surface, style, point, shoulder) {
             }
             break;
         case 'canal':
+            if (style.fishing) {
+                for (const side of [-1,1]) {
+                    line([[side*.112,.469],[side*.106,.351],[side*.098,.254]],.022,'#58604a',false,.028);
+                    pouch(side*.117,.144,-.133,.043,.068,.027,'#747658');
+                }
+                line([[.086,.267],[.111,.267]],.009,'#aaa585',false,.036);
+            }
             surface.loft([[.450, .128, .106, .093, 0, .008], [.481, .104, .092, .092, 0, .006], [.511, .091, .074, .081, 0, .006]], accent, 0, 20, .75, (p, a) => { p[1] -= .014 * Math.max(0, -Math.sin(a)); p[2] += .005 * Math.cos(a * 5); }, false);
             for (const side of [-1, 1]) {
                 patch([[.105, side * .080 - .050, side * .080 + .050], [.121, side * .080 - .055, side * .080 + .055], [.204, side * .080 - .050, side * .080 + .050]], (0, human_cloth_js_1.tint)(main, .79), false, .010);
@@ -15212,18 +15842,23 @@ const human_kits_js_1 = require("./human-kits.js");
 const { ageFor } = require('./human-head-shapes.js');
 const reflectorMaterial = new T.MeshPhongMaterial({
     vertexColors: true, specular: '#e9e5d2', shininess: 39,
-    emissive: '#a3a28b', emissiveIntensity: .08
+    emissive: '#000000'
 });
 const complexions = [
     ['#be8f76', '#443530'], ['#c6997b', '#493632'], ['#bc937b', '#62615b'], ['#b88366', '#352c2e'],
     ['#a9775e', '#49392e'], ['#d4a487', '#675047'], ['#b08269', '#41322c'], ['#9d715d', '#352f2c'],
     ['#d2a58c', '#695852'], ['#bc8e73', '#38332d'], ['#a3735f', '#433937'], ['#c5957b', '#4d3b34']
 ];
-function appearance(role, variant) {
+function appearance(role, variant, uniform) {
     const n = Math.abs(variant) % human_kits_js_1.civilians.length;
-    const style = role === 'resident' ? human_kits_js_1.civilians[n] : human_kits_js_1.jobs[role];
+    const base = role === 'resident' ? human_kits_js_1.civilians[n] : human_kits_js_1.jobs[role];
+    const outfit = human_kits_js_1.uniforms[uniform];
+    const style = outfit ? { ...base, headKit: outfit.kit, backpack: false, openKnit: !!outfit.indoor,
+        workJacket: false, scarf: undefined, reflective: undefined, hemOffset: 0, ...outfit } : base;
     const skinIndex = role === 'hero' ? 0 : role === 'vendor' ? 1 : role === 'dispatcher' ? 2 : role === 'mechanic' ? 3 : role === 'courier' ? 7 : 4 + (n * 5) % 8;
-    const [skin, hair] = complexions[skinIndex], { main, shade, accent, shirt, pants, cut, scale, build } = style;
+    const [skin, hair] = complexions[skinIndex], { main, shade, accent, shirt, cut, scale, build } = style;
+    const skirt = role === 'resident' && ((uniform === 'teacher' && n % 2 === 1) || (!uniform && n === 13));
+    const pants = skirt ? '#4e494c' : style.pants;
     const feminine = role === 'vendor' || role === 'mechanic' || (role === 'resident' && n % 2 === 1);
     const thick = build > .50, long = cut === 'wool' || cut === 'waxed', parka = cut === 'quilted';
     const shoulderWidth = role === 'hero' ? .202 : role === 'dispatcher' ? .202 : (feminine ? .165 : .186) + build * .024;
@@ -15235,12 +15870,14 @@ function appearance(role, variant) {
     const depth = (feminine ? .120 : .131) + build * .023;
     const variantId = role === 'resident' ? n : ['hero', 'vendor', 'dispatcher', 'mechanic', 'courier'].indexOf(role) + 15;
     const pocketSide = variantId % 2 ? -1 : 1, pocketLoad = [.016, .009, 0, .012, .005][variantId % 5];
-    return { look: { main, shade, accent, shirt, pants, skin, hair }, style, build, shoulderWidth, hipWidth, waist, acrossHip, chest, depth, scale, feminine, thick, long, parka, cut,
-        variant: variantId, age: ageFor(role, n), pocketSide, pocketLoad, packStraps: style.kit === 'transit' || style.backpack };
+    const neckLift = role === 'resident' ? [-.009,.004,.012,0,-.005][n % 5] : 0;
+    return { look: { main, shade, accent, shirt, pants, skin, hair }, style, skirt, build, shoulderWidth, hipWidth, waist, acrossHip, chest, depth, scale, feminine, thick, long, parka, cut,
+        variant: variantId, age: ageFor(role, n), neckLift, pocketSide, pocketLoad, packStraps: style.kit === 'transit' || style.backpack };
 }
 function coatLength(role, fit) {
     const { cut, style } = fit;
     const offset = style.hemOffset ?? 0;
+    if (fit.style.kit === 'station' && cut === 'wool') return -.177;
     if (cut === 'wool')
         return (style.kit === 'commuter' ? -.313 : -.296) + offset;
     if (cut === 'waxed')
@@ -15254,7 +15891,7 @@ function coatLength(role, fit) {
 function limbFit(role, fit) {
     const { cut, feminine, build } = fit, utility = cut === 'workwear' || role === 'hero', trim = cut === 'windbreaker';
     return { arm: (feminine ? .91 : 1) + build * .086 + (cut === 'quilted' ? .08 : cut === 'wool' ? .035 : trim ? -.025 : 0),
-        leg: (feminine ? .93 : 1) + build * .09 + (utility ? .045 : trim ? -.045 : 0) + (fit.style.legEase ?? 0) };
+        leg: (feminine ? .93 : 1) + build * .09 + (utility ? .045 : trim ? -.045 : 0) + (fit.style.legEase ?? 0) - (fit.skirt ? .10 : 0) };
 }
 function foldedHood(surface, fit) {
     const { main, shade, shirt } = fit.look;
@@ -15306,6 +15943,11 @@ function personalGear(role, fit, point) {
     const attach = role === 'dispatcher' ? [.093, .284] : role === 'hero' || role === 'courier' ? [-.112, .243] : [fit.pocketSide * .117, .330];
     const [x, y, z] = point(...attach, .015);
     if (role === 'dispatcher') {
+        const [rx,ry,rz]=point(-.11,.369,.021);
+        mesh.box(rx,ry,rz,.053,.080,.026,'#424b49');
+        mesh.rod([rx-.017,ry+.038,rz],[rx-.023,ry+.101,rz],.0036,'#515a53');
+        for (const dy of [-.013,-.005,.003,.011])
+            mesh.box(rx,ry+dy,rz-.014,.036,.0025,.004,'#6d746b');
         mesh.box(x, y + .008, z, .018, .020, .012, '#4b5559');
         const cord = Array.from({ length: 26 }, (_, i) => [x + Math.sin(i * .87) * .006, y - i * .0025, z - .008 + Math.cos(i * .87) * .004]);
         for (let i = 1; i < cord.length; i++)
@@ -15354,12 +15996,15 @@ function upperBody(role, fit) {
             ring[2] += fill;
             ring[3] += fill * 1.12;
         }
-    const textile = cut === 'wool' || fit.style.openKnit ? 'wool' : cut === 'quilted' || cut === 'waxed' ? cut : 'outerwear';
+    const fleece = fit.style.kit === 'transit' && !fit.style.openKnit && fit.variant % 2 === 1;
+    const textile = fleece ? 'fleece' : cut === 'wool' || fit.style.openKnit ? 'wool' : cut === 'quilted' || cut === 'waxed' ? cut : 'outerwear';
     const surface = new human_cloth_js_1.Surface(textile), tail = new human_cloth_js_1.Surface(textile), strap = new human_cloth_js_1.Surface('leather'), flap = new human_cloth_js_1.Surface('leather');
     const { point, atAngle, armhole, sculpt, light, cut: cutSocket } = (0, human_sleeve_js_1.tailor)(shell, cut, fit);
+    let fur;
     const finish = name => {
         const torso = surface.mesh(name);
         torso.add(collarLining(fit), personalGear(role, fit, point));
+        if (fur) torso.add(fur);
         return torso;
     };
     if (hero) {
@@ -15371,6 +16016,18 @@ function upperBody(role, fit) {
     surface.loft([[.514, .071, .067, .077, 0, .008], [.522, .061, .053, .063, 0, .009], [.519, .055, .047, .056, 0, .009]], l.shirt, 0, 28, .95, (p, a) => { p[1] -= .003 * Math.max(0, -Math.sin(a)); });
     if (parka && !fit.style.scarf)
         foldedHood(surface, fit);
+    if (fit.style.shearling) {
+        const rim = [[.444,.135,.103,.129],[.465,.144,.111,.134],[.487,.128,.103,.119],[.507,.096,.077,.086]];
+        const pile = new human_cloth_js_1.Surface('fleece');
+        pile.loft(rim,'#c4ad87',0,44,.92,(p,a,j) => {
+            p[1] -= .027 * Math.max(0,-Math.sin(a)) * (1-j/4);
+            p[2] += .003 * Math.sin(a*14);
+        },true);
+        fur=pile.mesh('shearling-collar');
+        fur.material=fur.material.clone();
+        fur.material.specular.setHex(0x0b0907);
+        fur.material.shininess=4;
+    }
     for (const side of parka ? [] : [-1, 1]) {
         const sections = [];
         for (let j = 0; j <= 15; j++) {
@@ -15389,6 +16046,15 @@ function upperBody(role, fit) {
         }
     }
     const end = coatLength(role, fit);
+    if (fit.skirt) {
+        const wool = '#625755', pleat = (p, angle, row) => {
+            const fold = .009 * Math.cos(12 * angle) * (1 - row / 4);
+            p[0] += Math.cos(angle) * fold;
+            p[2] += Math.sin(angle) * fold;
+        };
+        tail.loft([[-.46,.232,.165,.182],[-.441,.232,.164,.180],[-.27,.206,.151,.163],
+            [-.10,.184,.132,.145],[.012,.161,.108,.119]], wool, 0, 36, .91, pleat, true);
+    }
     const hemWidth = hips + (long ? .028 : parka ? .025 : .013), hemFront = long ? .164 : parka ? .160 : .143, hemBack = depth + (long ? .043 : parka ? .048 : .037);
     const lower = [[end, hemWidth - .002, hemFront - .002, hemBack - .002, 0, .004], [end + .012, hemWidth, hemFront, hemBack, 0, .004],
         [(end + .048) / 2, hips + .013, hemFront - .007, hemBack - .008, 0, .005], [.052, hips + .004, .124, depth + .005, 0, .005]];
@@ -15414,6 +16080,14 @@ function upperBody(role, fit) {
     const seam = (coords, w, col, tag = 0, back = false, off = .003) => surface.stroke(coords.map(([x, y]) => point(x, y, off, back)), w, col, tag, back);
     const panel = (rows, col, tag = 0, back = false, off = .004, relief = .003) => surface.fittedPatch(rows, (x, y, rise) => point(x, y, rise, back), col, tag, back, off, relief);
     wornPocket(surface, fit, point);
+    if (polar && !fit.style.scarf) {
+        for (const side of [-1,1]) {
+            seam([[side*.109,.463],[side*.103,.434],[side*.094,.396],[side*.102,.385]],.0048,l.accent,0,false,.019);
+            seam([[side*.098,.403],[side*.102,.395]],.009,l.shade,0,false,.023);
+            panel([[side*.051,side*.144,.075],[side*.048,side*.151,.153],[side*.053,side*.143,.168]],l.shade,1,false,.016);
+            panel([[side*.049,side*.148,.151],[side*.047,side*.151,.171]],l.main,1,false,.022);
+        }
+    }
     for (const s of [-1, 1]) {
         seam([[s * .080, .493], [s * .119, .462], [s * .154, .435], [s * (shoulder - .014), .397], [s * (chest - .012), .348]], .0033, l.shade, 2);
         seam([[s * .088, .488], [s * .141, .453], [s * (shoulder - .008), .419], [s * (chest - .002), .377]], .005, l.shade, 2, true);
@@ -15451,8 +16125,14 @@ function upperBody(role, fit) {
     else {
         const openFront = hero || fit.style.openKnit || fit.style.workJacket;
         const zipY = openFront ? .267 : trim ? .402 : .489;
-        seam([[0, coatStart + .006], [.001, .13], [0, .235], [.002, zipY]], .013, l.shade, 2);
-        seam([[.001, coatStart + .006], [.002, .13], [.001, .235], [.003, zipY]], .0033, '#ac9c86', 0, false, .006);
+        const bias = fit.variant === 9 && !fit.style.headKit ? .061 : 0;
+        const zip = [[-bias*.30,coatStart+.006],[.001,.13],[bias*.27,.235],[.002+bias,zipY]];
+        seam(zip,.013,l.shade,2);
+        seam(zip,.0033,'#928b7d',0,false,.006);
+        if (bias) {
+            panel([[.010,.058,.402],[.033,.079,.453],[.056,.083,.490]],l.shade,2,false,.013);
+            seam([[.016,.406],[.043,.455],[.072,.487]],.003,l.accent,3,false,.017);
+        }
         for (const s of [-1, 1]) {
             seam([[s * .075, .091], [s * .100, .123], [s * .132, .165], [s * .145, .187]], hero || cut === 'waxed' ? .017 : .012, l.shade, 2);
             if (cut === 'waxed') {
@@ -15480,17 +16160,20 @@ function upperBody(role, fit) {
             }
         }
         if (hero) {
-            panel([[-.175, .175, .343], [-.180, .180, .369], [-.157, .157, .419], [-.096, .097, .470]], (0, human_cloth_js_1.tint)(l.main, .84), 1, true, .011, .002);
-            seam([[-.162, .346], [-.091, .337], [0, .334], [.093, .338], [.162, .347]], .0045, (0, human_cloth_js_1.tint)(l.main, 1.19), 1, true, .015);
-            panel([[.107, .149, .353], [.104, .151, .366], [.106, .149, .372]], l.accent, 3, true, .020, .002);
+            panel([[-.175, .175, .335], [-.196, .196, .363], [-.200, .202, .406], [-.157, .157, .443], [-.096, .097, .476]], l.shade, 2, true, .011, .002);
+            seam([[-.174, .339], [-.095, .333], [0, .329], [.093, .334], [.174, .340]], .0045, l.accent, 3, true, .015);
+            for (const stripe of human_kits_js_1.courierBackStripes)
+                panel(stripe, l.accent, 3, true, .020, .001);
             panel([[-.151, -.085, .284], [-.153, -.081, .297]], (0, human_cloth_js_1.tint)(l.main, .80), 1, false, .005, .002);
             seam([[-.152, .298], [-.120, .297], [-.082, .300]], .0028, (0, human_cloth_js_1.tint)(l.main, 1.17), 1, false, .009);
-            const bag = new human_cloth_js_1.Surface('leather');
+            const bag = new human_cloth_js_1.Surface('leather'), canvas = human_kits_js_1.courierCanvas;
             bag.loft([[.140, .097, .046, .048, .035, .151], [.151, .130, .064, .073, .033, .157], [.171, .146, .074, .084, .032, .168], [.203, .148, .071, .087, .032, .166],
-                [.287, .147, .065, .085, .031, .169], [.335, .138, .061, .077, .032, .159], [.364, .109, .054, .065, .036, .151], [.378, .086, .044, .045, .035, .149]], '#5e6356', 0, 20, .66, (p) => { p[1] += (p[0] - .03) * .10; }, true);
+                [.287, .147, .065, .085, .031, .169], [.335, .138, .061, .077, .032, .159], [.364, .109, .054, .065, .036, .151], [.378, .086, .044, .045, .035, .149]], canvas.body, 0, 20, .66, (p) => { p[1] += (p[0] - .03) * .10; }, true);
             bag.loft([[.158, .122, .037, .019, .031, .218], [.168, .132, .037, .027, .031, .225], [.195, .138, .034, .032, .030, .227],
-                [.259, .135, .030, .027, .029, .229], [.274, .126, .028, .022, .027, .230]], '#454d46', 0, 18, .68, (p) => { p[1] += (p[0] - .03) * .10; }, true);
+                [.259, .135, .030, .027, .029, .229], [.274, .126, .028, .022, .027, .230]], canvas.reinforcement, 0, 18, .68, (p) => { p[1] += (p[0] - .03) * .10; }, true);
             bag.stroke([[-.076, .182, .253], [.028, .188, .259], [.131, .201, .253]], .0032, '#9f9581', 0, true);
+            for(const [from,to] of [[[-.070,.183,.255],[-.050,.184,.256]],[[.097,.198,.256],[.126,.200,.255]]])
+                bag.stroke([from,to],.0039,'#bbab8e',0,true);
             bag.stroke([[-.067, .258, .251], [.051, .271, .255], [.120, .280, .251]], .006, '#303c3c', 0, true);
             bag.panel([[[-.080, .229, .253], [-.023, .234, .259]], [[-.080, .245, .253], [-.023, .251, .259]]], '#ada184', 0, true);
             bag.stroke([[-.071, .237, .256], [-.041, .241, .261]], .0026, '#47483e', 0, true);
@@ -15508,7 +16191,7 @@ function upperBody(role, fit) {
             strap.stroke([[.144, -.250, -.070], [.163, -.265, -.015], [.177, -.277, .040], [.191, -.280, .098], [.203, -.273, .137]], .027, '#48534a', 0, true);
             strap.panel([[[.044, -.099, .142], [.064, -.116, .151]], [[.052, -.090, .141], [.073, -.108, .152]]], '#b4a781', 0, true);
             const flapRows = [[-.143, .093, .008, .012, 0, .026], [-.132, .121, .013, .017, 0, .030], [-.105, .136, .017, .021, 0, .027], [-.052, .139, .018, .025, 0, .019], [-.014, .130, .025, .021, 0, -.004], [.001, .111, .020, .012, 0, -.017]];
-            flap.loft(flapRows, '#847e67', 0, 20, .62, (p) => {
+            flap.loft(flapRows, canvas.flap, 0, 20, .62, (p) => {
                 p[1] += .15 * p[0] + .012 * (p[0] / .145) ** 2;
                 p[2] += .004 * Math.sin(p[0] * 42) - .003 * Math.cos(17 * p[1]);
             }, true);
@@ -15519,7 +16202,8 @@ function upperBody(role, fit) {
                 flap.panel([[[x - .013, -.112 + y, .052], [x + .013, -.112 + y, .052]], [[x - .013, -.097 + y, .052], [x + .013, -.097 + y, .052]]], '#a1977b', 0, true);
                 flap.panel([[[x - .008, -.108 + y, .053], [x + .008, -.108 + y, .053]], [[x - .008, -.101 + y, .053], [x + .008, -.101 + y, .053]]], '#494c40', 0, true);
             }
-            flap.panel([[[-.048, -.043, .044], [-.001, -.039, .044]], [[-.048, -.030, .044], [-.001, -.026, .044]]], '#d0b68c', 0, true);
+            for (const x of [-.041, -.014])
+                flap.stroke([[x - .014, -.081, .050], [x, -.065, .048], [x + .017, -.049, .046]], .011, canvas.tape, 0, true);
             const strapPts = [[-.128, .465], [-.119, .416], [-.091, .378], [-.038, .32], [.012, .269], [.062, .220], [.115, .17], [.157, .140]];
             for (const [width, col, off] of [[.032, '#343f3c', .010], [.021, '#555b4f', .013]])
                 strap.stroke(strapPts.map(([x, y]) => { const p = point(x, y, off); p[1] -= .39; return p; }), width, col);
@@ -15623,9 +16307,10 @@ function limbs(side, fit, role, socket) {
     const shift = (rows, offset) => rows.map(r => [r[0] + offset, ...r.slice(1)]);
     const aBend = new human_cloth_js_1.Surface('sleeves'), lower = new human_cloth_js_1.Surface('sleeves', -.251);
     const thigh = new human_cloth_js_1.Surface('trousers'), kBend = new human_cloth_js_1.Surface('trousers'), calf = new human_cloth_js_1.Surface('trousers', -.41);
-    const upper = (0, human_sleeve_js_1.setInSleeve)(side, socket, side * fit.shoulderWidth, arms, l.main, role === 'hero' || role === 'dispatcher' ? l.accent : l.shirt, role === 'hero', fit.style.openKnit ? 'knit' : fit.cut);
-    aBend.loft(arms.slice(7, 13), l.main, 1, 24, .90);
-    lower.loft(shift(arms.slice(12), .251), l.main, 1, 24, .90, undefined, true);
+    const sleeveColor=fit.style.vest ? l.shirt : l.main;
+    const upper = (0, human_sleeve_js_1.setInSleeve)(side, socket, side * fit.shoulderWidth, arms, sleeveColor, role === 'hero' || role === 'dispatcher' ? l.accent : l.shirt, role === 'hero', fit.style.openKnit || fit.style.vest ? 'knit' : fit.cut);
+    aBend.loft(arms.slice(7, 13), sleeveColor, 1, 24, .90);
+    lower.loft(shift(arms.slice(12), .251), sleeveColor, 1, 24, .90, undefined, true);
     const cuff = scale([[-.172, .037, .041, .040, 0, -.006], [-.184, .037, .042, .039, 0, -.008], [-.196, .033, .037, .036, 0, -.008]], arm);
     const wornCuff = utility || fit.variant % 4 === 0;
     const cuffColor = role === 'mechanic' ? l.shirt : l.shade;
@@ -15637,6 +16322,11 @@ function limbs(side, fit, role, socket) {
         return [side * x * arm, y, (back ? 1 : -1) * ((base * Math.sqrt(1 - (x / .056) ** 2)) * arm + d)];
     }, color, 2, back, rise, .002);
     if (utility) {
+        forePanels([[-.020,.016,-.048],[-.028,.021,-.026],[-.019,.024,-.011]],(0,human_cloth_js_1.tint)(l.main,1.22),true,.009);
+        if (role === 'mechanic') {
+            forePanels([[-.011,.019,-.152],[-.024,.026,-.138],[-.014,.010,-.111]],'#4c4641',false,.012);
+            forePanels([[.002,.014,-.098],[-.002,.020,-.089],[.003,.013,-.080]],'#685247',false,.011);
+        }
         forePanels([[-.023, .025, -.163], [-.025, .032, -.136], [-.026, .033, -.079], [-.021, .026, -.063]], (0, human_cloth_js_1.tint)(l.shade, .84), true, .011);
         forePanels([[.004, .028, -.158], [.003, .027, -.143], [.006, .025, -.133]], (0, human_cloth_js_1.tint)(l.shade, .70), false, .009);
     }
@@ -15650,7 +16340,7 @@ function limbs(side, fit, role, socket) {
         const bump = (centre, width) => Math.exp(-(((y - centre) / width) ** 2));
         const crease = (centre, width) => Math.exp(-(((sn - centre) / width) ** 2));
         const breakAtBoot = T.MathUtils.smoothstep(-y, .62, .79);
-        const taper = (role === 'hero' ? .006 : role === 'vendor' ? -.010 : trim ? -.009 : 0) * breakAtBoot;
+        const taper = (fit.skirt ? -.016 : role === 'hero' ? .006 : role === 'vendor' ? -.010 : trim ? -.009 : 0) * breakAtBoot;
         const volume = role === 'mechanic' ? .016 * bump(-.29, .115) + .010 * bump(-.67, .105) : 0;
         const ease = volume + taper + loose * T.MathUtils.smoothstep(-y, .20, .62);
         const quadriceps = (work ? .012 : .009) * bump(-.186, .131) * Math.max(outer, 0);
@@ -15661,6 +16351,11 @@ function limbs(side, fit, role, socket) {
         const pressed = (straight ? .007 : .003) * bump(-.267, .25) * crease(-1, .051);
         p[0] += c * (ease + quadriceps + inner + fabric);
         p[2] += sn * (ease * .78 + quadriceps * .65 + calf + fabric + pressed);
+        if (y<-.750 && fit.style.kit!=='canal') {
+            const hemClearance=T.MathUtils.smoothstep(-y,.750,.796)*.007;
+            p[0]+=c*hemClearance;
+            p[2]+=sn*hemClearance;
+        }
     };
     thigh.loft(thighs.slice(0, 8), l.pants, 0, 20, .91, trouserForm(0), true);
     kBend.loft(thighs.slice(7, 13), l.pants, 0, 20, .91, trouserForm(0));
@@ -15672,6 +16367,38 @@ function limbs(side, fit, role, socket) {
         r[3] += .001;
     }
     calf.loft(pantCuff, (0, human_cloth_js_1.tint)(l.pants, .81), 0, 20, .91, trouserForm(.41));
+    if ((trim || fit.style.openKnit) && fit.style.kit !== 'canal') {
+        const ankle = [[-.409,.043,.045,.049,0,.009],[-.392,.046,.048,.051,0,.009],[-.383,.044,.047,.050,0,.008]];
+        calf.loft(scale(ankle,leg), '#3d3e42', 0, 16, .89);
+        for (const y of [-.400,-.390])
+            calf.loft(scale([[y,.046,.048,.051,0,.009],[y+.0024,.046,.048,.051,0,.009]],leg),'#565651',0,16,.89);
+    }
+    // Follow the same rings and knee deformation as the fabric on all three rig sections.
+    const stripe = fit.style.kit === 'sport';
+    const sideSeam = (section, rings, offset) => {
+        const points = rings.map(([y,w,, ,cx=0,cz=0]) => {
+            const p=[cx+side*(w+.0028),y+offset,cz];
+            trouserForm(offset)(p,side === 1 ? 0 : Math.PI);
+            return p;
+        });
+        section.stroke(points,stripe ? .010 : .0025,stripe ? l.accent : (0,human_cloth_js_1.tint)(l.pants,1.14));
+    };
+    sideSeam(thigh,thighs.slice(0,8),0);
+    sideSeam(kBend,thighs.slice(7,13),0);
+    sideSeam(calf,thighs.slice(12),.410);
+    if (wornCuff) {
+        const faded=(0,human_cloth_js_1.tint)(l.pants,1.30);
+        for (const y of [-.365,-.373]) calf.stroke([[side*.048,y,.037],[side*.059,y+.002,.018],[side*.061,y-.001,.005]],.003,faded);
+    }
+    if (fit.style.kit === 'canal' || (suit && fit.variant % 2)) {
+        const rubber = fit.style.kit === 'canal';
+        const ink = fit.style.bootColor ?? (rubber ? '#495650' : '#574b43');
+        const shaft = [[-.37,.047,.054,.055],[-.31,.052,.061,.062],[-.23,.061,.067,.073],
+            [-.16,.070,.071,.078],[-.12,.067,.070,.076]];
+        calf.loft(scale(shaft,leg),ink,0,16,.90);
+        calf.loft(scale([[-.145,.071,.074,.080],[-.127,.070,.073,.079]],leg),
+            (0,human_cloth_js_1.tint)(ink,rubber?1.18:1.10),0,16,.90);
+    }
     thigh.stroke([[side * .055, -.054, -.077], [side * .057, -.084, -.090], [side * .054, -.123, -.092]], .003, (0, human_cloth_js_1.tint)(l.pants, .63));
     calf.stroke([[side * .025, -.144, -.042], [side * .029, -.199, -.034], [side * .02, -.265, -.031]], .0034, (0, human_cloth_js_1.tint)(l.pants, .8));
     if (work) {
@@ -15692,6 +16419,16 @@ function limbs(side, fit, role, socket) {
     innerCuff.loft([[-.212, .025 * arm, .026 * arm, .032 * arm, side * .002, -.004], [-.194, .026 * arm, .028 * arm, .036 * arm, side * .002, -.004],
         [-.179, .030 * arm, .032 * arm, .039 * arm, side * .002, -.003]], (0, human_cloth_js_1.tint)(l.shirt, .82), 0, 14, .91);
     fore.add((0, human_extremities_js_1.sculptHand)(side, fit, role), innerCuff.mesh('rib-knit-cuff'));
+    if (side < 0 && fit.style.indoor && fit.variant % 2 === 1) {
+        const watch = new model_geometry_js_1.Batch(), r = .028*arm;
+        watch.add(model_geometry_js_1.tube,[0,-.207,-.004],[r*2,.012,r*2.22],'#645449');
+        watch.box(-r,-.207,-.005,.009,.026,.023,'#afaa99');
+        watch.box(-r-.005,-.207,-.005,.003,.020,.017,'#40494b');
+        watch.rod([-r-.008,-.206,-.005],[-r-.008,-.201,-.008],.0012,'#dad0ae',true);
+        const dial=watch.mesh();
+        dial.name='wristwatch';
+        fore.add(dial);
+    }
     return { aUpper: upper, aLower: fore, armBends: aBend.mesh('sleeve-elbow-gusset'), lUpper: thigh.mesh('trouser-thigh'), lLower: calf.mesh('trouser-shin'), legBends: kBend.mesh('trouser-knee-gusset'), feet: (0, human_extremities_js_1.sculptBoot)(side, fit, role) };
 }
 function props() {
@@ -15702,17 +16439,44 @@ function props() {
     tape.box(0, 0, -.011, .084, .032, .004, '#b9a27f');
     cup.add(new T.CylinderGeometry(.042, .030, .11, 12), [0, 0, 0], [1, 1, 1], '#96795b');
     cup.add(new T.CylinderGeometry(.044, .044, .010, 12), [0, .054, 0], [1, 1, 1], '#d5c4a7');
+    const thermos = new model_geometry_js_1.Batch();
+    for (const [y,radius,height,tone] of [[0,.043,.18,'#768477'],[-.094,.045,.016,'#515b59'],
+        [.093,.040,.011,'#b1b4a5'],[.117,.039,.038,'#555e58'],[.135,.040,.005,'#b8bcaa']])
+        thermos.add(model_geometry_js_1.tube,[0,y,0],[radius*2,height,radius*2],tone);
     block.box(0, 0, 0, .18, .124, .10, '#3b535a');
     block.box(0, -.005, .053, .156, .083, .012, '#af8b58');
     block.box(0, .050, .053, .140, .012, .013, '#94bca9');
     for (const side of [-1, 1])
         block.box(side * .083, 0, 0, .015, .132, .101, '#778285');
     (0, model_geometry_js_1.stencil)(block, '77', [0, -.005, .061], .0033, '#40464b');
-    return { goods: goods.mesh(), tape: tape.mesh(), cup: cup.mesh(), parcel: block.mesh() };
+    const shoppingBags = [false,true].map(cloth => {
+        const bag = new model_geometry_js_1.Batch();
+        const color=cloth?'#727d6b':'#a48d69', trim=cloth?'#596353':'#877859';
+        const top=-.098, low=-.308;
+        for (const sign of [-1,1]) {
+            bag.quad([-.094,low,sign*.052],[.101,low,sign*.052],[.119,top,sign*.061],[-.120,top,sign*.057],color,[0,0,sign]);
+            bag.quad([sign*.10,low,-.052],[sign*.10,low,.052],[sign*.12,top,.061],[sign*.12,top,-.061],trim,[sign,0,0]);
+            const handle=[[-.066,top,sign*.052],[-.046,-.027,sign*.023],[-.017,-.003,sign*.008],[.022,-.003,sign*.008],[.051,-.035,sign*.021],[.069,top,sign*.051]];
+            for (let j=1;j<handle.length;j++) bag.rod(handle[j-1],handle[j],cloth ? .0065 : .0035,trim,true);
+        }
+        bag.box(0,low,0,.20,.009,.105,trim);
+        bag.box(-.042,top-.016,-.008,.086,.091,.067,'#d8c4a3',[0,.14,.04]);
+        bag.ball(.049,top-.008,.007,.038,.077,.033,'#b28f59',[0,0,-.19]);
+        return bag.mesh();
+    });
+    const duffel = new model_geometry_js_1.Batch();
+    duffel.box(0,-.144,0,.318,.132,.146,'#7e6856');
+    duffel.ball(0,-.090,0,.159,.057,.073,'#8a7560');
+    duffel.box(0,-.208,0,.315,.018,.142,'#5b5248');
+    for (const z of [-.047,.047]) {
+        const path=[[-.077,-.071,z],[-.061,-.018,z*.65],[-.035,0,z*.18],[.035,0,z*.18],[.061,-.018,z*.65],[.077,-.071,z]];
+        for(let k=1;k<path.length;k++) duffel.rod(path[k-1],path[k],.008,k===3?'#ab9272':'#655747',true);
+    }
+    return { goods: goods.mesh(), duffel:duffel.mesh(), shoppingBags, tape: tape.mesh(), cup: cup.mesh(), thermos: thermos.mesh(), parcel: block.mesh() };
 }
 const belongings = props();
-function garments(role, variant) {
-    const fit = appearance(role, variant), t = upperBody(role, fit), pair = [limbs(-1, fit, role, t.armhole(-1)), limbs(1, fit, role, t.armhole(1))];
+function garments(role, variant, uniform) {
+    const fit = appearance(role, variant, uniform), t = upperBody(role, fit), pair = [limbs(-1, fit, role, t.armhole(-1)), limbs(1, fit, role, t.armhole(1))];
     const seat = new human_cloth_js_1.Surface();
     seat.loft([[-.113, .094, .057, .061, 0, .014], [-.085, fit.hipWidth + .054, .078, .091, 0, .013], [-.040, fit.hipWidth + .077, .096, .116, 0, .012], [.017, fit.hipWidth + .079, .103, .118, 0, .010], [.063, fit.hipWidth + .058, .096, .096, 0, .007]], fit.look.pants, 0, 22, .86, (p, a, j) => {
         if (j <= 1)
@@ -15721,6 +16485,202 @@ function garments(role, variant) {
     return { ...fit, ...t, ...belongings, seat: seat.mesh('trouser-seat'), aUpper: pair.map(p => p.aUpper), aLower: pair.map(p => p.aLower), armBends: pair.map(p => p.armBends),
         lUpper: pair.map(p => p.lUpper), lLower: pair.map(p => p.lLower), legBends: pair.map(p => p.legBends), feet: pair.map(p => p.feet) };
 }
+
+},
+"game/ice-watch-view.js": function(require, module, exports) {
+'use strict';
+
+const T = require('../engine/three.module.min.js');
+const { Batches } = require('./world-batch.js');
+const { groundHeight } = require('./world-layout.js');
+const { signTexture } = require('./world-textures.js');
+const { roadIceAt } = require('./weather.js');
+
+const iron = '#34444a', edge = '#697e82', amber = '#ffc377', aqua = '#73dccb';
+const inactive = '#447777';
+const near = (focus, point, reach) => (focus.x - point.x) ** 2 + (focus.z - point.z) ** 2 < reach ** 2;
+
+function board(scene, point, title, label) {
+    const root = new T.Group();
+    root.name = title + ' · ' + label;
+    root.userData.dynamicScenery = true;
+    root.position.set(point.x, groundHeight(point.x, point.z), point.z);
+    root.rotation.y = point.yaw ?? 0;
+    scene.add(root);
+    const parts = new Batches(root);
+    parts.box(0, .82, 0, .09, 1.64, .10, iron);
+    parts.box(0, .055, 0, .28, .11, .24, edge);
+    parts.box(0, 1.48, 0, .94, .44, .105, iron);
+    parts.box(0, 1.715, .03, .99, .050, .18, edge);
+    parts.box(0, 1.245, .03, .94, .031, .14, edge);
+    parts.box(0, 1.80, 0, .23, .16, .14, iron);
+    parts.flush();
+
+    const lamp = new T.Mesh(new T.BoxGeometry(.18, .086, .151), new T.MeshBasicMaterial({ color: inactive }));
+    lamp.name = 'Индикатор дорожного поста';
+    lamp.position.set(0, 1.81, .006);
+    root.add(lamp);
+    if (typeof document !== 'undefined') {
+        const w = .88, h = .362, y = 1.49, z = .057;
+        const map = signTexture(title, label, '#e3d0ac', '#303e42', w / h);
+        const face = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map }));
+        face.position.set(0, y, z);
+        root.userData.readableSigns = [{ x: 0, y, z, w, h, angle: 0, text: map.userData.signText }];
+        root.add(face);
+    }
+    return { root, lamp };
+}
+
+function grit(scene, road) {
+    const layer = new T.Group();
+    layer.name = road.name + ' · песчаная смесь';
+    layer.visible = false;
+    layer.userData.dynamicScenery = true;
+    scene.add(layer);
+    const batch = new Batches(layer), sin = Math.sin(road.yaw), cos = Math.cos(road.yaw);
+    const palette = ['#ad8a61', '#88765c', '#bba27d', '#756752'];
+    for (let i = 0; i < 150; i++) {
+        const angle = i * 2.3999632, radius = Math.sqrt((i + .5) / 150) * .93;
+        const across = Math.cos(angle) * radius * road.across, along = Math.sin(angle) * radius * road.along;
+        const x = road.x + across * cos + along * sin, z = road.z - across * sin + along * cos;
+        batch.piece('stone', x, groundHeight(x, z) + .018, z, .05 + .021 * (i % 4), .023, .06 + .023 * (i % 3), palette[i % 4], angle);
+    }
+    batch.flush();
+    return layer;
+}
+
+function createIceWatchView(scene, depot, posts) {
+    if (!scene) return () => {};
+    const station = board(scene, depot, 'ДОРОЖНАЯ СЛУЖБА', 'ЛЕДОВЫЙ ДОЗОР');
+    const views = posts.map((post, i) => ({ post, ...board(scene, post, 'ПОСТ 0' + (i + 1), post.road.name.toUpperCase()), grit: grit(scene, post.road) }));
+    return (weather, focus) => {
+        station.root.visible = near(focus, depot, 115);
+        for (const { post, root, lamp, grit } of views) {
+            const treated = !!(weather.roadTreatments & post.treatment);
+            const visible = near(focus, post, 115);
+            root.visible = visible;
+            grit.visible = visible && treated;
+            if (visible) lamp.material.color.set(treated ? aqua : roadIceAt(post.road.x, post.road.z, weather) >= .30 ? amber : inactive);
+        }
+    };
+}
+
+module.exports = { createIceWatchView };
+
+},
+"game/ice-watch.js": function(require, module, exports) {
+'use strict';
+
+const { frozenRoads, roadIceAt, roadTreatmentMask } = require('./weather.js');
+const { createIceWatchView } = require('./ice-watch-view.js');
+
+const title = 'Ледовый дозор';
+const depot = { x: 16.5, z: -34 };
+const posts = [
+    { id: 'viaduct', x: 40.3, z: 9.2, yaw: Math.PI / 2, treatment: 1 },
+    { id: 'bridge', x: 52, z: 72.2, yaw: -Math.PI / 2, treatment: 2 },
+    { id: 'freight', x: 136.7, z: 7.8, yaw: -Math.PI / 2, treatment: 4 },
+    { id: 'north', x: -55.9, z: -123, yaw: 0, treatment: 8 }
+].map(post => ({ ...post, road: frozenRoads.find(road => road.treatment === post.treatment) }));
+const guides = [
+    ['Ледовый дозор · трамвайное депо', depot.x, depot.z, 'Дорожная ведомость и запас смеси.'],
+    ...posts.map(post => [post.road.name + ' · дорожный пост', post.x, post.z, 'Показания наледи на дороге.'])
+];
+const shiftAt = calendar => Math.floor((calendar - 360) / 1440);
+const near = (player, p, radius = 2.6) => Math.hypot(player.x - p.x, player.z - p.z) < radius;
+const treatedCount = mask => posts.filter(post => mask & post.treatment).length;
+const available = c => c.zone === 'street' && !c.car && !c.sim.wanted && !c.sim.transition && !c.sim.tramRider?.onboard && Math.abs(c.player.speed) < .45;
+const supplies = 2;
+const payment = 460;
+
+function createIceWatch(scene) {
+    const view = createIceWatchView(scene, depot, posts);
+    let card = null;
+    const current = calendar => card?.shift === shiftAt(calendar) ? card : null;
+    const treatments = calendar => current(calendar)?.treated ?? 0;
+    const left = state => supplies - treatedCount(state.treated);
+
+    function actions(c) {
+        if (!available(c)) return [];
+        const state = current(c.calendarMinutes);
+        const here = [];
+        if (near(c.player, depot, 3.1))
+            here.push({ id: 'depot', label: state && !state.paid && !left(state) ? 'Ледовый дозор · сдать ведомость' : 'Ледовый дозор · дорожная ведомость' });
+        for (const post of posts)
+            if (near(c.player, post)) here.push({ id: post.id, label: 'Сверить дорожный пост · ' + post.road.name });
+        return here;
+    }
+    function record(c, message) {
+        c.record(message);
+        c.notify(message);
+        c.persist();
+    }
+    function act(id, c) {
+        if (!actions(c).some(action => action.id === id)) return;
+        const state = current(c.calendarMinutes), close = { label: 'Закрыть', run() {} };
+        if (id === 'depot') {
+            if (!state) {
+                c.choose(title, [{ label: 'Взять ведомость и два мешка смеси', run() {
+                    if (current(c.calendarMinutes)) return;
+                    card = { shift: shiftAt(c.calendarMinutes), treated: 0, paid: false };
+                    record(c, 'Ледовый дозор · взяли смесь на два участка. Дорожные посты отмечены в атласе.');
+                } }, close], 'Дорожная служба выдала смесь на два из четырёх опасных участков. Сверьте показания на постах и выберите, где важнее восстановить сцепление. До 06:00 верните ведомость в депо. Оплата ' + payment + ' ₽.');
+                return;
+            }
+            if (state.paid) {
+                c.choose(title, [close], 'Ведомость принята. Смесь защищает выбранные участки до 06:00.');
+                return;
+            }
+            if (!left(state)) {
+                c.choose(title, [{ label: 'Передать ведомость дорожному мастеру', run() {
+                    if (current(c.calendarMinutes) !== state || state.paid) return;
+                    state.paid = true;
+                    c.sim.money += payment;
+                    record(c, 'Ледовый дозор · ведомость принята. +' + payment + ' ₽.');
+                } }, close], 'Посты передали отметки об обработке. Мастер проверил ведомость и готов рассчитаться за смену.');
+                return;
+            }
+            const choices = posts.filter(post => !(state.treated & post.treatment)).map(post => ({
+                label: 'Отметить · ' + post.road.name,
+                run() { c.addMapPin(post.x, post.z, post.road.name + ' · ледовый дозор'); }
+            }));
+            c.choose(title, [...choices, close], 'Осталось мешков смеси: ' + left(state) + '. Срок сдачи ведомости — 06:00.');
+            return;
+        }
+        const post = posts.find(entry => entry.id === id);
+        const treated = !!(state?.treated & post.treatment);
+        const ice = roadIceAt(post.road.x, post.road.z, c.weather);
+        const status = treated ? 'Участок обработан. Сцепление улучшено до конца смены.' : ice >= .30 ? 'Пост фиксирует наледь. На этом участке колёса теряют сцепление.' : 'Сейчас сильной наледи нет. Смесь можно рассыпать заранее перед заморозком.';
+        const choices = [];
+        if (state && !treated && left(state)) choices.push({ label: 'Рассыпать смесь на участке', run() {
+            if (current(c.calendarMinutes) !== state || state.treated & post.treatment || !left(state)) return;
+            state.treated |= post.treatment;
+            c.audio?.effect?.('switch');
+            if (!left(state)) c.addMapPin(depot.x, depot.z, 'Ледовый дозор · сдать ведомость');
+            record(c, post.road.name + ' · участок обработан. ' + (left(state) ? 'Остался один мешок смеси.' : 'Сдайте ведомость в депо.'));
+        } });
+        c.choose(post.road.name, [...choices, close], status + (!state ? ' Ведомость выдают у дорожного стенда трамвайного депо.' : ''));
+    }
+    function agenda(c) {
+        const state = current(c.calendarMinutes);
+        if (!state || state.paid) return [];
+        const goal = left(state) ? 'Обработайте ещё ' + (left(state) === 1 ? 'один участок' : 'два участка') + '. Сверьтесь с ближайшим дорожным постом.' : 'Верните ведомость в трамвайное депо до 06:00.';
+        return [{ title, goal }];
+    }
+    return {
+        actions, act, agenda, treatments,
+        update(c) { view(c.weather, c.player); },
+        preview: view,
+        save() { return card && { ...card }; },
+        restore(raw) {
+            const { shift, treated, paid } = raw ?? {};
+            card = Number.isSafeInteger(shift) && shift >= -1 && Number.isInteger(treated) && treated >= 0 && treated <= roadTreatmentMask && treatedCount(treated) <= supplies
+                ? { shift, treated, paid: paid === true && treatedCount(treated) === supplies } : null;
+        }
+    };
+}
+
+module.exports = { createIceWatch, guides };
 
 },
 "game/impact-camera.js": function(require, module, exports) {
@@ -17636,7 +18596,7 @@ const sled = entry(61,'Финские сани','Петля Северного �
         choices(a,'Судья держит сани за спинку. Ваш лучший круг: '+(a.s.best!==undefined?a.s.best+' с':'пока пусто')+'. Кто начинает?', ['Толкаю я','Толкает напарник'],k=>go(a,1,{driver:k,leg:1,start:a.elapsed},'Старт! Ведите сани к красному флажку.'));
     },(v,i)=>{
         flag(v,-.85,-.65,i?red:green); if(i)return;
-        const rig=sledMesh(v),rider=v.person(6,0,-1,0);
+        const rig=sledMesh(v),rider=v.person(6,0,-1,0,'resident','arena');
         return a=>{
             const moving=!!a.s.leg, p=a.c.player, end=a.s.leg===2;
             const x=moving?p.x-v.root.position.x:-.2, z=moving?p.z-v.root.position.z:-1.05;
@@ -18098,7 +19058,7 @@ const institutions=[
             choose(a,'Как закончить разговор?',['Где?','Спасибо'],1,{done:true,gesture:2},'Вы поблагодарили знакомого через стекло. Он узнал вас с занятия.');
         },
         build(v,i){if(!i)room(v,'ЗАНЯТИЯ РЖЯ');else{v.mesh(b=>{b.box(0,1.1,-2.1,3.1,1.2,.18,blue);for(const x of [-1.45,0,1.45]) b.box(x,1.87,-2.1,.065,.92,.18,iron);b.box(0,2.34,-2.1,3.1,.12,.19,white);},'Окна стоящего автобуса');}
-            const teacher=v.person(6,0,i?-2.21:-1.35,Math.PI);
+            const teacher=v.person(6,0,i?-2.21:-1.35,Math.PI,'resident','teacher');
             if(!i)v.person(12,1,-.2,-.57);
             return a=>{const waving=a.s.gesture===2;teacher.update(a.c.dt??0,0,false,{conversation:true,handTargets:[null,[.25,waving?.97+.1*Math.sin(a.elapsed*2):.80,-.27]],glance:.12});};}},
     {id:47,title:'Планетарий в старой водокачке',note:'Сравните февральский показ в куполе с ночным небом снаружи старой водокачки.',
@@ -18781,7 +19741,7 @@ const clocks=scene(4,'Комната заводских часов','Просл�
     }
     const kettle=part(v,0,1.11,-1.35,'Чайник',b=>{b.ball(0,.12,0,.17,.15,.15,steel);b.rod([.10,.17,0],[.21,.26,0],.034,brass);});
     v.mesh(b=>{b.box(0,1.09,-1.37,.61,.065,.63,wood);b.box(0,.54,-1.40,.10,1.08,.10,steel);});
-    const foreman=worker(v,10,-1.75,-.67,-.55);
+    const foreman=worker(v,10,-1.75,-.67,-.55,'freight');
     return a=>{hands.forEach(([h,m],j)=>{const t=j===2?927:a.minutes+j*8;h.rotation.z=-t*Math.PI/360;m.rotation.z=-t*Math.PI/30;});
         const breakTime=a.minutes%480;foreman.root.position.x=breakTime<9?-1.42:breakTime>465?.46:1.98;
         kettle.rotation.z=breakTime>476?-.22:0;animatePerson(foreman,a);};
@@ -18841,7 +19801,7 @@ const musicBoard=scene(7,'Лесосушильня для музыкальных
 },(v,i)=>{
     if(!i){awning(v,'ПИЛОМАТЕРИАЛЫ · СУШИЛЬНАЯ');bench(v);v.mesh(b=>{for(let j=0;j<3;j++){const x=(j-1)*.74;b.box(x,1.02,-1,.49,.08,.78,['#9d7955','#c5a878','#8d765c'][j]);for(let k=0;k<4;k++)b.box(x-.16+k*.087,1.063,-1,.009,.004,.72,'#987f59');}});}
     else {const guitar=part(v,-.1,.57,-1,'Гитара с еловой декой',b=>{b.ball(0,.18,0,.30,.37,.12,wood);b.ball(0,.44,0,.23,.23,.10,wood);b.ball(0,.37,.09,.079,.079,.016,dark);b.box(0,.82,0,.095,.72,.075,dark);b.box(0,1.22,0,.14,.18,.08,wood);});
-        const musician=worker(v,9,.14,-1.23,Math.PI);guitar.rotation.z=-.73;
+        const musician=worker(v,9,.14,-1.23,Math.PI,'musician');guitar.rotation.z=-.73;
         return a=>{guitar.visible=musician.root.visible=a.s.day!==undefined&&a.day>=a.s.day+3;if(guitar.visible)animatePerson(musician,a,false,{conversation:true});};}
 });
 
@@ -19011,7 +19971,7 @@ function alumni(v,i) {
         v.mesh(b=>{for(let n=0;n<3;n++)b.ball(Math.sin(n*2.09)*.09,.93+Math.cos(n*2.09)*.08,-1.07,.06,.12,.035,wood,[0,0,-n*2.09]);},'Модель судового винта'),
         v.mesh(b=>{b.ball(.61,.97,-1.08,.064,.098,.065,iron);b.rod([.61,1.06,-1.08],[.8,.91,-1.03],.006,cream);},'Отвес')];
     const signatures=m.map((_,n)=>v.sign(['НИНА','БОРИС','ОЛЕГ'][n],(n-1)*.56,.89,-.80,.32,.095));
-    const teacher=v.person(11,1.39,-1.96,-.40);
+    const teacher=v.person(11,1.39,-1.96,-.40,'resident','teacher');
     return a=>{const open=a.minutes>=1080&&a.minutes<1320;teacher.root.visible=open;
         m.forEach((p,n)=>{p.visible=open&&a.minutes>=1080+n*35;signatures[n].visible=p.visible&&Boolean((a.s.matched??0)&(1<<n));});};
 }
@@ -19410,7 +20370,7 @@ const milkTrip=scene(26,'Попутный молоковоз','У холодил
 },(v,i)=>{
     const van=part(v,1.90,0,-3.1,'Грузовой молоковоз с бидонами',b=>{truck(b,0,0,'milk');
         for(const x of [-.44,.44])for(const z of [.34,1.01,1.67]){b.rod([x,.91,z],[x,1.52,z],.22,'#aeb7b1');b.rod([x,1.52,z],[x,1.62,z],.14,steel);}});
-    const driver=worker(v,9,.54,-2.91);
+    const driver=worker(v,9,.54,-2.91,-.65,'station');
     return a=>{const dep=i?840:450;van.visible=driver.root.visible=a.minutes>=dep-7&&a.minutes<dep+25;if(van.visible)animatePerson(driver,a);};
 });
 
@@ -19617,7 +20577,7 @@ const leak=scene(13,'Утечка под асфальтом','Послушайт
         b.box(-.56,.15,-.96,.34,.24,.23,dark);b.rod([-.50,.23,-.96],[.02,.05,-1],.011,brass);});
     const work=v.mesh(b=>{b.box(0,.025,-1,2.0,.044,.82,'#625c52');for(const x of [-1.14,1.14]){b.box(x,.64,-1,.09,1.28,.09,orange);b.box(x,.06,-1,.41,.12,.39,dark);}
         b.rod([-1.15,1.03,-1],[1.15,1.03,-1],.025,orange);});
-    const crew=worker(v,11,1.45,-1.67);
+    const crew=worker(v,11,1.45,-1.67,-.65,'electric');
     return a=>{work.visible=a.s.call===i&&a.day>a.s.day;crew.root.visible=work.visible;if(work.visible)animatePerson(crew,a);};
 });
 
@@ -19822,8 +20782,8 @@ function makeView(parent, p) {
             const m=batch.mesh();
             m.name=name; root.add(m); resources.push(m.geometry); return m;
         },
-        person(variant,x,z,yaw=0,role='resident') {
-            const actor=createPerson(role,variant);
+        person(variant,x,z,yaw=0,role='resident',uniform) {
+            const actor=createPerson(role,variant,uniform);
             actor.root.position.set(x,0,z); actor.root.rotation.y=yaw;
             root.add(actor.root); return actor;
         },
@@ -19981,7 +20941,7 @@ function awning(v, title, width = 3.5) {
 
 function put(mesh, x, y, z) { mesh.position.set(x, y, z); return mesh; }
 function part(v, x, y, z, name, paint) { return put(v.mesh(paint, name), x, y, z); }
-function worker(v, variant, x = 1.5, z = -1, yaw = -.65) { return v.person(variant, x, z, yaw); }
+function worker(v, variant, x = 1.5, z = -1, yaw = -.65, uniform) { return v.person(variant, x, z, yaw, 'resident', uniform); }
 function animatePerson(actor, a, moving = false, posture) {
     actor.update(a.c.dt || 0, moving ? .85 : 0, false, posture || { conversation: true });
 }
@@ -20601,6 +21561,7 @@ function swingTravel(u, stride, duty, leadPart) {
 Object.defineProperty(exports, "__esModule", { value: true });
 const offline_js_1 = require("./offline.js");
 const boot = document.querySelector('#boot');
+const status = document.querySelector('#boot-status');
 let last = { phase: 'checking', loaded: 0, total: 0 };
 let listener;
 const size = (n) => (n / 1048576).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
@@ -20612,14 +21573,14 @@ void (0, offline_js_1.prepareOffline)(progress => {
     }
     if (last.total) {
         const percent = Math.floor(last.loaded / last.total * 100);
-        boot.textContent = last.phase === 'ready' ? 'Канальск · февраль 2022 · открываем город…' :
-            'Канальск · февраль 2022 · ' + size(last.total) + ' МБ · ' + percent + '%';
+        status.textContent = last.phase === 'ready' ? 'Открываем город…' :
+            'Загружаем ' + size(last.total) + ' МБ · ' + percent + '%';
     }
 });
 void Promise.resolve().then(() => require("./game.js")).then(({ start }) => start(boot, callback => { listener = callback; callback(last); })).catch(error => {
     console.error(error);
     boot.hidden = false;
-    boot.textContent = 'Не удалось открыть 3D-район. Обновите страницу или откройте игру в актуальном браузере.';
+    status.textContent = 'Не удалось открыть 3D-район. Обновите страницу или откройте игру в актуальном браузере.';
 });
 
 },
@@ -21893,6 +22854,7 @@ const T = require("../engine/three.module.min.js");
 const model_geometry_js_1 = require("./model-geometry.js");
 const vehicle_cabin_js_1 = require("./vehicle-cabin.js");
 const { glassEdge } = require("./model-car-exterior.js");
+const { paintFleetDoor } = require("./model-fleet-identity.js");
 const glazing = model_geometry_js_1.glass.clone();
 glazing.vertexColors = true;
 glazing.color.setHex(0xffffff);
@@ -21908,6 +22870,82 @@ function glazedMesh(batch, low, high) {
     }
     return mesh;
 }
+// Shared shader program; each vehicle owns its weather uniforms and glass finish.
+function vehicleGlass(kind, identity) {
+    const s = vehicle_cabin_js_1.specs[kind], material = glazing.clone();
+    const weather = { value: new T.Vector4() };
+    const bounds = { value: new T.Vector4(s.w, s.belt, s.roof, s.a) };
+    const slope = { value: new T.Vector2(s.b - s.a, Math.hypot(s.b - s.a, s.roof - s.belt)) };
+    const chipSpot = { value: new T.Vector2((identity & 1 ? -.51 : .53) * s.w,.17 + ((identity >>> 1) % 9) * .057) };
+    const parkingPass = { value:new T.Vector2(s.c,identity && ['sedan','taxi','wagon','coupe'].includes(kind) ? identity%5 : 0) };
+    material.onBeforeCompile = shader => {
+        shader.uniforms.fleetWeather = weather;
+        shader.uniforms.windowSize = bounds;
+        shader.uniforms.windowSlope = slope;
+        shader.uniforms.chipSpot = chipSpot;
+        shader.uniforms.parkingPass = parkingPass;
+        shader.vertexShader = 'varying vec3 panePoint;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+            '#include <begin_vertex>\npanePoint = position;');
+        shader.fragmentShader = `varying vec3 panePoint; uniform vec4 fleetWeather; uniform vec4 windowSize; uniform vec2 windowSlope; uniform vec2 chipSpot, parkingPass;
+            float wiperArc(vec2 p) {
+                float r = length(p), a = atan(p.y, p.x);
+                return smoothstep(.065,.096,r)*(1.-smoothstep(.42,.47,r))*smoothstep(-.04,.06,a)*(1.-smoothstep(1.12,1.23,a));
+            }
+        ` +
+            shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+            float v = clamp((panePoint.y-windowSize.y)/(windowSize.z-windowSize.y),0.,1.);
+            float u = abs(panePoint.x)/windowSize.x;
+            float margin = min(v,1.-v);
+            float rim = 1.-smoothstep(.012,.11,margin);
+            float grain = .6+.4*sin(66.*panePoint.x+14.*sin(13.*panePoint.z)+33.*panePoint.y);
+            float corner = smoothstep(.65,.90,u) * (1.-smoothstep(.02,.31,v));
+            float frost = clamp((rim*.68+corner*.44)*grain*fleetWeather.x,0.,.64);
+            float film = .09 * fleetWeather.x * grain;
+            float chip = 0.;
+            if (abs(panePoint.z-windowSize.w-v*windowSlope.x)<.050) {
+                float height = v * windowSlope.y - .022;
+                float swept = max(wiperArc(vec2(panePoint.x+.53,height)),wiperArc(vec2(panePoint.x-.13,height)));
+                frost = (frost + film) * (1.-swept*fleetWeather.w);
+                frost += (1.-smoothstep(.018,.088+.023*grain,v)) * (.32+.27*grain) * fleetWeather.x;
+                vec2 p = vec2(panePoint.x-chipSpot.x,(v-chipSpot.y)*windowSlope.y);
+                float angle = atan(p.y,p.x), radius = length(p);
+                chip = (1.-smoothstep(.002,.008,radius))+
+                    (1.-smoothstep(.006,.022,radius))*pow(.5+.5*cos(angle*5.+radius*60.),9.);
+            } else if (u>.65) {
+                diffuseColor.rgb *= vec3(.89,.97,.99);
+            }
+            float fog = fleetWeather.y * (1.-smoothstep(.08,.46,margin)) * .23;
+            diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.74,.82,.82),frost+fog);
+            diffuseColor.a = min(.82,diffuseColor.a+frost*.27+fog);
+            diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.66,.72,.73),min(.67,chip*fleetWeather.z));
+            if (panePoint.z>parkingPass.x && parkingPass.y>2.5 && u<.71) {
+                vec2 passUV=(vec2(panePoint.x/windowSize.x,v)-vec2(.56,.20))/vec2(.15,.12);
+                float card=1.-smoothstep(.42,.50,max(abs(passUV.x),abs(passUV.y)));
+                if (parkingPass.y>3.5) {
+                    float stripe=max(step(.14,passUV.y),step(abs(passUV.y+.17),.052)*step(abs(passUV.x),.32));
+                    diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.66,.62,.45),vec3(.21,.33,.31),stripe),card*.82);
+                    diffuseColor.a=max(diffuseColor.a,.78*card);
+                } else {
+                    float border=smoothstep(.33,.44,max(abs(passUV.x),abs(passUV.y)));
+                    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.66,.63,.55),card*(.06+.20*border));
+                }
+            }
+            diffuseColor.rgb *= 1.-.21*smoothstep(.81,1.,v);
+            float distanceBlend=smoothstep(22.,30.5,length(vViewPosition));
+            float sidePane=smoothstep(.79,.92,u);
+            vec3 distantTint=mix(vec3(.0976,.1529,.1812),vec3(.0612,.1046,.1274),sidePane);
+            diffuseColor.rgb=mix(diffuseColor.rgb,distantTint,distanceBlend*.94);
+            diffuseColor.a=mix(diffuseColor.a,.96,distanceBlend);`);
+    };
+    let cleared = 0;
+    return { material, update(snow, damp, daylight, wipers, dt, damage) {
+        cleared = T.MathUtils.damp(cleared, wipers ? 1 : 0, wipers ? 4.5 : snow * .12, dt);
+        weather.value.set(snow, damp, T.MathUtils.smoothstep(damage,.22,.77), cleared);
+        material.envMapIntensity = .34 + .61 * daylight;
+    } };
+}
+exports.vehicleGlass = vehicleGlass;
+const checkStrapMaterial = new T.MeshLambertMaterial({ color: '#7b8176' });
 function buildDoor(kind, side, series = 0) {
     const s = vehicle_cabin_js_1.specs[kind], c = (0, vehicle_cabin_js_1.carCabin)(kind), van = kind === 'van';
     const paint = new model_geometry_js_1.Batch(), trim = new model_geometry_js_1.Batch(), panes = new model_geometry_js_1.Batch();
@@ -21934,8 +22972,20 @@ function buildDoor(kind, side, series = 0) {
         return [point(w * .909, base, z), point(w * .984 + bow, base + (h - .14 - base) * .62, z),
             point(w * .995 + bow * .4, h - .143, z), point(sideW, h + .009, z)];
     };
+    const sections = cuts.map(skin);
+    function surfaceWidth(y, z) {
+        let j = 1;
+        while (j < cuts.length - 1 && z > cuts[j]) j++;
+        const between = T.MathUtils.clamp((z - cuts[j - 1]) / (cuts[j] - cuts[j - 1]), 0, 1);
+        const from = sections[j - 1], to = sections[j];
+        const sample = (i, axis) => T.MathUtils.lerp(from[i][axis], to[i][axis], between);
+        let row = 1;
+        while (row < from.length - 1 && y > sample(row, 1)) row++;
+        const low = sample(row - 1, 1), fraction = T.MathUtils.clamp((y - low) / (sample(row, 1) - low), 0, 1);
+        return side * T.MathUtils.lerp(sample(row - 1, 0), sample(row, 0), fraction);
+    }
     for (let j = 1; j < cuts.length; j++) {
-        const a = cuts[j - 1], b = cuts[j], u = skin(a), v = skin(b);
+        const a = cuts[j - 1], b = cuts[j], u = sections[j - 1], v = sections[j];
         for (let i = 0; i < 3; i++)
             paint.quad(u[i], v[i], v[i + 1], u[i + 1], ['#d8dee0', '#f3f4f2', '#ffffff'][i], out);
         const floorA = point(innerX, foot(a) + .013, a), floorB = point(innerX, foot(b) + .013, b);
@@ -21944,10 +22994,13 @@ function buildDoor(kind, side, series = 0) {
     }
     for (const [z, sgn] of [[z0, -1], [z1, 1]]) {
         trim.quad(point(innerX, foot(z) + .013, z), point(w * .909, foot(z), z), point(sideW, h, z), point(innerX, h, z), '#536069', [0, 0, sgn]);
+        trim.rod(point(innerX-.003,foot(z)+.023,z),point(innerX-.003,h-.008,z),.009,kind==='hatch'&&!series?'#272c29':'#39443e');
     }
+    for (let j=1; j<cuts.length; j++)
+        trim.rod(point(innerX-.003,foot(cuts[j-1])+.020,cuts[j-1]),point(innerX-.003,foot(cuts[j])+.020,cuts[j]),.009,'#323c37');
     trim.box(side * (innerX - .045), h - .17, (z0 + z1) / 2, .018, .17, (z1 - z0) * .81, van ? '#526061' : '#596165');
     trim.box(side * (innerX - .071), h - .267, (z0 + z1) / 2 + .04, .091, .077, .49, '#242d35');
-    if (['hatch','wagon','taxi','van'].includes(kind)) {
+    if (kind === 'wagon') {
         trim.rod(point(w+.009,h-.23,z0+.031),point(w+.009,h-.23,z1-.025),.023,'#343736',true);
     }
     const pull = (0, vehicle_cabin_js_1.doorPullLocal)(kind, side);
@@ -21991,6 +23044,16 @@ function buildDoor(kind, side, series = 0) {
     const end = (0, vehicle_cabin_js_1.doorRoofEdge)(kind, z1 - .047);
     const lt = point(topW, H - .027, s.b + .061), rt = point(end.x, end.y - .027, z1 - .047);
     panes.quad(lb, rb, rt, lt, '#ffffff', out);
+    if (van || (kind==='hatch' && !series)) {
+        const fraction=van ? .43 : .29;
+        const split=lb.map((v,i)=>v+(rb[i]-v)*fraction);
+        const cap=lt.map((v,i)=>v+(rt[i]-v)*(van?.35:.13));
+        trim.rod(split,cap,van?.018:.013,'#303b3e',true);
+        if (!van) {
+            const y=split[1]+.079;
+            trim.box(split[0]-side*.015,y,split[2]-.033,.029,.039,.069,'#888e83');
+        }
+    }
     trim.rod(lb, lt, .019, '#26333b', true);
     trim.rod(rt, rb, .022, '#293339', true);
     trim.rod(lb, rb, .020, '#202c33', true);
@@ -21998,26 +23061,46 @@ function buildDoor(kind, side, series = 0) {
     paint.rod(lt, rt, .012, '#eef2f1', true);
     trim.rod(point(sideW, h + .027, z0 + .29), point(topW * .84 + sideW * .16, H - .119, s.b + .16), .010, '#415057', true);
     trim.rod(point(w + .005, lower + .015, z1), point(w + .005, h - .052, z1), .006, '#38454a', true);
+    const recessed=kind==='coupe'||(kind==='hatch' && series);
     trim.box(side * (w + .021), c.handleY, c.handleZ, .034, .045, .173, '#222c33');
-    trim.box(side * (w + .039), c.handleY + .010, c.handleZ - .006, .011, .017, .126, '#c3cbc4');
-    const stripe = kind === 'patrol' ? '#304958' : kind === 'hatch' ? '#ecaa62' : kind === 'pickup' ? '#a8a182' : kind === 'coupe' ? '#d4aa75' : '#394750';
-    trim.box(side * (w + .012), h - .249, (z0 + z1) / 2, .021, kind === 'patrol' ? .18 : kind === 'hatch' ? .046 : .032, z1 - z0 - .035, stripe);
-    if (kind === 'taxi') {
-        for (let i = 0; i < 8; i++)
-            for (let row = 0; row < 2; row++)
-                if ((i + row) % 2 === 0)
-                    trim.box(side * (w + .019), h - .18 + row * .043, z0 + .37 + i * .043, .017, .042, .042, '#343e43');
+    trim.box(side * (w + vehicle_cabin_js_1.outsidePull(kind,series)), c.handleY + .010, c.handleZ - .006, recessed?.010:.025, .017, .126, recessed?'#89918d':'#c3cbc4');
+    if (side < 0 && (kind === 'hatch' || kind === 'van' || kind === 'pickup')) {
+        trim.box(side*(w+.046),c.handleY+.013,c.handleZ-.019,.004,.005,.051,'#9e9d88');
+        trim.add(model_geometry_js_1.tube, point(w + .042, c.handleY, c.handleZ + .067),
+            [.022, .009, .022], '#a8ada2', [0, 0, Math.PI / 2]);
+        trim.box(side * (w + .048), c.handleY, c.handleZ + .067, .004, .011, .003, '#414643');
+        for (const offset of [.021, .033])
+            trim.rod(point(w + .041, c.handleY - .006, c.handleZ + offset),
+                point(w + .041, c.handleY - .012, c.handleZ + offset + .011), .0016, '#938e7c', true);
     }
-    if (kind === 'patrol') {
-        trim.box(side * (w + .029), h - .245, (z0 + z1) / 2, .012, .114, .39, '#d6c89b');
-        for (let i = 0; i < 3; i++)
-            trim.box(side * (w + .037), h - .246, (z0 + z1) / 2 - .12 + i * .113, .012, .099, .026, '#44545a', [.4, 0, 0]);
+    if (!van) {
+        const length = (z1 - z0) * .62;
+        for (let i = 0; i < 9; i++)
+            trim.box(side * (innerX - .057), h - .103, (z0 + z1 - length) * .5 + i * length / 8,
+                .006, .0035, .026, kind === 'coupe' ? '#ad8174' : '#87938d');
+    }
+    if (!paintFleetDoor(trim, kind, side, series, surfaceWidth)) {
+        const stripe = kind === 'pickup' ? '#a8a182' : kind === 'coupe' ? '#d4aa75' : '#394750';
+        trim.box(side * (w + .012), h - .249, (z0 + z1) / 2, .021, .032, z1 - z0 - .035, stripe);
     }
     const mirrorSkin = new model_geometry_js_1.Batch(), mirrorTrim = new model_geometry_js_1.Batch(), mx = side * sideW, my = h + .03, mz = z0 + .11;
     const late = kind === 'hatch' && series, early = kind === 'hatch' && !series;
     const mirrorX = side * (w + (van ? .23 : early ? .106 : .131) - sideW);
     const mirrorY = van ? .23 : late ? .145 : .11, mirrorH = van ? .32 : late ? .121 : .127;
+    let repeater;
+    if (late || kind==='coupe') {
+        const stripe=new model_geometry_js_1.Batch();
+        stripe.box(mirrorX+side*.025,mirrorY-.014,-.052,.123,.018,.017,'#ffba57');
+        mirrorTrim.box(mirrorX+side*.025,mirrorY-.014,-.045,.133,.026,.019,'#ac9671');
+        repeater=stripe.mesh(model_geometry_js_1.lit);
+        repeater.name='mirror-repeater';
+        repeater.visible=false;
+    }
     mirrorTrim.rod([0, 0, 0], [mirrorX, mirrorY - .02, .05], van ? .032 : .027, '#26333b');
+    if (early && side < 0) {
+        for (const t of [.38,.48])
+            mirrorTrim.rod([mirrorX*t,mirrorY*t-.012,.05*t],[mirrorX*(t+.05),mirrorY*(t+.05)-.012,.05*(t+.05)],.031,'#747972',true);
+    }
     if (van)
         mirrorTrim.rod([0, .39, .03], [mirrorX, mirrorY + .087, .05], .023, '#26333b');
     if (late) {
@@ -22031,6 +23114,12 @@ function buildDoor(kind, side, series = 0) {
         mirrorTrim.box(mirrorX, mirrorY, z, width - .031, mirrorH - .037, .014, '#a2bac1');
     }
     const mirrorBody = mirrorSkin.mesh(), mirrorFrame = mirrorTrim.mesh();
+    const beads = new model_geometry_js_1.Batch(), mirrorZ = late ? .165 : early ? .141 : .168;
+    for (const [dx,dy,r] of [[-.041,.017,.0038],[.022,-.016,.0047],[.039,.013,.0032],[-.016,-.025,.0028]])
+        beads.ball(mirrorX+dx,mirrorY+dy,mirrorZ,r,r*1.44,r*.54,'#cad6d2');
+    const drops = beads.mesh();
+    drops.name = 'mirror-water-drops';
+    drops.visible = false;
     const hingeX = side * (w - vehicle_cabin_js_1.doorHingeInset), hingeZ = c.hingeZ;
     const external = paint.mesh(), surrounding = trim.mesh(), window = glazedMesh(panes, h, H);
     window.name = 'side-window';
@@ -22052,7 +23141,14 @@ function buildDoor(kind, side, series = 0) {
             if (!early)
                 mirror.add(cover);
             mirror.add(mirrorFrame.clone());
+            mirror.add(drops.clone());
+            if (repeater) mirror.add(repeater.clone());
             pivot.add(skin, surrounding.clone(), window.clone(), mirror);
+            const strap = new T.Mesh(model_geometry_js_1.box,checkStrapMaterial);
+            strap.name = 'door-check-strap';
+            strap.position.y = c.sillY + .23;
+            strap.visible = false;
+            pivot.add(strap);
             return pivot;
         }
     };
@@ -22099,8 +23195,10 @@ function heatingGrid(batch, surface, low, high, halfWidth) {
 
 function screenTrim(kind, s, roofWidth) {
     const body = new Batch();
-    const windshield = (u, t) => [u * (s.w * .94 + (roofWidth - s.w * .94) * t),
-        s.belt + (s.roof - s.belt) * t + .001, s.a + (s.b - s.a) * t - .004];
+    const windshield = (u,t) => {
+        const p=require('./vehicle-cabin.js').windshieldPoint(kind,u,t);
+        return [p[0],p[1]+.001,p[2]-.004];
+    };
     for (const side of [-1, 1]) {
         body.quad(windshield(side * .997, .015), windshield(side * .927, .015),
             windshield(side * .941, .986), windshield(side * .997, .986), windshieldRim);
@@ -22113,7 +23211,7 @@ function screenTrim(kind, s, roofWidth) {
     }
     for (const [edge, inner] of [[.006, .048], [.998, .965]])
         body.quad(windshield(-.997, edge), windshield(.997, edge), windshield(.995, inner), windshield(-.995, inner), windshieldRim);
-    if (kind !== 'hatch') {
+    if (kind !== 'hatch' && kind !== 'wagon') {
         const back = (u, t) => [u * (roofWidth + (s.w * .94 - roofWidth) * t),
             s.roof + (s.belt - s.roof) * t, s.c + (s.d - s.c) * t - .006];
         heatingGrid(body, back, .157, .842, .888);
@@ -22130,6 +23228,11 @@ function headlampOptics(kind, emission, side) {
     const level = kind === 'coupe' ? center.z - .018 : bounds.min.z;
     const contour = round ? Array.from({ length: 14 }, (_, i) => [Math.cos(i * Math.PI / 7), Math.sin(i * Math.PI / 7)])
         : [[-.84, -1], [.83, -1], [1, -.68], [1, .62], [.84, 1], [-.81, 1], [-1, .62], [-1, -.64]];
+    const profile={sedan:[-.14,.07],patrol:[-.14,.07],hatch:[.07,.13],coupe:[.36,.25],pickup:[.11,.035],van:[-.035,.04],taxi:[.15,.12],wagon:[.21,.17],utility:[0,.023],towtruck:[-.06,.065]}[kind];
+    if (profile) for(const p of contour) {
+        const across=p[0]*side;
+        p[1]=p[1]*(1-profile[1]*(1-across)) + across*profile[0];
+    }
     const p = (u, v, inset, z) => [center.x + u * lensW * inset, center.y + v * lensH * inset, level + u * lensW * slope + z];
     const outward = [0, 0, -1];
     for (let i = 0; i < contour.length; i++) {
@@ -22199,13 +23302,20 @@ function suspensionSpring(batch, side, x, y, z) {
 }
 
 function wheelWells(kind, s) {
-    const liner = new Batch(), runningGear = new Batch();
+    const liner = new Batch(), runningGear = new Batch(), packed = new Batch();
     const high = kind === 'suv' || kind === 'pickup' || kind === 'utility' || kind === 'towtruck';
     const arch = s.r + (high ? .086 : kind === 'van' ? .075 : .052);
     for (const side of [-1, 1])
         for (const z of [s.fw, s.rw]) {
             const outside = s.w * .957, inside = s.w * .653;
             const point = (x, r, a) => [side * x, s.r + Math.sin(a) * r, z + Math.cos(a) * r];
+            for (let k=0;k<8;k++) {
+                const angle = .12+k*.19+(z === s.fw ? .04 : 0), width = k%3 === 0 ? .18 : .10;
+                const inner=arch-.006-(k%3)*.004;
+                packed.quad(point(outside-.09,inner,angle),point(outside+.001,inner,angle),
+                    point(outside,inner,angle+width),point(outside-.064,inner,angle+width),
+                    k%3===0?'#a7a79b':'#c5cac3',[0,-Math.sin(angle),-Math.cos(angle)]);
+            }
             for (let i = 0; i < 12; i++) {
                 const start = i * Math.PI / 12, next = (i + 1) * Math.PI / 12, center = (start + next) * .5;
                 const outward = [0, -Math.sin(center), -Math.cos(center)];
@@ -22216,13 +23326,15 @@ function wheelWells(kind, s) {
             if (!high)
                 continue;
             liner.box(side * (s.w - .105), .426, z + arch * .99, .154, .276, .036, '#313a3a', [-.13, 0, 0]);
+            for (let k=0;k<3;k++)
+                packed.box(side*(s.w-.144+k*.040),.319+k*.012,z+arch+.028,.035,.068+k*.008,.021,k%2?'#a2a398':'#afb0a4',[-.13,0,0]);
             const x = side * (s.w - .261), y = s.r + .147, q = z + (z === s.fw ? -.149 : .104);
             runningGear.rod([x, y, q], [x - side * .044, y + .338, q], .027, '#899592');
             runningGear.rod([x - side * .022, y + .141, q], [x - side * .045, y + .339, q], .044, '#4e6061');
             suspensionSpring(runningGear, side, x, y + .064, q);
             runningGear.rod([side * s.w * .60, s.r - .09, z + .198], [side * (s.w - .233), s.r - .036, z], .033, '#69736e');
         }
-    return { liners: named(liner, 'wheel-arch-liners', polymer),
+    return { liners: named(liner, 'wheel-arch-liners', polymer), snow: named(packed,'packed-arch-snow',polymer),
         suspension: runningGear.pos.length ? named(runningGear, 'visible-suspension', metal) : null };
 }
 
@@ -22230,7 +23342,17 @@ function underside(kind, s) {
     const frame = new Batch();
     const heavy = kind === 'utility' || kind === 'towtruck' || kind === 'pickup';
     const span = s.rw - s.fw, center = (s.fw + s.rw) * .5;
-    const clearance = .24;
+    const clearance = kind === 'suv' ? .31 : .24;
+    if (kind === 'van') {
+        const z=s.rear-.52;
+        frame.add(require('./model-geometry.js').tube,[0,.344,z],[.68,.139,.68],'#343a3a');
+        frame.add(require('./model-geometry.js').tube,[0,.269,z],[.454,.025,.454],'#6a756e');
+        frame.add(require('./model-geometry.js').tube,[0,.250,z],[.139,.021,.139],'#495451');
+        for (const x of [-.263,.263]) {
+            frame.box(x,.259,z,.038,.024,.665,'#77817b');
+            frame.rod([x,.265,z-.32],[x,.43,z-.34],.012,'#7f857b',true);
+        }
+    }
     for (const side of [-1, 1]) {
         const x = side * s.w * (heavy ? .54 : .66);
         frame.box(x, clearance - .017, center, heavy ? .135 : .089, .106, span + .40, '#3e4848');
@@ -22269,10 +23391,10 @@ function underside(kind, s) {
 
 function buildCarExterior(kind, s, roofWidth, body, lights) {
     const optics = lights.map((lamp, i) => headlampOptics(kind, lamp, i === 0 ? -1 : 1));
-    const { liners, suspension } = wheelWells(kind, s);
+    const { liners, suspension, snow } = wheelWells(kind, s);
     const { frame, cap } = chargingFlap(kind, s, body);
     const glass = screenTrim(kind, s, roofWidth);
-    return { optics, cap, detail: [frame, glass, liners].filter(Boolean), undercarriage: underside(kind, s), suspension };
+    return { optics, cap, detail: [frame, glass, liners].filter(Boolean), undercarriage: underside(kind, s), suspension, snow };
 }
 
 module.exports = { buildCarExterior, glassEdge, heatingGrid };
@@ -22295,6 +23417,8 @@ function splitFrontShell(paint, hood, rows) {
 
 function foldedEdge(hood) {
     const edges = new Map(), positions = hood.pos;
+    let front = Infinity;
+    for (let i=2;i<positions.length;i+=3) front=Math.min(front,positions[i]);
     const key = p => p.map(n => Math.round(n * 10000)).join(',');
     for (let i = 0; i < positions.length; i += 9) {
         const corners = [positions.slice(i, i + 3), positions.slice(i + 3, i + 6), positions.slice(i + 6, i + 9)];
@@ -22307,7 +23431,7 @@ function foldedEdge(hood) {
                 edges.set(id, [first, last]);
         }
     }
-    const lip = p => [p[0], p[1] - .027, p[2]];
+    const lip = p => [p[0], p[1] - .027, p[2] - (p[2] < front+.035 ? .022 : 0)];
     for (const [a, b] of edges.values())
         hood.quad(a, b, lip(b), lip(a), '#c6cdca');
 }
@@ -22356,10 +23480,32 @@ function buildHood(kind, spec, cabin, hood, hardware) {
     }
     liner.rod([-w * .45, low + .079, middle], [w * .45, low + .079, middle], .018, '#606a64', true);
     liner.box(0, low - .015, edge + .021, .19, .036, .059, '#283335');
+    liner.rod([-.039,low-.007,edge+.05],[-.039,low-.053,edge+.05],.008,'#9aa195');
+    liner.rod([-.039,low-.053,edge+.05],[.039,low-.053,edge+.05],.008,'#9aa195');
+    liner.rod([.039,low-.053,edge+.05],[.039,low-.007,edge+.05],.008,'#9aa195');
+    compartment.box(0,low-.079,edge+.05,.129,.026,.068,'#535c57');
+    compartment.box(0,low-.063,edge+.05,.058,.015,.036,'#273330');
     liner.box(w * .28, low + .107, middle + .09, .13, .009, .062, '#c6b68b');
 
     foldedEdge(hood);
-    const skin = hood.mesh(), ribs = liner.mesh(), trim = hardware.mesh(), bay = compartment.mesh();
+    const skin = hood.mesh(), ribs = liner.mesh(), bay = compartment.mesh();
+    const ray=new T.Raycaster(), down=new T.Vector3(0,-1,0), origin=new T.Vector3();
+    for(const side of [-1,1]) {
+        let last;
+        for(let i=0;i<=9;i++) {
+            const t=.10+i*.083;
+            ray.set(origin.set(side*w*(.31+.40*t),belt+.65,front+length*t),down);
+            const hit=ray.intersectObject(skin,false)[0];
+            if (!hit) { last=undefined; continue; }
+            const p=[hit.point.x,hit.point.y+.002,hit.point.z];
+            if(last) hardware.rod(last,p,.0029,'#89908a',true);
+            last=p;
+        }
+    }
+    const trim = hardware.mesh();
+    const support = new Batch();
+    support.add(tube,[0,0,0],[.019,1,.019],'#8c978e');
+    const shaft = support.mesh();
     return (paint) => {
         const root = new T.Group(), leaf = new T.Group(), surface = skin.clone();
         surface.name = 'hood-panel-skin';
@@ -22374,13 +23520,25 @@ function buildHood(kind, spec, cabin, hood, hardware) {
         leaf.name = 'service-hood';
         leaf.position.set(0, pivotY, pivotZ);
         leaf.add(surface, decor, underside);
-        root.add(equipment, leaf);
+        const stay = shaft.clone(), from = new T.Vector3(-w*.63,y+.085,pivotZ-length*.34);
+        const top = new T.Vector3(-w*.63,low+.018-pivotY,middle-pivotZ);
+        const direction = new T.Vector3(), up = new T.Vector3(0,1,0);
+        stay.name='bonnet-support';
+        stay.visible=false;
+        root.add(equipment, leaf, stay);
         let opening = 0;
         return { root, surface, update(dt, visual, parked) {
             const target = parked && visual.systems?.hood ? 1 : 0;
             opening = visual.snapshotPose ? target : T.MathUtils.damp(opening, target, 9, dt);
             leaf.rotation.x = opening * 1.19;
             equipment.visible = underside.visible = opening > .035;
+            stay.visible = opening > .035;
+            if (stay.visible) {
+                direction.copy(top).applyQuaternion(leaf.quaternion).add(leaf.position).sub(from);
+                stay.position.copy(from).addScaledVector(direction,.5);
+                stay.scale.y = direction.length();
+                stay.quaternion.setFromUnitVectors(up,direction.normalize());
+            }
         } };
     };
 }
@@ -22439,15 +23597,30 @@ function addSeat(body, kind, side, z, y, series) {
     const bolster = sport ? .074 : .038;
     body.ball(x, y - .080, z, width, .082, .249, shell);
     body.ball(x, y - .042, z - .022, width * .74, .051, .219, main);
-    body.ball(x, y + .175, z + .202, width * .96, .229, .098, shell, [-.132, 0, 0]);
-    body.ball(x, y + .173, z + .123, width * .67, .190, .041, main, [-.132, 0, 0]);
+    const rake=kind==='van'?-.047:-.132;
+    body.ball(x, y + .175, z + .202, width * .96, .229, .098, shell, [rake, 0, 0]);
+    body.ball(x, y + .173, z + .123, width * .67, .190, .041, main, [rake, 0, 0]);
     for (const s of [-1, 1]) {
+        for(const dz of [-.144,-.100]) {
+            body.rod([x+s*.143,y-.001,z+dz],[x+s*.156,y-.016,z+dz+.043],.0035,stitch,true);
+            body.rod([x+s*.156,y-.016,z+dz+.043],[x+s*.169,y-.023,z+dz+.064],.003,stitch,true);
+        }
         body.rod([x + s * .174, y - .008, z - .185], [x + s * .176, y + (sport ? .035 : -.006), z + .156], bolster, main);
         body.rod([x + s * .153, y + .044, z + .088], [x + s * .185, y + .344, z + .157], bolster * .83, main);
         body.rod([x + s * .171, y + .022, z + .066], [x + s * .176, y + .339, z + .129], .003, stitch);
         body.rod([x + s * .069, y + .329, z + .236], [x + s * .069, y + height, z + .236], .010, '#8a9697');
     }
     body.ball(x, y + height, z + .221, .133, .078, .068, main, [-.12, 0, 0]);
+    const driver = side < 0 && z === carCabin(kind).seatZ;
+    if (driver && (kind === 'taxi' || kind === 'hatch')) {
+        const color = kind === 'taxi' ? '#85827b' : '#80877f';
+        for (let row = 0; row < 4; row++) {
+            const yy = y + .102 + row * .036, zz = z + .076 + row * .005;
+            const spread = kind === 'taxi' ? .115 : .043;
+            body.rod([x - .075, yy, zz], [x - .075 + spread, yy + .010, zz - .006],
+                .005, color, true);
+        }
+    }
     const seams = fabric ? 7 : 3;
     for (let i = 0; i < seams; i++) {
         const t = i / (seams - 1), tip = Math.abs(t - .5) * .020, yy = y + .069 + .213 * t, zz = z + .080 + .035 * t + tip;
@@ -22478,9 +23651,69 @@ function dashboard(kind, series) {
     const digital = layout === 'digital';
     const charge = layout === 'charge';
     const work = layout === 'service' || layout === 'plough';
-    body.box(0, y - .089, z - .119, s.w * 1.72, .129, .327, '#344045');
+    const dashFinish = kind === 'hatch' && !series ? '#51544d' : kind === 'taxi' ? '#625a4f' : kind === 'coupe' ? '#303538' : '#344045';
+    body.box(0, y - .089, z - .119, s.w * 1.72, .129, .327, dashFinish);
     body.box(0, y - .151, z + .006, s.w * 1.58, .057, .032, '#4e5a5d');
     body.box(0, y - .198, z + .102, .279, .201, .196, '#293237');
+    const gloveX = c.seatX * .90;
+    const footwell = c.seatY - .25, pedalsZ = c.seatZ - .53;
+    body.rod([0,s.roof-.041,s.b+.04],[0,s.roof-.146,s.b+.114],.012,'#3d494d',true);
+    body.box(0,s.roof-.163,s.b+.116,.239,.082,.051,'#2f3739',[.12,0,0]);
+    body.box(0,s.roof-.162,s.b+.145,.213,.063,.012,'#9faeae',[.12,0,0]);
+    const tunnelY = footwell+.093, leverZ = c.seatZ-.29, electric = kind === 'van';
+    body.box(0,tunnelY,c.seatZ-.14,.194,.139,.68,'#434c4b');
+    if (!electric) {
+        for (let rib=0;rib<4;rib++) {
+            const width=.098-rib*.017;
+            body.box(.012,tunnelY+.073+rib*.010,leverZ,width,.014,width*1.13,'#343b3b');
+        }
+        body.rod([.012,tunnelY+.105,leverZ],[.019,tunnelY+.247,leverZ+.047],.010,'#8b928b',true);
+        body.ball(.019,tunnelY+.253,leverZ+.047,.031,.033,.030,'#4b514e');
+    } else {
+        body.box(.012,tunnelY+.077,leverZ,.077,.039,.12,'#6d7871');
+        stencil(lights,'Д',[.012,tunnelY+.089,leverZ+.063],.0045,tint);
+    }
+    body.rod([-.078,tunnelY+.077,c.seatZ+.15],[-.078,tunnelY+.144,c.seatZ-.048],.017,'#434a46',true);
+    body.box(-.078,tunnelY+.144,c.seatZ-.045,.037,.033,.121,'#58615a',[-.3,0,0]);
+    for (const side of [-1, 1]) {
+        const footX = side * c.seatX;
+        body.box(footX,footwell,pedalsZ + .064,.46,.022,.57,'#353b3a');
+        for (let groove = -3; groove <= 3; groove++)
+            body.box(footX+groove*.055,footwell+.015,pedalsZ+.063,.018,.011,.45,'#4b5350');
+        if (kind === 'van' || kind === 'hatch') {
+            for (const offset of [-.11,.056])
+                body.box(footX+offset,footwell+.022,pedalsZ+.173,.013,.004,.086,'#86877a');
+        }
+        body.box(footX,s.roof-.068,s.b+.12,.32,.026,.123,'#aaa99a',[-.19,0,0]);
+    }
+    for (const [dx,width] of [[-.081,.105],[.073,.065]]) {
+        const px = -c.seatX + dx;
+        body.rod([px,footwell+.137,pedalsZ-.10],[px,footwell+.078,pedalsZ-.035],.010,'#636a65');
+        body.box(px,footwell+.079,pedalsZ-.024,width,.105,.020,'#353e40',[-.41,0,0]);
+        for (let i=-1;i<=1;i++) body.box(px,footwell+.080+i*.024,pedalsZ-.010-i*.009,width*.76,.007,.007,'#777c73');
+    }
+    body.box(0,s.roof-.042,(s.b+s.c)*.5,.16,.036,.088,'#787e77');
+    body.box(0,s.roof-.063,(s.b+s.c)*.5,.125,.015,.062,'#cfcead');
+    if (kind==='taxi') {
+        body.box(.269,y+.031,z+.008,.21,.10,.092,'#353837');
+        body.box(.269,y+.038,z+.058,.17,.054,.010,'#293e3e');
+        stencil(lights,'077',[.269,y+.041,z+.065],.005,'#cad798');
+    }
+    body.box(gloveX, y - .138, z + .048, .40, .093, .026, '#272e30');
+    body.box(gloveX, y - .138, z + .065, .383, .081, .018, '#505956');
+    body.box(gloveX, y - .121, z + .078, .091, .018, .017, '#88918a');
+    const railX = s.w * .74;
+    for (const end of [-1, 1])
+        body.box(railX, s.roof - .076, c.seatZ + end * .083, .046, .074, .043, '#828982');
+    body.rod([railX, s.roof - .104, c.seatZ - .084], [railX, s.roof - .104, c.seatZ + .084],
+        .017, '#acafa1', true);
+    if (kind === 'van' || kind === 'utility' || kind === 'towtruck') {
+        const bottleX = c.seatX - .26, floor = c.seatY - .21;
+        body.add(tube, [bottleX, floor, c.seatZ + .10], [.11, .28, .11], '#a7483b');
+        body.add(tube, [bottleX, floor, c.seatZ + .10], [.115, .036, .115], '#4d524d');
+        body.box(bottleX, floor + .151, c.seatZ + .10, .076, .036, .042, '#b5ac8f');
+        body.rod([bottleX, floor + .15, c.seatZ + .11], [bottleX + .064, floor + .018, c.seatZ + .11], .009, '#343b38');
+    }
     for (const side of [-1, 1]) {
         const ax = side * s.w * .687;
         body.box(ax, y - .092, z + .039, .117, .059, .016, '#263138');
@@ -22506,10 +23739,27 @@ function dashboard(kind, series) {
             stencil(lights, 'ЗАРЯД', [px + .053, y + .029, z + .051], .0041, tint);
             stencil(lights, '%', [px + .063, y - .020, z + .057], .0067, tint);
         } else {
-            meter(body, lights, x + .084, y, z + .029, layout === 'classic' ? .073 : .061, accent, work ? 'Т' : 'В');
+            meter(body, lights, x + .084, y, z + .029, layout === 'classic' ? .073 : .061, accent, work ? 'Т' : '1000');
         }
     }
     const consoleZ = z + .066;
+    body.box(.043,y-.056,z+.058,.267,.054,.026,'#283536');
+    for (const px of [-.019,.107])
+        for (let i=0;i<3;i++)
+            body.box(px,y-.073+i*.015,z+.074,.105,.003,.008,'#737c74');
+    for (const [px,button] of [[-.093,'hazard'],[.187,'demist']]) {
+        body.box(px,y-.056,z+.075,.033,.034,.018,button==='hazard'?'#934f46':'#53615c');
+        if (button==='hazard') {
+            for (const sign of [-1,1])
+                body.rod([px,y-.047,z+.087],[px+sign*.009,y-.062,z+.087],.0015,'#dfbca4',true);
+            body.box(px,y-.062,z+.087,.018,.003,.003,'#dfbca4');
+            if (kind==='taxi' || kind==='hatch' && !series)
+                body.box(px+.005,y-.062,z+.090,.006,.004,.002,'#975f51');
+        } else {
+            for (const off of [-.007,0,.007]) body.box(px+off,y-.055,z+.087,.002,.014,.003,'#b8b8a4');
+            if (kind==='van') body.box(px,y-.053,z+.090,.009,.006,.003,'#686d61');
+        }
+    }
     body.box(.091, y - .124, consoleZ, work ? .289 : .219, .097, .032, '#252f32');
     if (work) {
         for (let i = 0; i < 3; i++) {
@@ -22535,6 +23785,17 @@ function dashboard(kind, series) {
     if (work || kind === 'van' || kind === 'taxi') {
         body.box(.30, y - .18, consoleZ + .055, .21, .072, .105, '#333a39');
         body.box(.29, y - .17, consoleZ + .11, .08, .019, .003, '#acb39b');
+        body.box(.30, y - .225, consoleZ + .04, .229, .018, .095, '#555c58');
+        for (const side of [-1,1])
+            body.box(.30 + side*.111, y-.195, consoleZ+.043,.012,.065,.092,'#59635e');
+        body.box(.46,y-.185,consoleZ+.044,.053,.071,.038,'#373e3b');
+        body.box(.46,y-.170,consoleZ+.072,.064,.085,.040,'#4a504d');
+        for (const dy of [-.018,0,.018])
+            body.box(.46,y-.164+dy,consoleZ+.094,.043,.005,.004,'#242e2d');
+        for (let i=0;i<10;i++) {
+            const cord=t=>[.46-t*.12,y-.220-.066*Math.sin(t*Math.PI),consoleZ+.07+.009*Math.sin(t*Math.PI*5)];
+            body.rod(cord(i/10),cord((i+1)/10),.0034,'#303533',true);
+        }
         for (let i = 0; i < 4; i++) body.box(.35, y - .198 + i * .012, consoleZ + .11, .046, .003, .004, '#131916');
         body.add(tube, [.14, c.seatY + .05, c.seatZ - .15], [.080, .22, .080], '#677c69');
         body.add(tube, [.14, c.seatY + .173, c.seatZ - .15], [.078, .035, .078], '#c2bca4');
@@ -22544,6 +23805,17 @@ function dashboard(kind, series) {
     arrow.add(tube, [0, 0, .003], [.013, .006, .013], '#aab1a4', [Math.PI / 2, 0, 0]);
     const needle = arrow.mesh(lit);
     needle.position.set(dialX, y, z + .052);
+    let fuelNeedle;
+    if (kind !== 'van') {
+        const gaugeX = x + .200;
+        body.box(gaugeX, y-.045, z+.04, .066, .036, .015, '#303937');
+        for (let i = 0; i < 5; i++)
+            lights.box(gaugeX + (i-2)*.012, y-.043, z+.052, .0024, i%2 ? .007 : .012, .003, i ? tint : '#d7755e');
+        fuelNeedle = needle.clone();
+        fuelNeedle.name = 'fuel-gauge-needle';
+        fuelNeedle.position.set(gaugeX,y-.060,z+.054);
+        fuelNeedle.scale.setScalar(.46);
+    }
     const marks = digital || charge ? ['0','1','2','3','4','5','6','7','8','9'].map(digit => {
         const b = new Batch();
         stencil(b, digit, [0, 0, 0], .008, tint);
@@ -22560,9 +23832,18 @@ function dashboard(kind, series) {
         const root = new T.Group();
         root.name = 'instrument-panel';
         root.add(board.clone(), symbols.clone());
+        const fuel = fuelNeedle?.clone();
+        if (fuel) root.add(fuel);
         const needleMesh = needle.clone(), digitalGroups = [];
         if (!digital)
             root.add(needleMesh);
+        const revNeedle=!work && !digital && !charge ? needle.clone() : null;
+        if (revNeedle) {
+            revNeedle.name='engine-revolutions';
+            revNeedle.position.x=x+.084;
+            revNeedle.scale.setScalar(.81);
+            root.add(revNeedle);
+        }
         const digitsY = y - .020, digitsZ = z + .056;
         if (digital || charge) {
             for (let i = 0; i < 3; i++) {
@@ -22577,8 +23858,15 @@ function dashboard(kind, series) {
             root.add(status);
         let previous;
         return { root, update(speed, systems) {
+            if (fuel)
+                fuel.rotation.z = 1.06 - 2.12 * T.MathUtils.clamp((systems?.fuel ?? 76) / 100, 0, 1);
             if (!digital)
                 needleMesh.rotation.z = 2.27 - T.MathUtils.clamp(Math.abs(speed) * .0375, 0, 1) * 4.54;
+            if (revNeedle) {
+                const velocity=Math.abs(speed), gear=Math.min(4,Math.floor(velocity/6));
+                const revs=.8+velocity/(1+gear*.64)*.30;
+                revNeedle.rotation.z=2.27-T.MathUtils.clamp(revs/7,0,1)*4.54;
+            }
             if (status)
                 status.visible = layout === 'plough' ? !!systems?.plough : !!systems?.bedMoving || !!systems?.bedDrop;
             if (digitalGroups.length) {
@@ -22648,6 +23936,18 @@ function beltTemplates(kind) {
 }
 
 function partition(kind) {
+    if (kind==='van') {
+        const s=specs.van, cage=new Batch(), z=s.d+.019, w=s.w*.86;
+        const root=new T.Group();
+        root.name='cargo-cab-divider';
+        cage.box(0,1.02,z,w*2,.72,.045,'#64716b');
+        // A small mesh opening lets the driver see the load in the rear-view mirror.
+        for(let x=-w;x<=w+.002;x+=w/6) cage.rod([x,1.38,z],[x,2.04,z],.009,'#475752',true);
+        for(let y=1.38;y<2.06;y+=.11) cage.rod([-w,y,z],[w,y,z],.008,'#57645d',true);
+        for(const side of [-1,1]) cage.box(side*w,1.41,z,.055,1.31,.061,'#839086');
+        root.add(cage.mesh());
+        return root;
+    }
     if (kind !== 'patrol')
         return null;
     const s = specs[kind], c = carCabin(kind), cage = new Batch(), transparent = new Batch();
@@ -22789,6 +24089,7 @@ function makeVehicleMotion(kind, root, shell, wheels, doors, bumpers) {
     const pitch = new Spring(), roll = new Spring(), lift = new Spring();
     const windowPanes = doors.map(d => d.getObjectByName('side-window'));
     const mirrors = doors.map(d => d.getObjectByName('folding-mirror'));
+    const doorStraps = doors.map(d => d.getObjectByName('door-check-strap'));
     const moveBumpers = bumperMotion(s, bumpers);
     const scars = [];
     let prevSpeed, distance = 0, accel = 0;
@@ -22867,6 +24168,17 @@ function makeVehicleMotion(kind, root, shell, wheels, doors, bumpers) {
             const side = i === 0 ? -1 : 1;
             const opening = visual.doorSide === side ? visual.doorOpen : side === 1 ? visual.systems?.mobilityDoor : 0;
             d.rotation.y = (0, vehicle_cabin_js_1.doorAngle)(side, opening ?? 0);
+            const strap = doorStraps[i];
+            strap.visible = Math.abs(d.rotation.y) > .055;
+            if (strap.visible) {
+                const sn=Math.sin(d.rotation.y), cs=Math.cos(d.rotation.y);
+                const fixedX=-side*.15*cs-.015*sn, fixedZ=-side*.15*sn+.015*cs;
+                const attachX=-side*.14, attachZ=.20;
+                strap.position.x=(attachX+fixedX)/2;
+                strap.position.z=(attachZ+fixedZ)/2;
+                strap.rotation.y=Math.atan2(attachX-fixedX,attachZ-fixedZ);
+                strap.scale.set(.025,.012,Math.hypot(attachX-fixedX,attachZ-fixedZ));
+            }
         });
         for (const pane of windowPanes)
             if (pane) {
@@ -22993,12 +24305,20 @@ function buildWheel(radius, side, kind) {
             engraving.quad(surface(x - .0034, a), surface(x + .0034, a), surface(x + .0034, next), surface(x - .0034, next), '#1c2222');
         }
     }
+    const capSector = new Batch(), grime = new Batch();
+    for (let i=0;i<13;i++) {
+        const a=i*.46, b=a+.095+(i%3)*.013;
+        grime.quad(point(.119,.50,a),point(.119,.50,b),point(.126,.59,b),point(.126,.59,a),'#696153',[side,0,0]);
+    }
     if (kind === 'wagon' || kind === 'taxi') {
-        rim.add(require('./model-geometry.js').tube,[side*(sidewall+.029),0,0],[radius*.89,.033,radius*.89],
-            '#a8aaa4',[0,0,Math.PI/2]);
+        for (let j=0;j<32;j++) {
+            const a=j*Math.PI/16,b=a+Math.PI/16, disk=j<5?capSector:rim;
+            disk.tri(point(sidewall+.046,0,a),point(sidewall+.046,.445,a),point(sidewall+.046,.445,b),'#a8aaa4',[side,0,0]);
+            disk.quad(point(sidewall+.014,.445,a),point(sidewall+.014,.445,b),point(sidewall+.046,.445,b),point(sidewall+.046,.445,a),'#969991');
+        }
         for(let i=0;i<8;i++){
             const a=i*Math.PI/4;
-            rim.box(side*(sidewall+.047),radius*.32*Math.sin(a),radius*.32*Math.cos(a),.007,radius*.07,radius*.13,'#585e5b',[-a,0,0]);
+            (i<2?capSector:rim).box(side*(sidewall+.047),radius*.32*Math.sin(a),radius*.32*Math.cos(a),.007,radius*.07,radius*.13,'#585e5b',[-a,0,0]);
         }
     }
     sidewallStamp(engraving, point, side, sidewall, radius);
@@ -23011,6 +24331,15 @@ function buildWheel(radius, side, kind) {
     discMesh.name = 'brake-rotor';
     caliper.name = 'brake-caliper';
     roller.add(tireSkin, tread, discMesh, rimSkin);
+    const brakeDust=grime.mesh();
+    brakeDust.name='inner-rim-dirt';
+    brakeDust.visible=false;
+    roller.add(brakeDust);
+    if (capSector.pos.length) {
+        const piece=capSector.mesh(alloy);
+        piece.name='hubcap-sector';
+        roller.add(piece);
+    }
     return { roller, caliper };
 }
 
@@ -23036,6 +24365,7 @@ const { addSeat, seatMaterial, beltTemplates, dashboard, partition } = require("
 const { splitFrontShell, buildHood } = require("./model-car-hood.js");
 const { buildCarExterior } = require("./model-car-exterior.js");
 const { buildWheel } = require("./model-car-wheel.js");
+const { addFleetHardware, paintFleetDoor, depotVanEquipment, depotDoorSign } = require("./model-fleet-identity.js");
 ;
 const dark = '#19222b', rubber = '#23272c', edge = '#424952', trim = '#839496', silver = '#b1c1bc', amber = '#ffa849';
 function pressedBody(kind, s, cab, coat, trimBatch, distant, hood) {
@@ -23158,7 +24488,7 @@ function screenFrame(kind, s, roofW, batch) {
         }
     }
 }
-function wrapBumper(batch, s, end, height, chrome, distant = false) {
+function wrapBumper(batch, s, end, height, chrome, distant, paintedFaces) {
     const z = end < 0 ? s.front : s.rear, y = end < 0 ? .46 : .495;
     for (const side of [-1, 1]) {
         const points = distant ? [[0, .062], [.77, .048], [.96, -.22]] : [[0, .062], [.70, .057], [.878, .018], [.95, -.120], [.970, -.34]];
@@ -23167,7 +24497,7 @@ function wrapBumper(batch, s, end, height, chrome, distant = false) {
             const a = points[i - 1], b = points[i];
             const corner = (i - 1) / (points.length - 2);
             const normal = [side * corner, 0, end * (1 - corner)];
-            batch.quad(at(a, -height * .5), at(b, -height * .5), at(b, height * .5), at(a, height * .5), '#384147', normal);
+            (chrome ? paintedFaces : batch).quad(at(a, -height * .5), at(b, -height * .5), at(b, height * .5), at(a, height * .5), chrome ? '#ffffff' : '#384147', normal);
             const hi = at(a, height * .5), hj = at(b, height * .5);
             batch.quad(hi, hj, [hj[0] * .936, hj[1] + .018, hj[2] - end * .131], [hi[0] * .936, hi[1] + .018, hi[2] - end * .131], chrome ? '#91a09d' : '#596367', [0, 1, 0]);
         }
@@ -23208,9 +24538,23 @@ function trafficWheel(batch, s, side, z, alloy) {
         batch.tri(point(.154, 0, a), point(.124, .65, a), point(.124, .65, b), alloy ? '#a1aba9' : '#79817f', [side, 0, 0]);
     }
 }
+const slideStart = -.07, slideEnd = 1.21;
+function cargoVanShell(batch,spec,far) {
+    const w=spec.w, h=spec.belt, vh=spec.roof+.08, r=spec.rear;
+    const rows=[
+        [-.242,w*.92,h-.10,vh-.10,vh-.025],[-.112,w*.99,h-.10,vh-.08,vh+.015],
+        [slideStart,w*.99,h-.10,vh-.08,vh+.015],[slideEnd,w*.984,h-.10,vh-.08,vh+.014],
+        [r-.14,w*.98,h-.10,vh-.08,vh+.012],[r-.03,w*.932,h-.10,vh-.11,vh-.02]
+    ];
+    (0,model_geometry_js_1.shell)(batch,rows,'#ffffff','rear',(j,i) => j===2 && (i===1 || i===2));
+    if (far) return;
+    const dz=slideEnd-slideStart;
+    batch.box(w*.978,vh-.114,(slideStart+slideEnd)*.5,.050,.079,dz,'#f1f0e9');
+    batch.box(w*.952,h+.007,(slideStart+slideEnd)*.5,.097,.072,dz,'#dadecf');
+}
 function vanCargoDetail(trim, paint, spec, far) {
     const { w } = spec;
-    const slideStart = -.07, slideEnd = 1.21, slideTop = 2.063, slideFoot = 1.142;
+    const slideTop = 2.063, slideFoot = 1.142;
     const right = (w * .991 + .007);
     const run = (x, y, z, length, height, depth, color) => trim.box(x, y, z, depth, height, length, color);
     const edge = '#36454a', rail = '#707d7b';
@@ -23221,18 +24565,19 @@ function vanCargoDetail(trim, paint, spec, far) {
         for (const y of [slideFoot, slideTop])
             run(x, y, (slideStart + slideEnd) / 2, slideEnd - slideStart, .020, .012, edge);
     }
-    run(right + .029, 1.291, 1.115, 1.62, .055, .040, edge);
-    run(right + .051, 1.308, 1.113, 1.58, .010, .011, rail);
-    run(right + .058, 1.292, .530, .150, .033, .033, '#a1aba1');
-    run(right + .049, 1.652, .965, .141, .055, .034, edge);
-    run(right + .069, 1.659, .972, .109, .014, .012, '#a7b2a8');
+    run(right + .029, 2.137, 1.11, 2.32, .045, .040, edge);
+    run(right + .051, 2.126, 1.11, 2.30, .010, .011, rail);
+    trim.box(w+.033,.736,.44,.133,.038,.83,'#5d6968');
     trim.box(w + .029, .389, .26, .229, .086, 1.00, '#28343b');
     trim.box(w + .083, .434, .26, .152, .026, .98, '#758280');
+    for (const dz of [-.11,.14,.43])
+        trim.box(w+.138,.449,dz,.018,.007,.064,'#abb1a4');
     far.box(w + .040, .409, .26, .220, .093, 1.02, '#3d4d52');
-    far.box(right + .021, 1.3, 1.11, .033, .057, 1.62, edge);
+    far.box(right + .021, 2.137, 1.11, .033, .043, 2.32, edge);
     for (const side of [-1, 1]) {
         const x = side * (right + .022);
         for (const [z0, z1] of [[.012, 1.174], [1.31, 2.18]]) {
+            if (side > 0 && z0 < slideEnd) continue;
             const y0 = 1.567, y1 = 1.997, bevel = .043, gap = .027;
             const point = (dx, y, z) => [x + side * dx, y, z];
             const p = [point(0, y0, z0 + bevel), point(0, y0, z1 - bevel), point(0, y0 + bevel, z1),
@@ -23251,6 +24596,29 @@ function vanCargoDetail(trim, paint, spec, far) {
     }
     for (let i = 0; i < 7; i++)
         trim.box(w + .085, .45, -.125 + i * .127, .111, .007, .031, '#414d51');
+}
+function vanSlideTemplate(s,distant) {
+    const group = new T.Group(), metal = new model_geometry_js_1.Batch(), fittings = new model_geometry_js_1.Batch();
+    const x=s.w+.008, mid=(slideStart+slideEnd)/2, length=slideEnd-slideStart;
+    metal.box(x,1.601,mid,.040,1.014,length-.021,'#f6f7ef');
+    metal.box(x+.024,1.78,mid,.016,.388,length-.146,'#e0e2d7');
+    fittings.box(x+.030,1.49,mid,.016,.044,length-.032,'#c49c79');
+    fittings.box(x+.044,1.51,slideStart+.153,.042,.059,.143,'#37474a');
+    const skin=metal.mesh();
+    skin.name='cargo-door-paint';
+    group.add(skin);
+    if (!distant) {
+        fittings.box(x-.030,1.587,mid,.019,.92,length-.074,'#947a58');
+        for (const z of [slideStart+.10,slideEnd-.10]) {
+            fittings.box(x,2.101,z,.058,.064,.058,'#637270');
+            fittings.add(model_geometry_js_1.tube,[x+.022,2.127,z],[.065,.030,.065],'#858e87',[0,0,Math.PI/2]);
+        }
+        fittings.box(x+.069,1.52,slideStart+.153,.013,.020,.101,'#a1aba1');
+    }
+    const hardware=fittings.mesh();
+    hardware.name=distant ? 'low-cargo-door-trim' : 'cargo-door-rollers-and-trim';
+    group.add(hardware);
+    return group;
 }
 function buildBody(kind, series) {
     const s = vehicle_cabin_js_1.specs[kind], van = kind === 'van', hatch = kind === 'hatch', patrol = kind === 'patrol';
@@ -23275,7 +24643,23 @@ function buildBody(kind, series) {
         const rearWidth = kind === 'wagon' ? .95 : kind === 'suv' ? .91 : kind === 'coupe' ? .89 : .82;
         (0, model_geometry_js_1.shell)(paint, [[deckZ, w, .34, h - .045, h - .006], [Math.max(deckZ + .02, s.rw + .08), w, .34, h - .025, h + .013], [r - .12, w * .96, .36, h - .07, h - .03], [r, w * rearWidth, .43, h - .10, h - .06]], '#ffffff', van ? undefined : 'top');
     }
-    body.box(0, .33, 0, w * 1.62, .17, (r - f) * .88, dark);
+    body.box(0, kind === 'suv' ? .40 : .33, 0, w * 1.62, .17, (r - f) * .88, dark);
+    if ((hatch && !series) || kind === 'pickup' || kind === 'coupe') {
+        const old = hatch && !series, pipeX = (kind === 'pickup' ? .59 : -.62) * w;
+        const outlet = r + .007, pipeY = kind === 'pickup' ? .36 : .30, radius = kind === 'coupe' ? .049 : .033;
+        const finish = old ? '#806d5a' : '#88928f';
+        body.rod([pipeX*.65,pipeY,r-.82],[pipeX,pipeY,r-.28],radius,finish,true);
+        body.box(pipeX,pipeY,r-.41,.20,.098,.33,old ? '#766b5d' : '#717b79');
+        for (let i=0; i<12; i++) {
+            const point = (j,rad,z) => [pipeX+rad*Math.cos(j*Math.PI/6),pipeY+rad*Math.sin(j*Math.PI/6),z];
+            const next = i+1;
+            body.quad(point(i,radius,outlet-.34),point(next,radius,outlet-.34),point(next,radius,outlet),point(i,radius,outlet),
+                old && i % 3 === 0 ? '#705c47' : finish);
+            body.quad(point(i,radius,outlet),point(next,radius,outlet),point(next,radius*.78,outlet),point(i,radius*.78,outlet),'#5e615b',[0,0,1]);
+            body.quad(point(i,radius*.78,outlet),point(next,radius*.78,outlet),point(next,radius*.58,outlet-.023),point(i,radius*.58,outlet-.023),'#343836');
+            body.quad(point(i,radius*.58,outlet-.023),point(next,radius*.58,outlet-.023),[pipeX,pipeY,outlet-.028],[pipeX,pipeY,outlet-.028],'#272b2b',[0,0,1]);
+        }
+    }
     if (pressed) {
         const back = cabin.hingeZ - .03;
         body.quad([-w * .89, .41, back], [w * .89, .41, back], [sideW, h - .012, back], [-sideW, h - .012, back], '#394245', [0, 0, 1]);
@@ -23290,12 +24674,27 @@ function buildBody(kind, series) {
             paint.quad([fixedX, h - .04, endZ], [fixedX, h - .04, deckZ], [side * sideW, h, deckZ], [side * sideW, h, endZ], '#ffffff', [side, .4, 0]);
         }
     }
-    const fl = [-sideW, h, a], fr = [sideW, h, a], tl = [-topW, H, b], tr = [topW, H, b];
-    windows.quad(fl, fr, tr, tl, '#ffffff', [0, .4, -1]);
-    if (!hatch)
+    const pane=(x,y)=>vehicle_cabin_js_1.windshieldPoint(kind,x,y);
+    for(let i=0;i<8;i++) {
+        const u=i*.25-1, v=u+.25;
+        for(const t of [0,.5]) {
+            windows.quad(pane(u,t),pane(v,t),pane(v,t+.5),pane(u,t+.5),'#ffffff',[0,.4,-1]);
+        }
+    }
+    if (!hatch && kind !== 'wagon')
         windows.quad([-sideW, h, d], [sideW, h, d], [topW, H, c], [-topW, H, c], '#ffffff', [0, .3, 1]);
     if (pressed) {
         pressedRoof(paint, s, topW);
+        if (kind === 'coupe' || kind === 'sedan') {
+            // Follow the crown of the roof to keep the perimeter inset at the edges.
+            const front = b + (c - b) * .29, rear = b + (c - b) * .68, rim = topW * .56;
+            for (const z of [front, rear]) {
+                body.rod([-rim, H+.043, z], [0, H+.053, z], .006, '#41494c');
+                body.rod([0, H+.053, z], [rim, H+.043, z], .006, '#41494c');
+            }
+            for (const x of [-rim, rim])
+                body.rod([x, H+.043, front], [x, H+.043, rear], .006, '#41494c');
+        }
         screenFrame(kind, s, topW, paint);
     }
     else
@@ -23322,6 +24721,13 @@ function buildBody(kind, series) {
             body.rod([lo, h + .018, endZ + .03], [lo, h + .018, d], .020, trim, true);
             body.box(side * (w + .014), h - .10, d - .29, .028, .040, .154, dark);
             body.box(side * (w + .009), h - .248, (deckZ + endZ) * .5, .014, patrol ? .180 : .033, deckZ - endZ, patrol ? '#304958' : dark);
+            if (['sedan','wagon','taxi','patrol','suv'].includes(kind)) {
+                const seamZ=Math.min(s.rw-.13,endZ+.93);
+                body.rod([side*(w*.956),h-.054,seamZ+.135],[side*(w+.008),h-.17,seamZ+.090],.009,'#535c5b',true);
+                body.rod([side*(w+.008),h-.17,seamZ+.090],[side*(w+.024),h-.36,seamZ],.009,'#535c5b',true);
+                if (kind==='wagon')
+                    body.rod([side*(w+.012),h-.096,s.rw-.24],[side*(w-.01),h-.115,s.rw+.35],.014,'#98a19a',true);
+            }
         }
         const sillLength = s.rw - s.fw - 2 * (s.r + .080), sillCentre = (s.rw + s.fw) * .5;
         body.box(side * (w - .026), .374, sillCentre, .053, .075, sillLength, dark);
@@ -23341,18 +24747,61 @@ function buildBody(kind, series) {
             body.box(side * (w - .117), .43, cabin.seatZ, .175, .067, .61, '#363f46');
     }
     body.box(0, cabin.seatY - .022, cabin.seatZ - .012, .18, .25, .52, '#384248');
+    if (['sedan','patrol','taxi','wagon','suv'].includes(kind)) {
+        const rearY = kind === 'suv' ? .89 : .66;
+        seats.ball(0,rearY-.060,.72,cabin.seatX*1.6,.068,.238,'#535854');
+        seats.box(0,rearY+.154,.916,cabin.seatX*1.46,.402,.114,'#565c58',[-.13,0,0]);
+        seats.box(kind==='wagon'?.124:0,rearY+.156,.846,.009,.322,.017,'#353d3e',[-.13,0,0]);
+    }
     body.rod([-cabin.seatX, h + .135, a + .46], [-cabin.seatX, h + .03, a + .31], .033, edge);
     for (const side of [-1, 1])
         body.rod([side * .41, h + .041, a + .044], [side * .41 - .24, h + .026, a + .026], .009, dark);
+    const bumperPaint = [], farPaint = new model_geometry_js_1.Batch();
     const bumpers = [-1, 1].map(end => {
         const bright = kind === 'sedan' || kind === 'taxi' || patrol;
         const height = van || kind === 'suv' ? .205 : .158, bumper = new model_geometry_js_1.Batch();
-        wrapBumper(bumper, s, end, height, bright);
-        wrapBumper(lowTrim, s, end, height, bright, true);
+        const cover = new model_geometry_js_1.Batch();
+        wrapBumper(bumper, s, end, height, bright, false, cover);
+        bumperPaint.push(bright ? cover.mesh() : null);
+        const bumperY = end < 0 ? .46 : .495;
+        const bumperZ = end < 0 ? s.front : s.rear;
+        const faceZ = bumperZ + end * .066;
+        if (['sedan', 'taxi', 'wagon', 'suv'].includes(kind)) {
+            for (const fraction of [-.68, -.36, .36, .68])
+                bumper.add(model_geometry_js_1.tube, [fraction * w, bumperY, faceZ],
+                    [.039, .009, .039], '#647071', [Math.PI / 2, 0, 0]);
+        }
+        // Removable tow-eye cover sits flush with the bumper skin.
+        bumper.box(w * .52, bumperY - .013, faceZ, .083, .071, .009, '#242e32');
+        bumper.box(w * .52, bumperY - .012, faceZ + end * .006, .073, .061, .006, '#444e51');
+        if (end > 0) {
+            for (const side of [-1, 1]) {
+                bumper.box(side * w * .66, bumperY - .034, faceZ, .16, .047, .018, '#342e30');
+                bumper.box(side * w * .66, bumperY - .033, faceZ + .011, .135, .031, .008, '#a44840');
+            }
+            if (van || kind === 'wagon' || kind === 'suv') {
+                for (let i = -6; i <= 6; i++)
+                    bumper.box(i * .069, bumperY + height * .5 + .015, bumperZ + .016,
+                        .020, .017, .080, '#65706a');
+            }
+        } else {
+            bumper.box(0, bumperY - height * .51, bumperZ + .009, w * 1.38, .039, .125, '#293235');
+        }
+        wrapBumper(lowTrim, s, end, height, bright, true, farPaint);
         return bumper.mesh();
     });
     body.box(0, frontH - .13, f - .016, w * (hatch && series ? 1.08 : 1.22), .15, .042, '#202b30');
     const vanes = hatch && series ? 6 : 3;
+    const grilleHalf = w * (hatch ? series ? .51 : .37 : .405);
+    body.box(0, frontH - .051, f - .042, grilleHalf * 2 + .035, .014, .014, '#88938e');
+    for (let i = -6; i <= 6; i++)
+        body.box(i * grilleHalf / 6.2, frontH - .126, f - .038,
+            .009, .119, .006, '#4d5857');
+    if (!hatch && !service) {
+        const angle = kind === 'coupe' ? .72 : .28;
+        for (const side of [-1, 1])
+            body.box(side * .022, frontH - .126, f - .062, .025, .061, .012, '#c0b69b', [0, 0, side * angle]);
+    }
     for (let i = 0; i < vanes; i++)
         body.box(0, frontH - .174 + i * (vanes === 3 ? .041 : .019), f - .04, w * (hatch ? series ? 1.02 : .74 : .81),
             vanes === 3 ? .010 : .008, .018, hatch && !series ? '#a6aca4' : edge);
@@ -23366,11 +24815,36 @@ function buildBody(kind, series) {
     }
     if (!custom && !service)
         streetLamps(kind, s, body, lamps, tails, frontH);
+    if (['sedan','taxi','patrol','coupe'].includes(kind)) {
+        body.box(0,h+.067,d-.035,.35,.061,.10,'#353c3e');
+        tails.box(0,h+.074,d+.020,.31,.034,.016,'#fb4a3e');
+    }
+    const weatherMarks = new model_geometry_js_1.Batch(), wetStep = new model_geometry_js_1.Batch();
+    if (van) {
+        for (const [x,z,stretch] of [[.04,-.02,.10],[.063,.20,.069],[.074,.40,.093]])
+            wetStep.ball(w+x,.448,z,.044,.0028,stretch,'#778482');
+    }
     for (const end of [-1, 1]) {
         const z = end < 0 ? f - .061 : r + .066, y = end < 0 ? .557 : .66;
+        for (const side of [-1,1])
+            for (let j=0;j<5;j++)
+                weatherMarks.box(side*(.222-j*.012),y-.054+(j%3)*.003,z+end*.020,.015,.010+(4-j)*.002,.003,'#746d5b');
         body.box(0, y, z, .471, .121, .014, '#191f25');
+        if (end>0) {
+            for(const sign of [-1,1]) body.box(sign*.245,y,z-.008,.040,.145,.048,'#505958');
+            body.box(0,y+.069,z-.008,.50,.026,.045,'#727b75');
+            for(const sign of [-1,1]) body.box(sign*.207,y-.040,z+.015,.037,.011,.004,'#8c8876');
+        }
         body.box(0, y, z + end * .009, .444, .095, .010, '#bdc7b6');
         (0, model_geometry_js_1.stencil)(body, s.number, [0, y, z + end * .016], .014, '#1b2a33', end);
+        for (const side of [-1, 1]) {
+            body.box(side * .219, y, z - end * .018, .021, .066, .043, '#45494a');
+            body.box(side * .202, y + .024, z + end * .018, .012, .010, .005, '#687068');
+            if (end > 0) {
+                body.box(side * .151, y + .085, z, .087, .034, .054, '#424a48');
+                body.box(side * .151, y + .068, z + .011, .061, .009, .025, '#d6cfa7');
+            }
+        }
     }
     let serviceBeacon;
     if (custom) {
@@ -23381,12 +24855,13 @@ function buildBody(kind, series) {
     else if (service)
         serviceBeacon = (0, model_service_body_js_1.addServiceBody)(kind, paint, body, lamps, tails, lowTrim);
     else if (van) {
-        const vh = H + .08, start = -.242, stop = r - .03;
-        (0, model_geometry_js_1.shell)(paint, [[start, w * .92, h - .1, vh - .10, vh - .025], [start + .13, w * .99, h - .1, vh - .08, vh + .015], [stop - .11, w * .98, h - .1, vh - .08, vh + .012], [stop, w * .932, h - .10, vh - .11, vh - .02]], '#ffffff', 'rear');
+        const vh = H + .08;
+        cargoVanShell(paint,s,false);
         for (const side of [-1, 1]) {
             const X = side * (w * .991 + .007);
-            body.box(X, 1.72, 1.08, .012, .712, 2.31, '#a4aea0');
-            body.box(X + side * .015, 1.488, 1.07, .014, .044, 2.27, '#d19c6d');
+            const centre = side > 0 ? 1.72 : 1.08, length = side > 0 ? .99 : 2.27;
+            body.box(X, 1.72, centre, .012, .712, length, '#a4aea0');
+            body.box(X + side * .015, 1.488, centre, .014, .044, length, '#d19c6d');
         }
         vanCargoDetail(body, paint, s, lowTrim);
         for (const side of [-1, 1]) {
@@ -23419,7 +24894,6 @@ function buildBody(kind, series) {
     const hit = [-.32, h + (H - h) * .42, a + (b - a) * .42 - .019];
     for (const [x, t] of [[-.46, .74], [-.13, .51], [-.25, .16], [-.52, .22]])
         scrapes.rod(hit, [x, h + (H - h) * t, a + (b - a) * t - .022], .006, '#c9d9d0');
-    const farPaint = new model_geometry_js_1.Batch();
     const deckHeight = kind === 'towtruck' ? .69 : kind === 'utility' ? .59 : h;
     const afterCab = flat ? [[deckZ, w, .35, deckHeight - .06, deckHeight]] : [];
     if (pressed)
@@ -23427,7 +24901,7 @@ function buildBody(kind, series) {
     else
         (0, model_geometry_js_1.shell)(farPaint, [[f, w * .78, .36, frontH - .03, frontH], [s.fw, w, .33, h - .05, h], ...afterCab, [s.rw, w, .33, deckHeight - .04, deckHeight], [r, w * .88, .39, deckHeight - .09, deckHeight - .056]], '#ffffff');
     if (van) {
-        (0, model_geometry_js_1.shell)(farPaint, [[-.24, w * .96, h - .03, H - .05, H + .06], [r - .04, w * .96, h - .05, H - .05, H + .06]], '#ffffff');
+        cargoVanShell(farPaint,s,true);
         for (const side of [-1, 1]) {
             const doorX = side * w * .46;
             lowTrim.box(doorX, h + .52, r - .014, w * .86, .98, .062, '#b6c0ae');
@@ -23479,9 +24953,13 @@ function buildBody(kind, series) {
             lowTrim.box((bounds.min.x + bounds.max.x) * .5, y, bounds.min.z + .025, bounds.max.x - bounds.min.x + .035, Math.max(.09, bounds.max.y - bounds.min.y + .025), .035, '#9caaa4');
         }
     }
+    addFleetHardware(kind, body, false);
+    addFleetHardware(kind, lowTrim, true);
+    for (const side of [-1, 1])
+        paintFleetDoor(lowTrim, kind, side, series);
     const panel = paint.mesh();
     const exterior = buildCarExterior(kind, s, topW, panel, lamps);
-    return { industrial: (0, model_service_body_js_1.buildServiceGear)(kind), serviceBeacon, bumpers, exterior,
+    return { weatherMarks:weatherMarks.mesh(),wetStep:van ? wetStep.mesh() : null,slide:van ? [vanSlideTemplate(s,false),vanSlideTemplate(s,true)] : undefined, industrial: (0, model_service_body_js_1.buildServiceGear)(kind), distantIndustrial: (0, model_service_body_js_1.buildServiceGear)(kind, true), serviceBeacon, bumpers, bumperPaint, exterior,
         hood: buildHood(kind, s, cabin, hoodSkin, hoodTrim), dash: dashboard(kind, series), belts: beltTemplates(kind), partition: partition(kind), seats: seats.mesh(seatMaterial(kind)),
         doors: [(0, model_car_doors_js_1.buildDoor)(kind, -1, series), (0, model_car_doors_js_1.buildDoor)(kind, 1, series)], cockpit: (0, model_cockpit_js_1.buildSteering)(kind), paint: panel, body: body.mesh(), windows: (0, model_car_doors_js_1.glazedMesh)(windows, h, H), equipment: (0, vehicle_assemblies_js_1.rearEquipment)(kind), lamps: lamps.map(b => b.mesh(model_geometry_js_1.lit)), tails: tails.mesh(model_geometry_js_1.lit), scrapes: scrapes.mesh(), trim: frontGlass.mesh(), farPaint: farPaint.mesh(), lowTrim: lowTrim.mesh(), wheels: [buildWheel(s.r, -1, kind), buildWheel(s.r, 1, kind)] };
 }
@@ -23516,6 +24994,7 @@ function indicatorLenses(kind) {
             const lens = new model_geometry_js_1.Batch(), x = side * s.w * .82;
             lens.box(x, s.belt - .205, s.front - .080, .16, .060, .031, '#ffc266');
             lens.box(x, s.belt - .179, s.rear + .083, .18, .061, .034, '#ffb04b');
+            lens.box(side*(s.w+.023),s.belt-.14,s.fw+.13,.024,.036,.091,'#ffc06c');
             const mesh = lens.mesh(model_geometry_js_1.lit);
             mesh.name = side < 0 ? 'indicator-left' : 'indicator-right';
             return mesh;
@@ -23526,6 +25005,35 @@ function indicatorLenses(kind) {
 }
 const lacquer = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, metalness: .31, roughness: .32, envMapIntensity: .82 });
 let beamMat;
+let mistMaterial, brakeReflection;
+function lightSpill(spec) {
+    if (!mistMaterial) {
+        const n=32, pix=new Uint8Array(n*n*4);
+        for(let y=0;y<n;y++) for(let x=0;x<n;x++) {
+            const r=Math.hypot(2*(x+.5)/n-1,2*(y+.5)/n-1);
+            pix.set([255,255,255,Math.round(255*Math.max(0,1-r)**2.4)],(y*n+x)*4);
+        }
+        const tex=new T.DataTexture(pix,n,n);
+        tex.magFilter=tex.minFilter=T.LinearFilter;
+        tex.needsUpdate=true;
+        const options={map:tex,transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false};
+        mistMaterial=new T.SpriteMaterial({...options,color:'#ffe3b6',opacity:.30});
+        brakeReflection=new T.MeshBasicMaterial({...options,color:'#fa4632',opacity:.43,polygonOffset:true,polygonOffsetFactor:-1});
+    }
+    const group=new T.Group();
+    group.name='light-on-snow-and-wet-road';
+    const fog=[], road=[];
+    for(const side of [-1,1]) {
+        const lamp=new T.Sprite(mistMaterial);
+        lamp.position.set(side*spec.w*.75,spec.belt-.22,spec.front-.105);
+        const patch=new T.Mesh(beamPlane,brakeReflection);
+        patch.rotation.x=-Math.PI/2;
+        patch.position.set(side*spec.w*.68,.045,spec.rear+.68);
+        group.add(lamp,patch);
+        fog.push(lamp); road.push(patch);
+    }
+    return {group,fog,road};
+}
 const beamPlane = new T.PlaneGeometry(3.3, 10.5);
 function makeBeams(s) {
     if (!beamMat) {
@@ -23551,32 +25059,78 @@ function makeBeams(s) {
     }
     return g;
 }
+const replacementRims = new WeakMap();
 function createVehicle(kind, color, propBeams = false, id) {
     const series = kind === 'hatch' ? vehicle_cabin_js_1.ladogaSeries(id) : 0;
     const key = series ? 'hatch-late' : kind;
     const s = vehicle_cabin_js_1.specs[kind], template = types.get(key) ?? buildBody(kind, series);
     types.set(key, template);
     const root = new T.Group(), lod = new T.LOD(), near = new T.Group(), far = new T.Group(), paint = lacquer.clone();
+    const identity = vehicle_cabin_js_1.vehicleIdentity(id);
+    const updatePaint=(0,model_vehicle_wear_js_1.paintFinish)(kind,paint,identity);
     paint.color.set(color ?? s.color);
     const chassis = new T.Group();
     chassis.name = 'sprung-chassis';
     near.add(chassis);
-    const platform = new T.Group(), equipmentModel = template.industrial?.clone();
-    let updateHydraulics;
-    if (equipmentModel) {
-        platform.name = kind === 'towtruck' ? 'tow-platform' : 'snow-plough';
-        platform.position.set(0, kind === 'towtruck' ? .835 : .05, kind === 'towtruck' ? -.78 : s.front - .25);
-        platform.add(equipmentModel);
+    const plateGrime=template.weatherMarks.clone(), stepGlint=template.wetStep?.clone();
+    plateGrime.name='plate-salt-and-dirt';
+    plateGrime.visible=false;
+    chassis.add(plateGrime);
+    if(stepGlint) {
+        stepGlint.name='melt-on-van-step';
+        stepGlint.material=new T.MeshPhongMaterial({ vertexColors:true,specular:'#aebfbe',shininess:54,transparent:true,opacity:.65,depthWrite:false });
+        stepGlint.visible=false;
+        chassis.add(stepGlint);
+    }
+    const slidingDoors=template.slide?.map((source,i) => {
+        const door=source.clone();
+        door.name=i ? 'low-cargo-sliding-door' : 'cargo-sliding-door';
+        door.getObjectByName('cargo-door-paint').material=paint;
+        (i ? far : chassis).add(door);
+        return door;
+    });
+    let slideProgress=0;
+    if (kind === 'van' && id === 'service-van') {
+        slidingDoors[0].add(depotDoorSign());
+        chassis.add(depotVanEquipment(false));
+        far.add(depotVanEquipment(true));
+    }
+    let platform, distantPlatform, updateHydraulics;
+    if (template.industrial) {
+        platform = new T.Group();
+        distantPlatform = new T.Group();
+        const tow = kind === 'towtruck';
+        platform.name = tow ? 'tow-platform' : 'snow-plough';
+        distantPlatform.name = `low-${platform.name}`;
+        platform.position.set(0, tow ? .835 : .32, tow ? -.78 : s.front - .25);
+        platform.rotation.y = tow ? 0 : -.16;
+        platform.add(template.industrial.clone());
         chassis.add(platform);
+        distantPlatform.position.copy(platform.position);
+        distantPlatform.rotation.copy(platform.rotation);
+        distantPlatform.add(template.distantIndustrial.clone());
+        far.add(distantPlatform);
         if (kind === 'utility') {
-            platform.position.y = .32;
-            platform.rotation.y = -.16;
+            chassis.add(model_service_body_js_1.maintenanceStripes());
+            far.add(model_service_body_js_1.maintenanceStripes());
             updateHydraulics = (0, model_service_body_js_1.buildPloughHydraulics)(chassis, platform, s.front);
             updateHydraulics();
         }
     }
-    if (template.serviceBeacon)
-        chassis.add(template.serviceBeacon.clone());
+    const serviceBeacon = template.serviceBeacon?.clone();
+    if (serviceBeacon) chassis.add(serviceBeacon);
+    const amberBeacon=serviceBeacon?.name==='amber-service-beacon'?serviceBeacon:null;
+    const lowAmber=amberBeacon?.clone();
+    if(lowAmber) {
+        lowAmber.name='low-amber-service-beacon';
+        lowAmber.visible=amberBeacon.visible=false;
+        far.add(lowAmber);
+    }
+    const distantTaxiSign = kind==='taxi' ? serviceBeacon?.clone() : undefined;
+    if (distantTaxiSign) {
+        distantTaxiSign.name='low-taxi-roof-sign';
+        far.add(distantTaxiSign);
+    }
     const body = template.paint.clone(), farBody = template.farPaint.clone(), trimBody = template.body.clone(), farTrim = template.lowTrim.clone();
     body.material = paint;
     body.name = 'body-panel-skin';
@@ -23589,10 +25143,30 @@ function createVehicle(kind, color, propBeams = false, id) {
     tail.name = 'tail-lights';
     const farTail = tail.clone(), farLamps = lamps.map(lamp => lamp.clone());
     const brokenLenses = lamps.map((l, i) => { const damaged = crackedLens(l); damaged.name = i === 0 ? 'cracked-left-headlamp' : 'cracked-right-headlamp'; damaged.visible = false; return damaged; });
-    chassis.add(body, trimBody, template.windows.clone(), template.trim.clone(), ...lamps, ...brokenLenses, tail, scratch);
+    const fixedGlass = template.windows.clone(), glazing = model_car_doors_js_1.vehicleGlass(kind, vehicle_cabin_js_1.vehicleIdentity(id));
+    fixedGlass.material = glazing.material;
+    chassis.add(body, trimBody, fixedGlass, template.trim.clone(), ...lamps, ...brokenLenses, tail, scratch);
     const exterior = template.exterior, opticalLenses = exterior.optics.map(optics => optics.lens.clone());
+    const lensFinish=opticalLenses[0].material.clone(), lensWeather={value:new T.Vector2()};
+    opticalLenses[0].geometry.computeBoundingBox();
+    const lensTop={value:opticalLenses[0].geometry.boundingBox.max.y};
+    lensFinish.onBeforeCompile = shader => {
+        shader.uniforms.lensWeather=lensWeather;
+        shader.uniforms.lensTop=lensTop;
+        shader.vertexShader='varying vec3 lensPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlensPoint=position;');
+        shader.fragmentShader='uniform vec2 lensWeather; uniform float lensTop; varying vec3 lensPoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+            float speck=.5+.5*sin(lensPoint.x*108.0+sin(lensPoint.y*128.0));
+            float crust=smoothstep(lensTop-.045,lensTop-.008,lensPoint.y)*lensWeather.x*(.49+.51*speck);
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.24,.22,.18),lensWeather.y*(.12+.16*speck));
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.71,.78,.79),crust);
+            diffuseColor.a=min(.76,diffuseColor.a+.46*crust+.11*lensWeather.y);`);
+    };
+    for(const lens of opticalLenses) lens.material=lensFinish;
     const exteriorParts = [...exterior.detail.map(part => part.clone()), ...exterior.optics.map(optics => optics.reflector.clone()), ...opticalLenses];
     chassis.add(...exteriorParts, exterior.undercarriage.clone());
+    const archSnow = exterior.snow.clone();
+    archSnow.visible = false;
+    chassis.add(archSnow);
     if (exterior.suspension)
         chassis.add(exterior.suspension.clone());
     if (exterior.cap) {
@@ -23601,21 +25175,50 @@ function createVehicle(kind, color, propBeams = false, id) {
         chassis.add(cap);
         exteriorParts.push(cap);
     }
+    const paintedBumper=['sedan','taxi','patrol'].includes(kind);
+    const winterBumper = new T.MeshPhongMaterial({ vertexColors:true,side:T.DoubleSide,
+        specular:paintedBumper?'#747a74':'#171b1b',shininess:paintedBumper?43:8 });
+    const bumperState = { value: new T.Vector2() };
+    winterBumper.onBeforeCompile = shader => {
+        shader.uniforms.bumperState = bumperState;
+        shader.vertexShader = 'varying vec3 bumperPoint; varying float bumperUp;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+            '#include <begin_vertex>\nbumperPoint=position; bumperUp=normal.y;');
+        shader.fragmentShader = 'varying vec3 bumperPoint; varying float bumperUp; uniform vec2 bumperState;\n' + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+            float streak = .5+.5*sin(bumperPoint.x*33.+4.*sin(bumperPoint.x*11.));
+            float salt = (1.-smoothstep(.34,.51,bumperPoint.y))*(.12+.18*streak)*bumperState.y;
+            float powder = smoothstep(.45,.91,bumperUp)*(.24+.53*streak)*bumperState.x;
+            float rub=smoothstep(.77,.92,abs(bumperPoint.x))*(1.-smoothstep(.003,.012,abs(bumperPoint.y-.46+.008*sin(bumperPoint.z*49.))));
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.35,.32),rub*.40);
+            diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.58,.60,.54),salt);
+            diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.73,.80,.78),powder);`);
+    };
     const bumpers = template.bumpers.map((mesh, i) => {
         const pivot = new T.Group(), piece = mesh.clone();
+        piece.material = winterBumper;
         pivot.name = i === 0 ? 'front-bumper' : 'rear-bumper';
         pivot.position.set(0, i === 0 ? .46 : .495, i === 0 ? s.front : s.rear);
         piece.position.copy(pivot.position).negate();
         pivot.add(piece);
+        if (template.bumperPaint[i]) {
+            const cover = template.bumperPaint[i].clone();
+            cover.name = 'painted-bumper-cover';
+            cover.material = paint;
+            cover.position.copy(piece.position);
+            pivot.add(cover);
+        }
         chassis.add(pivot);
         return pivot;
     });
     far.add(farBody, farTrim, farTail, ...farLamps);
     const doors = template.doors.map(t => t.create(paint));
+    const mirrorRepeaters=doors.map(door=>door.getObjectByName('mirror-repeater'));
+    const mirrorDrops=doors.map(door=>door.getObjectByName('mirror-water-drops'));
+    for (const door of doors)
+        door.getObjectByName('side-window').material = glazing.material;
     chassis.add(...doors);
     const gear = template.equipment(paint);
     chassis.add(gear.root);
-    const cockpit = template.cockpit();
+    const cockpit = template.cockpit(id);
     chassis.add(cockpit.root);
     const hood = template.hood(paint), dash = template.dash(), belts = template.belts();
     const seats = template.seats.clone();
@@ -23623,7 +25226,21 @@ function createVehicle(kind, color, propBeams = false, id) {
     chassis.add(hood.root, dash.root, belts.root, seats);
     if (template.partition)
         chassis.add(template.partition.clone());
-    const pivots = [], rollers = [], treadDetails = [];
+    const pivots = [], rollers = [], treadDetails = [], rimDust = [], capSectors = [];
+    const treadMaterial = template.wheels[0].roller.getObjectByName('tyre-tread-and-marking').material.clone();
+    treadMaterial.onBeforeCompile = shader => {
+        shader.uniforms.wheelWinter = bumperState;
+        shader.vertexShader = 'varying vec2 groovePoint;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+            '#include <begin_vertex>\ngroovePoint=position.yz;');
+        shader.fragmentShader = 'uniform vec2 wheelWinter; varying vec2 groovePoint;\n' +
+            shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+                float pockets=smoothstep(.3,.82,.5+.28*sin(groovePoint.x*73.)+.23*cos(groovePoint.y*99.));
+                float ink=1.-smoothstep(.018,.038,diffuseColor.r);
+                diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.64,.69,.68),vec3(.34,.33,.28),wheelWinter.y),pockets*ink*wheelWinter.x);
+            `);
+    };
+    const replacement = id && (kind === 'wagon' || kind === 'taxi' || kind === 'hatch') && identity % 3 === 1
+        ? (identity >>> 5) % 4 : -1;
     for (const z of [s.fw, s.rw])
         for (const side of [-1, 1]) {
             const pivot = new T.Group();
@@ -23631,7 +25248,22 @@ function createVehicle(kind, color, propBeams = false, id) {
             pivot.position.set(side * (s.w - .073), s.r, z);
             const { roller: wheel, caliper } = template.wheels[side < 0 ? 0 : 1];
             const roller = wheel.clone();
-            treadDetails.push(roller.getObjectByName('tyre-tread-and-marking'));
+            rimDust.push(roller.getObjectByName('inner-rim-dirt'));
+            capSectors.push(roller.getObjectByName('hubcap-sector'));
+            if (pivots.length === replacement) {
+                const rim = roller.getObjectByName('wheel-rim');
+                let refit = replacementRims.get(rim.material);
+                if (!refit) {
+                    refit = rim.material.clone();
+                    refit.color.set('#bdb7a5');
+                    refit.roughness = .66;
+                    replacementRims.set(rim.material, refit);
+                }
+                rim.material = refit;
+            }
+            const tread = roller.getObjectByName('tyre-tread-and-marking');
+            tread.material=treadMaterial;
+            treadDetails.push(tread);
             pivot.add(roller, caliper.clone());
             near.add(pivot);
             pivots.push(pivot);
@@ -23656,6 +25288,7 @@ function createVehicle(kind, color, propBeams = false, id) {
     }
     const motion = (0, model_car_motion_js_1.makeVehicleMotion)(kind, root, chassis, pivots, doors, bumpers);
     let indicators;
+    let spill;
     const doorFinish = kind === 'hatch' ? (0, model_vehicle_wear_js_1.applyLadogaDoorFinish)(paint, doors, far) : undefined;
     const doorPanels = doors.flatMap(door => door.children.filter(part => part.isMesh && part.name !== 'side-window'));
     const roadFilm = (0, model_vehicle_wear_js_1.applyRoadFilm)(kind, [body, ...doors.map(door => door.children[0])]);
@@ -23707,33 +25340,90 @@ function createVehicle(kind, color, propBeams = false, id) {
             roadFilm.dispose();
             cockpit.dispose();
             paint.dispose();
+            glazing.material.dispose();
+            winterBumper.dispose();
+            lensFinish.dispose();
+            stepGlint?.material.dispose();
+            treadMaterial.dispose();
             tailMat.dispose();
             auxiliaryMaterial?.dispose();
             for (const light of blue)
                 light.material.dispose();
         }, update(dt, speed, steer, headlights, brake, damage = 0, visual = {}) {
             motion(dt, speed, steer, visual);
+            const closeLight=near.visible && (visual.cameraDistance ?? 0)<29;
+            const mist=closeLight && headlights ? Math.max(0,(visual.snowfall??0)*.78+(1-(visual.daylight??1))*.22) : 0;
+            const reflected=closeLight && brake ? (visual.wetness??0)*(1-.63*(visual.daylight??1)) : 0;
+            if(!spill && (mist>.05 || reflected>.05)) {
+                spill=lightSpill(s);
+                near.add(spill.group);
+            }
+            if(spill) {
+                spill.group.visible=mist>.05 || reflected>.05;
+                for(let i=0;i<2;i++) {
+                    const front=spill.fog[i], rear=spill.road[i];
+                    front.visible=mist>.05 && (i?visual.systems?.rightLamp:visual.systems?.leftLamp)!==false;
+                    front.scale.setScalar(.17+.55*mist);
+                    rear.visible=reflected>.05;
+                    rear.scale.set(.15+.10*reflected,.09+.13*reflected,1);
+                }
+            }
+            if (slidingDoors) {
+                const target=visual.systems?.sideCargo && Math.abs(speed)<.4 ? 1 : 0;
+                slideProgress=visual.snapshotPose ? target : T.MathUtils.damp(slideProgress,target,6,dt);
+                for (const door of slidingDoors)
+                    door.position.set(.125*T.MathUtils.smoothstep(slideProgress,0,.30),0,1.18*T.MathUtils.smoothstep(slideProgress,.14,1));
+            }
             wear.update(visual.systems);
+            updatePaint(visual.wetness ?? 0,visual.systems?.dirt ?? 0);
+            if (distantTaxiSign) distantTaxiSign.visible = serviceBeacon.visible = visual.systems?.taxiSign !== false;
+            if (amberBeacon)
+                lowAmber.visible=amberBeacon.visible=(!!visual.systems?.plough || !!visual.systems?.bedMoving || (visual.systems?.towedMass??0)>0) && Math.sin(time*7.5)>.10;
             roadFilm.update(visual.systems?.dirt);
             farTail.geometry = tail.geometry;
             doorFinish?.update(visual.systems);
             if (auxiliary)
                 auxiliary.visible = !!visual.systems?.auxLights && headlights;
             if (kind === 'towtruck')
-                platform.rotation.x = (visual.systems?.bedDrop ?? 0) * .155;
+                platform.rotation.x = distantPlatform.rotation.x = (visual.systems?.bedDrop ?? 0) * .155;
             if (updateHydraulics) {
                 const target = visual.systems?.plough ? .04 : .32;
                 const lift = visual.snapshotPose || Math.abs(target - platform.position.y) < .001
                     ? target : T.MathUtils.damp(platform.position.y, target, 8, dt);
                 if (lift !== platform.position.y) {
-                    platform.position.y = lift;
+                    platform.position.y = distantPlatform.position.y = lift;
                     updateHydraulics();
                 }
             }
             if (near.visible) {
+                plateGrime.visible=(visual.systems?.dirt??0)>.18;
+                if(stepGlint) {
+                    const wet=visual.wetness??0;
+                    stepGlint.visible=wet>.09;
+                    stepGlint.material.opacity=wet*.76;
+                }
+                for (const drops of mirrorDrops)
+                    drops.visible = (visual.wetness ?? 0) > .32 && (visual.cameraDistance ?? 0) < 9;
+                const restSnow = (visual.snowfall ?? 0) / (1 + Math.abs(speed)*.24);
+                bumperState.value.x = T.MathUtils.damp(bumperState.value.x, restSnow, restSnow > bumperState.value.x ? .19 : .08, dt);
+                bumperState.value.y = visual.systems?.dirt ?? 0;
+                lensWeather.value.copy(bumperState.value);
+                archSnow.visible = (visual.cameraDistance ?? 0) < 16 && bumperState.value.x > (archSnow.visible ? .10 : .16);
+                glazing.update(visual.snowfall ?? 0, Math.abs(speed) < .35 ? visual.wetness ?? 0 : 0,
+                    visual.daylight ?? 1, visual.systems?.wipers, dt, damage);
                 dash.update(speed, visual.systems);
                 belts.update(visual.occupied || visual.npcDriver);
-                cockpit.update(dt, speed, steer, visual.occupied ? 'hero' : visual.npcDriver ? 'npc' : null, visual.hasBlock, visual.coat, visual.cameraDistance);
+                const eye=visual.cameraPosition;
+                let cabinVisible=true;
+                if (eye && !visual.cockpit && !visual.doorOpen) {
+                    const dx=eye.x-root.position.x, dz=eye.z-root.position.z;
+                    const dy=eye.y-root.position.y, range=Math.hypot(dx,dz);
+                    const rear=dx*Math.sin(root.rotation.y)+dz*Math.cos(root.rotation.y);
+                    cabinVisible=dy>-.36 && dy-s.roof<1.8*range && !(kind==='van' && rear>1.6 && rear>range*.97 && !visual.systems?.boot);
+                }
+                cockpit.root.visible=cabinVisible;
+                if (cabinVisible)
+                    cockpit.update(dt, speed, steer, visual.occupied ? 'hero' : visual.npcDriver ? 'npc' : null, visual.hasBlock, visual.coat, visual.cameraDistance);
                 if (visual.occupied) {
                     const skull = cockpit.root.getObjectByName('driver-head');
                     if (skull)
@@ -23746,17 +25436,23 @@ function createVehicle(kind, color, propBeams = false, id) {
             for (let i = 0; i < 4; i++) {
                 rollers[i].rotation.x = spin;
                 treadDetails[i].visible = (visual.cameraDistance ?? 0) < 14;
+                rimDust[i].visible = treadDetails[i].visible && (visual.systems?.dirt??0)>.13;
+                if (capSectors[i])
+                    capSectors[i].visible = i!==(identity>>>4)%4 || (visual.systems?.tyreWear??0)<.59;
                 if (i < 2)
                     pivots[i].rotation.y = -T.MathUtils.clamp(steer, -1, 1) * .48;
             }
-            gear.update(dt, time, visual.systems);
+            gear.update(dt, time, visual.systems, visual.snowfall ?? 0);
             if (visual.indicator && !indicators) {
                 indicators = indicatorLenses(kind);
                 root.add(...indicators);
             }
             if (indicators) {
                 const flash = (visual.patrolClock ?? time) % 1.02 < .53;
-                indicators.forEach((m, i) => m.visible = flash && (visual.indicator === 'hazard' || visual.indicator === (i === 0 ? 'left' : 'right')));
+                indicators.forEach((m, i) => {
+                    m.visible = flash && (visual.indicator === 'hazard' || visual.indicator === (i === 0 ? 'left' : 'right'));
+                    if (mirrorRepeaters[i]) mirrorRepeaters[i].visible=m.visible;
+                });
             }
             for (let i = 0; i < lamps.length; i++)
                 farLamps[i].geometry = lamps[i].geometry;
@@ -23819,17 +25515,34 @@ function buildSteering(kind) {
     rim.rod([0, -.016, 0], [0, -.150, 0], .013, '#56696e', true);
     rim.box(0, 0, 0, .083, .058, .041, '#35414a');
     rim.box(0, .008, .022, .042, .009, .004, '#c6c0a6');
+    if (kind === 'van' || kind === 'utility' || kind === 'towtruck')
+        rim.box(0,-.008,-.007,.199,.054,.038,'#384741');
+    if (['hatch','taxi','van'].includes(kind)) {
+        for (const side of [-1,1])
+            for (let i=0;i<5;i++) {
+                const a=.13+i*.11, b=a+.096;
+                rim.rod([side*.166*Math.cos(a),.166*Math.sin(a),.013],
+                    [side*.166*Math.cos(b),.166*Math.sin(b),.013],.0048,i%2?'#6b6e61':'#74786a',true);
+            }
+    }
+    const column = new model_geometry_js_1.Batch();
+    column.rod([0,-.061,-.234],[0,0,-.035],.043,'#4c5552',true);
+    column.box(0,-.012,-.062,.11,.078,.096,'#384142');
+    for (const side of [-1,1]) {
+        column.rod([side*.037,-.006,-.063],[side*.163,.021,-.059],.008,'#505b56',true);
+        column.box(side*.162,.021,-.058,.044,.022,.024,'#363e3d',[0,0,side*.17]);
+    }
+    const columnTemplate = column.mesh();
     const wheelTemplate = rim.mesh();
-    let driverIndex = 0;
-    return function create() {
+    return function create(id) {
         const cockpit = new T.Group(), socket = new T.Group(), wheel = new T.Group();
         cockpit.name = 'cockpit';
         socket.position.set(-c.seatX, c.drivingPose.wheelY, c.drivingPose.wheelZ);
         socket.rotation.x = vehicle_cabin_js_1.steeringRim.tilt;
-        socket.add(wheel);
+        socket.add(columnTemplate.clone(), wheel);
         wheel.add(wheelTemplate.clone());
         cockpit.add(socket);
-        const variant = ({ hatch: 5, sedan: 2, van: 8, patrol: 4, suv: 11, pickup: 7, coupe: 13, taxi: 10, wagon: 12, towtruck: 9, utility: 8 }[kind] + 4 * driverIndex++) % 15;
+        const variant = ({ hatch: 5, sedan: 2, van: 8, patrol: 4, suv: 11, pickup: 7, coupe: 13, taxi: 10, wagon: 12, towtruck: 9, utility: 8 }[kind] + vehicle_cabin_js_1.vehicleIdentity(id)) % 15;
         const hips = new T.Vector3(-c.seatX, c.drivingPose.hipY, c.seatZ);
         let medium, mediumRole = null, mediumCoat = -1, detail = 'close';
         let occupant = null, driver, head, spine;
@@ -23889,7 +25602,7 @@ function buildSteering(kind) {
             }
             head = new T.Group();
             head.name = 'driver-head';
-            head.position.y = .558;
+            head.position.y = .558 + t.neckLift;
             head.add(t.head.clone());
             spine.add(head);
             face = (0, model_expression_js_1.expression)(character, t.skin, head, identity);
@@ -23997,10 +25710,12 @@ function buildSteering(kind) {
                 if (!head)
                     return;
                 time += dt;
-                gaze += ((speed < -.35 ? -1.37 : steer * .19) - gaze) * (1 - Math.exp(-dt * 5.5));
+                const phase=(time+variant*.38)%8.6;
+                const mirrorLook=speed>1.3 ? T.MathUtils.smoothstep(phase,5.8,6.16)*(1-T.MathUtils.smoothstep(phase,6.45,6.83)) : 0;
+                gaze += ((speed < -.35 ? -1.37 : steer * .19 + mirrorLook*.38) - gaze) * (1 - Math.exp(-dt * 5.5));
                 head.rotation.y = gaze;
                 head.rotation.z = -steer * .043;
-                head.rotation.x = .16 + .018 * Math.sin(time * 1.53);
+                head.rotation.x = .16 + .018 * Math.sin(time * 1.53) + mirrorLook*.095;
                 const blink = ((time + variant * .59) % 4.87) / .14;
                 face?.(steer * .30, 0, blink < 1 ? Math.sin(blink * Math.PI) : 0, 0);
                 for (let i = 0; i < 2; i++) {
@@ -24061,6 +25776,7 @@ const human_wardrobe_js_1 = require("./human-wardrobe.js");
 const human_head_shapes_js_1 = require("./human-head-shapes.js");
 const human_head_js_1 = require("./human-head.js");
 const human_headwear_js_1 = require("./human-headwear.js");
+const { courierBackStripes, courierCanvas } = require("./human-kits.js");
 const locomotion_poses_js_1 = require("./locomotion-poses.js");
 const torso = 0, leftLeg = 1, rightLeg = 4, leftArm = 7, rightArm = 9, pelvis = 11, head = 12;
 const boneCount = 13;
@@ -24186,8 +25902,10 @@ function distantWalker(role, variant, look, shoulderWidth, fit) {
     }
     panel(look.shade, [[hem + .014, -.007, .007], [1.08, -.007, .007], [1.245, -.007, .007], [1.405, -.005, .005]]);
     if (role === 'hero') {
-        panel(look.main, [[1.257, -.171, .170], [1.281, -.178, .176], [1.337, -.154, .152], [1.385, -.096, .097]], true, 5);
-        panel(look.accent, [[1.269, .107, .149], [1.286, .104, .151]], true, 3, .015);
+        panel(look.shade, [[1.252, -.175, .175], [1.28, -.196, .196], [1.323, -.200, .202], [1.36, -.157, .157], [1.393, -.096, .097]], true, 5);
+        panel(look.accent, [[1.247, -.174, .174], [1.252, -.171, .171]], true, 5, .015);
+        for (const stripe of courierBackStripes)
+            panel(look.accent, stripe.map(([lo, hi, y]) => [y + .917, lo, hi]), true, 3, .019);
         panel(look.shirt, [[1.181, -.004, .006], [1.285, -.025, .027], [1.389, -.062, .060], [1.426, -.054, .055]], false, 5, .012);
         for (const side of [-1, 1]) {
             const collar = (height, inside, outside) => [height, side < 0 ? -outside : inside, side < 0 ? -inside : outside];
@@ -24288,7 +26006,7 @@ function distantWalker(role, variant, look, shoulderWidth, fit) {
                 panel(tailoring.style.reflective, [row(1.225, .067, .173), row(1.248, .067, .164)], back, 4, .021);
                 panel(tailoring.style.reflective, [row(1.248, .076, .103), row(1.340, .082, .109)], back, 3, .021);
             }
-    const id = (0, human_head_shapes_js_1.identity)(role, variant), form = (0, human_head_shapes_js_1.faceVariant)(role, variant), neckY = 1.439, skin = (0, human_complexion_js_1.skinTint)(form);
+    const id = (0, human_head_shapes_js_1.identity)(role, variant), form = (0, human_head_shapes_js_1.faceVariant)(role, variant), neckY = 1.439 + tailoring.neckLift, skin = (0, human_complexion_js_1.skinTint)(form);
     const neckShape = (0, human_head_shapes_js_1.neckFit)(id, form);
     loft(torso, look.shirt, [[1.380, .100, .088, .007], [1.421, .092, .082, .007], [1.463, .071, .065, .005]]);
     loft(torso, look.skin, [[1.443, .058, .053, .008], [1.48, .050 * neckShape.width, .048 * neckShape.depth, .002], [1.522, .052 * neckShape.width, .055 * neckShape.depth]]);
@@ -24328,7 +26046,7 @@ function distantWalker(role, variant, look, shoulderWidth, fit) {
         }
     }
     const hair = role === 'courier' ? '#483b34' : role === 'resident' ? look.hair : ['#322821', '#47372c', '#9b948a', '#38251e'][id];
-    const hairStyle = (0, human_head_js_1.haircut)(id, form), hat = (0, human_headwear_js_1.wearableHeadwear)(role, form);
+    const hairStyle = (0, human_head_js_1.haircut)(id, form), hat = !tailoring.style.indoor && (0, human_headwear_js_1.wearableHeadwear)(role, form, tailoring.style.headKit);
     ink.set(hair);
     const hairRows = 4;
     const hairEnd = hat && hat.cut !== 'earband' ? .72 : 1;
@@ -24347,7 +26065,7 @@ function distantWalker(role, variant, look, shoulderWidth, fit) {
         const h = neckY + (hairStyle === 'knot' ? .161 : .133), knot = hairStyle === 'knot';
         loft(head, hair, [[h - .031, .014, .016, .099], [h - .012, knot ? .030 : .022, .028, .106], [h + .018, knot ? .034 : .024, .029, .113], [h + .039, .012, .012, .098]], 7);
     }
-    const hatGeometry = (0, human_headwear_js_1.headwearGeometry)(role, id, form, false);
+    const hatGeometry = hat && (0, human_headwear_js_1.headwearGeometry)(role, id, form, false, tailoring.style.headKit);
     if (hatGeometry) {
         const position = hatGeometry.getAttribute('position'), color = hatGeometry.getAttribute('color'), start = pos.length / 3;
         for (let v = 0; v < position.count; v++) {
@@ -24370,9 +26088,9 @@ function distantWalker(role, variant, look, shoulderWidth, fit) {
         }
     if (role === 'hero') {
         panel('#48554f', [[1.049, .142, .167], [1.135, .064, .092], [1.236, -.024, .005], [1.324, -.102, -.073], [1.392, -.153, -.128]], true);
-        loft(torso, '#5e6356', [[.954, .073, .033, .141, .143], [.977, .105, .047, .154, .140],
+        loft(torso, courierCanvas.body, [[.954, .073, .033, .141, .143], [.977, .105, .047, .154, .140],
             [1.096, .104, .047, .153, .137], [1.135, .081, .039, .145, .136]], 8, .62);
-        loft(torso, '#454d46', [[1.002, .081, .012, .197, .142], [1.015, .100, .015, .199, .141],
+        loft(torso, courierCanvas.flap, [[1.002, .081, .012, .197, .142], [1.015, .100, .015, .199, .141],
             [1.094, .095, .014, .199, .137]], 8, .65);
     }
     else if (kit === 'transit') {
@@ -24383,6 +26101,10 @@ function distantWalker(role, variant, look, shoulderWidth, fit) {
         loft(torso, look.main, [[1.056, .093, .018, .240], [1.181, .092, .021, .261], [1.211, .080, .016, .259]], 7);
     }
     const { leg: legSize, arm: armSize } = (0, human_wardrobe_js_1.limbFit)(role, tailoring);
+    if (tailoring.skirt) {
+        loft(torso, '#625755', [[.469,.232,.177,.007],[.489,.231,.175,.007],
+            [.659,.206,.156,.006],[.859,.178,.134,.006],[.93,.16,.119,.006]], 14, .90);
+    }
     loft(pelvis, look.pants, [[.810, .084, .061, .014], [.838, hips + .052, .085, .014],
         [.882, hips + .074, .113, .015], [.940, hips + .075, .108, .010], [.975, hips + .049, .091, .007]], 10, .84);
     for (const [side, leg, arm] of [[-1, leftLeg, leftArm], [1, rightLeg, rightArm]]) {
@@ -24418,7 +26140,9 @@ function distantWalker(role, variant, look, shoulderWidth, fit) {
         loft(arm, look.main, sleeve, 7);
         if (role === 'hero')
             loft(arm, look.accent, [[.906, .039, .044, -.006, wrist], [.918, .041, .047, -.005, wrist]], 7);
-        const hand = role === 'vendor' || (role === 'resident' && (outfit === 'windbreaker' || outfit === 'workwear')) ? look.skin : outfit === 'workwear' ? '#875c3e' : '#44413c';
+        const gloves = ['sport','electric','freight','guard'].includes(kit);
+        const bare = !gloves && (role === 'vendor' || role === 'mechanic' || role === 'resident' && (outfit === 'windbreaker' || outfit === 'workwear'));
+        const hand = bare ? look.skin : outfit === 'workwear' ? '#875c3e' : '#44413c';
         const handFactor = 1 - .10 * neckShape.young + .025 * neckShape.old;
         const handRings = [[.765, .010, .019, -.024, wrist], [.790, .017, .037, -.019, wrist],
             [.821, .023, .040, -.016, wrist], [.856, .022, .034, -.012, wrist], [.888, .017, .027, -.010, wrist]];
@@ -24650,11 +26374,11 @@ function distantWalker(role, variant, look, shoulderWidth, fit) {
     return { rest, geometry, rigAnimator };
 }
 const distantOutfits = new Map();
-function distantAppearance(role, variant = 0) {
-    const n = role === 'resident' ? Math.abs(variant) % 15 : 0, key = role + ':' + n;
+function distantAppearance(role, variant = 0, uniform = '') {
+    const n = role === 'resident' ? Math.abs(variant) % 15 : 0, key = role + ':' + n + ':' + uniform;
     let outfit = distantOutfits.get(key);
     if (!outfit) {
-        const fit = (0, human_wardrobe_js_1.appearance)(role, n);
+        const fit = (0, human_wardrobe_js_1.appearance)(role, n, uniform);
         outfit = distantWalker(role, n, fit.look, fit.shoulderWidth, fit);
         distantOutfits.set(key, outfit);
     }
@@ -24688,13 +26412,16 @@ function lipMaterial(id, variant, amount, shape) {
     }
     return mat;
 }
-function eyebrows(face, id, variant) {
+function mouthCorner(x, y) {
+    return Math.exp(-(((Math.abs(x) - .020) / .009) ** 2) - (((y - .096) / .010) ** 2));
+}
+function facialMuscles(face, id, variant) {
     const source = face.geometry;
     let points = brows.get(source);
-    let live, lastLift = 0;
-    return (amount, glance) => {
-        const lift = T.MathUtils.clamp(amount, 0, 1);
-        if (Math.abs(lift - lastLift) < .035 && (lift || !lastLift))
+    let live, lastLift = 0, lastSmile = 0;
+    return (amount, glance, smile) => {
+        const lift = T.MathUtils.clamp(amount, -.55, 1);
+        if (Math.abs(lift - lastLift) < .035 && Math.abs(smile - lastSmile) < .025 && (lift || !lastLift) && (smile || !lastSmile))
             return;
         if (!live) {
             if (!points) {
@@ -24702,11 +26429,12 @@ function eyebrows(face, id, variant) {
                 points = [];
                 for (let i = 0; i < rest.count; i++) {
                     const x = rest.getX(i), y = rest.getY(i), z = rest.getZ(i);
-                    if (z > -.049 || y < eye.y + .009 || y > eye.y + .042)
+                    if (z > -.049)
                         continue;
-                    const weight = Math.exp(-(((Math.abs(x) - eye.x) / .018) ** 2 + ((y - (eye.y + .021)) / .010) ** 2));
-                    if (weight > .03)
-                        points.push({ i, x, y, z, weight });
+                    const weight = y < eye.y + .009 || y > eye.y + .042 ? 0 : Math.exp(-(((Math.abs(x) - eye.x) / .018) ** 2 + ((y - (eye.y + .021)) / .010) ** 2));
+                    const corner = mouthCorner(x, y);
+                    if (weight > .03 || corner > .03)
+                        points.push({ i, x, y, z, weight, corner });
                 }
                 brows.set(source, points);
             }
@@ -24715,12 +26443,13 @@ function eyebrows(face, id, variant) {
             live.setUsage(T.DynamicDrawUsage);
         }
         const bias = Math.sin(glance) * .18;
-        for (const { i, x, y, z, weight } of points) {
+        for (const { i, x, y, z, weight, corner } of points) {
             const raise = weight * lift * (1 + Math.sign(x) * bias);
-            live.setXYZ(i, x, y + raise * .0055, z - raise * .0015);
+            live.setXYZ(i, x + Math.sign(x)*corner*smile*.0028, y + raise * .0055 + corner*smile*.0042, z - raise * .0015);
         }
         live.needsUpdate = true;
         lastLift = lift;
+        lastSmile = smile;
     };
 }
 function expression(role, _skin, head, variant = 0) {
@@ -24733,7 +26462,7 @@ function expression(role, _skin, head, variant = 0) {
         return () => { };
     const id = face?.userData.faceStructure ?? (0, human_head_shapes_js_1.identity)(role, variant);
     const form = (0, human_head_shapes_js_1.faceVariant)(role, variant), gaze = (0, human_eye_js_1.articulatedEyes)(face, id, form);
-    const brow = eyebrows(face, id, form);
+    const muscles = facialMuscles(face, id, form);
     let geometry = parts.get(face.geometry);
     if (!geometry) {
         geometry = (0, human_head_shapes_js_1.featureGeometry)(face.geometry);
@@ -24746,10 +26475,10 @@ function expression(role, _skin, head, variant = 0) {
     const live = lips.geometry.getAttribute('position');
     const rest = geometry.getAttribute('position'), base = rest.array;
     live.setUsage(T.DynamicDrawUsage);
-    let lastOpen = -1, lastMouth = -1, lastShape = 0;
-    return (glance, pitch, blink, mouth, mouthShape = 0, browLift = 0) => {
+    let lastOpen = -1, lastMouth = -1, lastShape = 0, lastSmile = 0;
+    return (glance, pitch, blink, mouth, mouthShape = 0, browLift = 0, smile = 0) => {
         gaze(glance, pitch, blink);
-        brow(browLift, glance);
+        muscles(browLift, glance, smile);
         const t = T.MathUtils.clamp(mouth, 0, 1), open = Math.round(t * 5);
         const shape = Math.abs(mouthShape) < .27 ? 0 : Math.sign(mouthShape), changedShape = shape !== lastShape;
         if (lastOpen !== open || changedShape) {
@@ -24759,13 +26488,15 @@ function expression(role, _skin, head, variant = 0) {
             lastOpen = open;
         }
         lastShape = shape;
-        if (!open || !changedShape && Math.abs(t - lastMouth) < .035)
+        if (!open || !changedShape && Math.abs(t - lastMouth) < .035 && Math.abs(smile - lastSmile) < .025)
             return;
         lastMouth = t;
+        lastSmile = smile;
         for (let i = 0; i < rest.count; i++) {
             const x = base[i * 3], y = base[i * 3 + 1], z = base[i * 3 + 2];
             const influence = Math.exp(-((x / .023) ** 2 + ((y - .088) / .011) ** 2));
-            live.setXYZ(i, x, y - .0027 * t * influence, z - (.0015 - .0011 * shape) * t * influence);
+            const corner = mouthCorner(x, y) * smile;
+            live.setXYZ(i, x + Math.sign(x)*corner*.0028, y - .0027*t*influence + corner*.0042, z - (.0015 - .0011 * shape)*t*influence);
         }
         live.needsUpdate = true;
     };
@@ -24917,6 +26648,182 @@ function fleetSignals(kind, { body, lamps, tails }) {
 }
 
 },
+"game/model-fleet-identity.js": function(require, module, exports) {
+"use strict";
+const { Batch, stencil } = require("./model-geometry.js");
+const { carCabin, specs } = require("./vehicle-cabin.js");
+
+const ivory = '#f5e9cf', steel = '#344750', rubber = '#202d36';
+const liveries = {
+    hatch: { code: '217', enamel: '#623c31', stripe: '#edb576', compact: true },
+    patrol: { code: 'К77', enamel: '#203b51', stripe: '#83c3d0' },
+    van: { code: 'Р18', enamel: '#234646', stripe: '#b7d5c1' },
+    taxi: { code: 'Т77', enamel: '#343122', stripe: '#f7ca63' },
+    towtruck: { code: 'М04', enamel: '#493532', stripe: '#ff9061' },
+    utility: { code: 'Б17', enamel: '#34434c', stripe: '#f4bb65' }
+};
+
+function paintFleetDoor(batch, kind, side, series, surfaceWidth) {
+    const model = liveries[kind];
+    if (!model) return false;
+    const { w, belt } = specs[kind], { hingeZ, doorLength } = carCabin(kind);
+    const z = hingeZ + doorLength * (kind === 'van' ? .72 : .66);
+    const y = belt - (model.compact ? .234 : .254), width = Math.min(.37, doorLength * .28);
+    const height = model.compact ? .059 : .106, out = [side, 0, 0];
+    const stripe = kind === 'hatch' && series ? '#b8d7d4' : model.stripe;
+    const point = (u, v, depth = 0) => {
+        const localY = y + v, localZ = z - side * u;
+        const x = surfaceWidth ? surfaceWidth(localY, localZ) + .009 : w + .024;
+        return [side * (x + depth), localY, localZ];
+    };
+    const band = (low, high, depth, tint) => {
+        const steps = surfaceWidth ? 5 : 1;
+        const at = (i, row) => point(row[0] + (row[1] - row[0]) * i / steps, row[2], depth);
+        for (let i = 0; i < steps; i++)
+            batch.quad(at(i, low), at(i + 1, low), at(i + 1, high), at(i, high), tint, out);
+    };
+
+    // The diagonal cut repeats the channel-side service markings.
+    const lower = [-width, width - .09, -height], middle = [-width, width - .045, 0], upper = [-width, width, height];
+    band(lower, middle, 0, model.enamel);
+    band(middle, upper, 0, model.enamel);
+    band(lower, [-width, width - .085, -height + .012], .003, stripe);
+    band([width - .215, width - .109, -height + .013], [width - .128, width - .021, height - .013], .004, stripe);
+    stencil(batch, model.code, [-.058, .006, .005], model.compact ? .015 : .028, ivory, 1, point, out);
+    if (kind==='towtruck')
+        stencil(batch,'ТЕХПОМОЩЬ',[-.01,-.079,.008],.0104,'#d9cfad',1,point,out);
+    if (kind==='van')
+        for (const [x,y] of [[-.118,.035],[-.058,-.005],[.006,.025]])
+            batch.quad(point(x,y,.008),point(x+.027,y+.003,.008),point(x+.026,y+.007,.008),point(x,y+.005,.008),'#91a59d',out);
+    return true;
+}
+
+function addFleetHardware(kind, batch, distant) {
+    const s = specs[kind];
+    const work=kind==='utility' || kind==='towtruck';
+    const grilleWidth=s.w*(work?.66:kind==='coupe'?.49:.56), f=s.front-.075;
+    const low=.397, high=work?.563:.523;
+    batch.quad([-grilleWidth,high,f],[grilleWidth,high,f],[grilleWidth*.86,low,f],[-grilleWidth*.86,low,f],'#273334',[0,0,-1]);
+    batch.rod([-grilleWidth,high,f-.003],[grilleWidth,high,f-.003],.010,'#84918a',true);
+    for(const side of [-1,1]) {
+        batch.rod([side*grilleWidth,high,f-.003],[side*grilleWidth*.86,low,f-.003],.010,steel,true);
+        if (!distant) {
+            const x=side*s.w*.70, back=f-.011;
+            if(work || kind==='suv') {
+                batch.ball(x,.46,back,.077,.076,.027,rubber);
+                batch.ball(x,.46,back-.019,.059,.059,.018,'#cebfa4');
+            } else {
+                const blank=kind==='hatch'||kind==='pickup';
+                batch.box(x,.46,back,.196,.076,.041,rubber);
+                batch.box(x,.46,back-.023,.163,.052,.013,blank?'#505955':'#c6c1a8');
+            }
+        }
+    }
+    if (!distant && ['van','utility','towtruck'].includes(kind)) {
+        for(let i=0;i<6;i++)
+            batch.box((i-2.5)*.088,.59,f-.011,.068,.022,.016,rubber);
+        const eye=[s.w*.47,.34,s.front-.09];
+        batch.rod(eye,[eye[0]+.055,.29,eye[2]-.029],.016,steel);
+        batch.rod([eye[0]+.055,.29,eye[2]-.029],[eye[0]+.116,.32,eye[2]],.016,steel);
+        batch.rod([eye[0]+.116,.32,eye[2]],[eye[0]+.102,.36,eye[2]+.013],.016,steel);
+    }
+    if (kind === 'utility' || kind === 'towtruck') {
+        const front = s.b + .09, roof = s.roof;
+        const W = s.w * .80;
+        batch.box(0, roof + .032, front, W * 2, .091, .295, rubber);
+        batch.quad([-W, roof + .069, front - .148], [W, roof + .069, front - .148],
+            [W * .91, roof + .117, front + .076], [-W * .91, roof + .117, front + .076], steel, [0, 1, 0]);
+        for (const x of [-.64, -.48, 0, .48, .64]) {
+            batch.box(x, roof + .036, front - .153, .101, .052, .034, '#1a252c');
+            batch.box(x, roof + .038, front - .174, .075, .026, .012, '#edb45b');
+        }
+        for (const side of [-1, 1]) {
+            const x = side * s.w * .82, z = s.c - .07;
+            batch.box(x, roof + .03, z, .14, .087, .22, steel);
+            batch.box(x, roof + .034, z + .117, .093, .047, .022, '#ede2bd');
+        }
+        if (!distant) {
+            const x = s.w * .68, z = s.c - .15;
+            batch.rod([x, roof + .073, z], [x + .034, roof + .44, z + .09], .009, rubber, true);
+            if(kind==='utility') {
+                for(const z of [.64,1.37]) {
+                    batch.box(-s.w-.019,.93,z,.081,.132,.094,steel);
+                    batch.box(-s.w-.064,.976,z,.033,.041,.114,'#9da398');
+                }
+                batch.rod([-s.w-.049,.963,.29],[-s.w-.049,.963,1.75],.023,'#9c835f',true);
+                batch.box(-s.w-.047,.953,1.85,.042,.163,.265,'#747d7c');
+            }
+        }
+    }
+    if (kind === 'van') {
+        batch.box(0,.424,s.rear+.122,1.34,.081,.36,rubber);
+        if (!distant) for(let x=-.56;x<=.57;x+=.14)
+            batch.box(x,.47,s.rear+.166,.033,.018,.22,'#97a19b');
+        // The recessed cargo stamp stays clear of the sliding seam and its handle.
+        for (const side of [-1, 1]) {
+            const x = side * (s.w + .050), out = [side, 0, 0];
+            const point = (u, y, depth = 0) => [x + side * depth, y, 1.72 - side * u];
+            batch.quad(point(-.34, 1.70), point(.26, 1.70), point(.35, 1.875), point(-.34, 1.875), '#234646', out);
+            stencil(batch, 'Р18', [-.076, 1.788, .003], .028, ivory, 1, point, out);
+            batch.quad(point(.125, 1.717, .005), point(.235, 1.717, .005),
+                point(.305, 1.857, .005), point(.195, 1.857, .005), '#b7d5c1', out);
+        }
+    }
+}
+
+const depotModels = [];
+function depotSign(batch,side) {
+    const at=(u,y,depth) => [side*(specs.van.w+.058+depth),y,.56-side*u], normal=[side,0,0];
+    batch.quad(at(-.33,1.65,0),at(.33,1.65,0),at(.33,1.89,0),at(-.33,1.89,0),'#c2bda6',normal);
+    stencil(batch,'ДЕПО',[0,1.814,.002],.018,'#344b47',1,at,normal);
+    stencil(batch,'07-18',[0,1.710,.002],.014,'#495b50',1,at,normal);
+    for (const x of [-.292,.292])
+        batch.quad(at(x-.014,1.851,.003),at(x+.014,1.851,.003),at(x+.014,1.877,.003),at(x-.014,1.877,.003),steel,normal);
+}
+let movingSign;
+function depotDoorSign() {
+    if (!movingSign) {
+        const b=new Batch();
+        depotSign(b,1);
+        movingSign=b.mesh();
+        movingSign.name='depot-door-sign';
+    }
+    return movingSign.clone();
+}
+function depotVanEquipment(distant) {
+    const index = Number(distant);
+    if (depotModels[index]) return depotModels[index].clone();
+    const b = new Batch(), s = specs.van, roof = s.roof + .095;
+    // Keep the ladder to the left of the cargo ventilator. Both feet land on the box roof.
+    for (const z of [.10, 1.95]) {
+        for (const x of [-.83, -.44])
+            b.box(x, roof + .052, z, .084, .103, .116, rubber);
+        b.box(-.635, roof + .115, z, .52, .04, .074, steel);
+    }
+    for (const x of [-.823, -.476])
+        b.box(x, roof + .166, 1.02, .039, .064, 2.69, '#a7b0a4');
+    for (let i = 0; i < 9; i++)
+        b.box(-.65, roof + .165, -.18 + i * .295, .326, .032, .043, '#919d97');
+    if (!distant) {
+        for (const z of [.10, 1.95]) {
+            b.box(-.65, roof + .207, z, .416, .017, .051, '#94764a');
+            for (const x of [-.851,-.448])
+                b.box(x, roof+.166, z, .014, .086, .051, '#94764a');
+        }
+        depotSign(b,-1);
+        b.box(.65,roof+.033,2.27,.13,.062,.062,rubber);
+        b.box(.65,roof+.084,2.31,.157,.10,.074,steel);
+        b.box(.65,roof+.084,2.350,.127,.065,.007,'#ede4c4');
+    }
+    const model = b.mesh();
+    model.name = distant ? 'low-depot-van-rack' : 'depot-van-rack';
+    depotModels[index] = model;
+    return model.clone();
+}
+
+module.exports = { addFleetHardware, paintFleetDoor, depotVanEquipment, depotDoorSign };
+
+},
 "game/model-gait.js": function(require, module, exports) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -25053,7 +26960,7 @@ class Gait {
         this.lastX = NaN;
         this.footfall = null;
     }
-    update(dt, x, y, z, yaw, scale, air, sample, style = 'normal', halfStance = .096) {
+    update(dt, x, y, z, yaw, scale, air, sample, style = 'normal', halfStance = .096, ice=0) {
         const gait = gaitKinematics[style];
         halfStance *= gait.stance;
         this.footfall = null;
@@ -25143,7 +27050,8 @@ class Gait {
         const walkStride = limit(.50 + .414 * Math.sqrt(travel) + .239 * travel, .52, 1.63);
         const runStride = travel / (1.45 + .21 * three_module_min_js_1.MathUtils.smoothstep(travel, 2.6, 6.25));
         const corner = three_module_min_js_1.MathUtils.smoothstep(Math.abs(this.turn), 1.3, 5) * three_module_min_js_1.MathUtils.smoothstep(travel, .7, 2.9);
-        const stride = scale * Math.max(.50, mix(walkStride, runStride, run)) * gait.stride * (1 - .31 * lateral - .16 * reverse) * (1 - .19 * this.stair) * (1 - .17 * corner);
+        const descending=Math.min(1,Math.max(0,-this.grade*2.4));
+        const stride = scale * Math.max(.50, mix(walkStride, runStride, run)) * gait.stride * (1 - .31 * lateral - .16 * reverse) * (1 - (.19+.11*descending) * this.stair) * (1 - .17 * corner) * (1-.21*ice);
         const duty = Math.min(mix(.62, .255, run), mix(.775, .785, run) * scale / stride);
         const leadPart = mix(.48, .45, run);
         const track = halfStance * scale + lateral * Math.max(0, stride * .25 + .039 * scale - halfStance * scale);
@@ -25461,11 +27369,11 @@ class Batch {
     }
 }
 exports.Batch = Batch;
-function shell(b, rows, color, aperture) {
+function shell(b, rows, color, aperture, skipFace) {
     const rings = rows.map(([z, w, lo, s, hi]) => [[-w * .85, lo, z], [w * .85, lo, z], [w, lo + (s - lo) * .24, z], [w, s, z], [w * .88, hi, z], [-w * .88, hi, z], [-w, s, z], [-w, lo + (s - lo) * .24, z]]);
     for (let j = 0; j < rings.length - 1; j++)
         for (let i = 0; i < 8; i++) {
-            if (aperture === 'top' && i === 4)
+            if ((aperture === 'top' && i === 4) || skipFace?.(j,i))
                 continue;
             const a = rings[j][i], bb = rings[j][(i + 1) % 8], c = rings[j + 1][(i + 1) % 8], d = rings[j + 1][i];
             const yy = (rows[j][2] + rows[j][4] + rows[j + 1][2] + rows[j + 1][4]) * .25;
@@ -25481,13 +27389,15 @@ function shell(b, rows, color, aperture) {
 }
 const patterns = { '0': ['111', '101', '101', '101', '111'], '1': ['010', '110', '010', '010', '111'], '2': ['111', '001', '111', '100', '111'], '3': ['111', '001', '011', '001', '111'], '4': ['101', '101', '111', '001', '001'], '5': ['111', '100', '111', '001', '111'], '6': ['111', '100', '111', '101', '111'], '7': ['111', '001', '010', '010', '010'], '8': ['111', '101', '111', '101', '111'], '9': ['111', '101', '111', '001', '111'], 'В': ['110', '101', '110', '101', '110'], 'К': ['101', '110', '100', '110', '101'], 'Т': ['111', '010', '010', '010', '010'], 'Р': ['110', '101', '110', '100', '100'], 'М': ['101', '111', '111', '101', '101'], 'А': ['010', '101', '111', '101', '101'], '-': ['000', '000', '111', '000', '000'], ' ': ['000', '000', '000', '000', '000'] };
 Object.assign(patterns, {
+    'Х':['101','101','010','101','101'],'Щ':['10101','10101','10101','11111','00001'],'Ь':['100','100','110','101','110'],
+    'П': ['111', '101', '101', '101', '101'],
     'Б': ['111', '100', '110', '101', '110'], 'Д': ['010', '110', '110', '111', '101'],
     'Е': ['111', '100', '110', '100', '111'], 'З': ['110', '001', '011', '001', '110'],
     'Н': ['101', '101', '111', '101', '101'], 'О': ['010', '101', '101', '101', '010'],
     'С': ['011', '100', '100', '100', '011'], 'Я': ['011', '101', '011', '101', '101'],
     '%': ['101', '001', '010', '100', '101']
 });
-function stencil(b, text, at, size, tint, facing = 1) {
+function stencil(b, text, at, size, tint, facing = 1, place = (x, y, z) => [x, y, z], outward = [0, 0, facing]) {
     const start = -(text.length * 4 - 1) * size * .5;
     [...text].forEach((letter, i) => {
         const pattern = patterns[letter];
@@ -25503,7 +27413,8 @@ function stencil(b, text, at, size, tint, facing = 1) {
                 while (row[end] === '1')
                     end++;
                 const X = at[0] + facing * (start + (i * 4 + (xx + end) / 2) * size), Y = at[1] + (2 - yy) * size, w = (end - xx) * size;
-                b.quad([X - w / 2, Y - size / 2, at[2]], [X + w / 2, Y - size / 2, at[2]], [X + w / 2, Y + size / 2, at[2]], [X - w / 2, Y + size / 2, at[2]], tint, [0, 0, facing]);
+                b.quad(place(X - w / 2, Y - size / 2, at[2]), place(X + w / 2, Y - size / 2, at[2]),
+                    place(X + w / 2, Y + size / 2, at[2]), place(X - w / 2, Y + size / 2, at[2]), tint, outward);
                 xx = end;
             }
         });
@@ -25601,8 +27512,13 @@ function animatePerson(role, variant, rig) {
     const gripPoint = new T.Vector3(), gripWorld = new T.Vector3(), reachLean = new T.Vector3();
     let gaze = 0, headTurn = 0, chestTurn = 0, jaw = 0, mouthShape = 0, wetness = 0, hemSpring = 0, beltSpring = 0, pocket = 0;
     let fabricYaw = 0, bagPitch = 0, bagRoll = 0, passing = 0, cover = 0, lookDown = 0;
-    let waitingFor = 0, warmHands = 0, readBoard = 0, holdHood = 0;
+    let waitingFor = 0, warmHands = 0, readBoard = 0, holdHood = 0, smile = 0;
+    let greetingTime=3, greeted=false, greetingCooldown=0;
+    let reading=0, radioTouch=0, slipBalance=0;
     const residentPosture = rig.style.posture ?? 0, hasHood = rig.style.cut === 'quilted' && !rig.style.scarf;
+    const restingPelvicTilt = role === 'resident' ? [.026,.012,-.008,.018][Math.abs(variant)%4] : 0;
+    const restingBrow=[.03,-.06,.08,-.02,.10][Math.abs(variant)%5];
+    if (role==='resident') gait.leadSide=variant%2 ? -1 : 1;
     const gaitStyle = role === 'resident'
         ? human_kits_js_1.civilians[Math.abs(variant) % human_kits_js_1.civilians.length].gait
         : character_performance_js_1.principalGaits[role] ?? 'normal';
@@ -25616,7 +27532,9 @@ function animatePerson(role, variant, rig) {
         jump = flinch = landingReach = supportShift = pivotTwist = 0;
         gaze = headTurn = chestTurn = jaw = mouthShape = hemSpring = beltSpring = 0;
         fabricYaw = bagPitch = bagRoll = passing = cover = lookDown = 0;
-        waitingFor = warmHands = readBoard = holdHood = 0;
+        waitingFor = warmHands = readBoard = holdHood = smile = 0;
+        greetingTime=3; greeted=false; greetingCooldown=0;
+        reading=radioTouch=slipBalance=0;
         nextSnowCheck = 0;
         snowEnds = -Infinity;
         performance.reset();
@@ -25652,7 +27570,8 @@ function animatePerson(role, variant, rig) {
         if (prevSeated && !seated)
             gait.reset();
         prevSeated = seated;
-        gait.update(dt, root.position.x, root.position.y, root.position.z, yaw, scale, airborne, pose.ground ?? world_layout_js_1.groundHeight, gaitStyle, halfStance);
+        const ice=seated ? 0 : unit(pose.ice ?? 0);
+        gait.update(dt, root.position.x, root.position.y, root.position.z, yaw, scale, airborne, pose.ground ?? world_layout_js_1.groundHeight, gaitStyle, halfStance,ice);
         if (boarding || airborne || fall > .05)
             gait.footfall = null;
         if (gait.onReset) {
@@ -25679,6 +27598,14 @@ function animatePerson(role, variant, rig) {
             return;
         (0, locomotion_poses_js_1.cyclePose)(gait.phase, run, movement);
         const addressed = !!pose.conversation || (pose.nod ?? 0) > .1;
+        const duty = role==='dispatcher' && !seated && speed<.18 && !transferring && !pose.carry;
+        const pageCycle=clock%13;
+        reading=T.MathUtils.damp(reading,duty && !addressed && !pose.railNear
+            ? smooth(pageCycle,2,3)*(1-smooth(pageCycle,7,8)) : 0,6,dt);
+        const radio = duty && (pose.railNear || pose.conversation) && (pose.speech??0)<.28;
+        radioTouch=T.MathUtils.damp(radioTouch,radio?1:0,12,dt);
+        const sideSlip=free> .8 && !airborne ? clamp(gait.sideSpeed*.42+gait.turn*gait.speed*.055,-1,1)*smooth(pose.ice??0,.28,.80)*move : 0;
+        slipBalance=T.MathUtils.damp(slipBalance,sideSlip,Math.abs(sideSlip)>Math.abs(slipBalance)?8:3.3,dt);
         if (addressed && !wasAddressed)
             nodTime = 0;
         wasAddressed = addressed;
@@ -25710,12 +27637,22 @@ function animatePerson(role, variant, rig) {
         passing = T.MathUtils.damp(passing, clamp(pose.passing ?? 0, -1, 1) * move * free, 11, dt);
         cover = T.MathUtils.damp(cover, pose.covered ? 1 : 0, 9, dt);
         const standingAlert = pose.reaction === 'look' && Math.abs(turnTo) > .35 ? -.19 : 0;
-        lookDown = T.MathUtils.damp(lookDown, standingAlert + (pose.carry === 'crate' ? -.11 : 0), 8, dt);
-        if (near.visible)
-            rig.face(gaze - headTurn, Math.sin(clock * .9) * .24 + lookDown + .5 * readBoard, Math.max(blink, .75 * startled), jaw, mouthShape, pose.closeFace ? jaw * .70 + .22 * nod : 0);
+        lookDown = T.MathUtils.damp(lookDown, standingAlert + (pose.carry === 'crate' ? -.11 : 0) - .82*reading, 8, dt);
+        if (near.visible) {
+            const windSquint = pose.cold ? .34 * smooth(pose.wind ?? 0, .25, .90) : 0;
+            const pitch = Math.sin(clock * .9) * .24 + lookDown + .5 * readBoard;
+            const loweredLid = .12 * smooth(-pitch, .04, .44);
+            const familiar = role === 'vendor' ? .80 : role === 'courier' ? .64 : role === 'mechanic' ? .41 : .30;
+            const greeting = familiar * Math.max(pose.anticipation ? .35 : 0, conversationWeight * (1 - smooth(nodTime, .65, 1.7)));
+            smile = T.MathUtils.damp(smile, greeting * (1-flinch), 5, dt);
+            const focus = pose.handTargets || pose.handRootTargets ? .26 : 0;
+            const brow = restingBrow + jaw * (pose.closeFace ? .62 : .32) + .22*nod + .68*startled + .45*windSquint - focus - (pose.lateShift?.18:0);
+            rig.face(gaze - headTurn, pitch, Math.max(blink, windSquint + loweredLid, pose.lateShift?.18:0, .53 * (pose.glare ?? 0), .75 * startled), jaw, mouthShape, brow, smile);
+        }
         wetness = T.MathUtils.damp(wetness, unit(pose.wetness ?? 0), .16, dt);
         if (near.visible) {
-            rig.fabric(pose.coat ?? 0, wetness);
+            rig.fabric(pose.coat ?? 0, wetness, !rig.style.indoor && !seated && pose.cold ? pose.snowfall ?? 0 : 0, dt,
+                !rig.style.indoor && !seated && pose.cold ? pose.wind : 0);
             if (clock >= nextSnowCheck) {
                 nextSnowCheck = clock + .24;
                 root.getWorldPosition(snowSample);
@@ -25735,13 +27672,15 @@ function animatePerson(role, variant, rig) {
         const waitingShift = Math.sin(waitPhase * 1.2 + variant * .8) * .032 * waiting;
         pelvis.position.x = movement.weight * swingWeight * (1 - gait.pivotAmount) + supportShift + .030 * gait.pivotLoad * free + (Math.sin(clock * .38 + variant) * .007 - .003) * idleWeight + fallSide * .22 * fall + doorSide * (.042 * doorPivot + .145 * innerPull) + waitingShift;
         pelvis.position.z = clamp(gait.acceleration * .0042, -.042, .042) * free * (1 - jump) + .064 * fall;
-        pelvis.rotation.set(.14 * fall, movement.pelvisYaw * swingWeight * forward + pivotTwist + fallSide * .35 * rise + doorSide * .18 * doorPivot, movement.pelvisRoll * swingWeight - fallSide * 1.22 * fall, 'YXZ');
+        pelvis.rotation.set(.14 * fall + restingPelvicTilt * idleWeight * (1-fall), movement.pelvisYaw * swingWeight * forward + pivotTwist + fallSide * .35 * rise + doorSide * .18 * doorPivot, movement.pelvisRoll * swingWeight - fallSide * 1.22 * fall, 'YXZ');
         pelvisInverse.copy(pelvis.quaternion).invert();
         // Let the planted ankle set the reach limit; extra lowering through the whole
         // cycle makes both legs look flexed even at heel strike and push-off.
         let hipHeight = .912 + (.009 + .012 * run + movement.height) * swingWeight + breath * .002 * idleWeight;
         for (let i = 0; i < 2; i++) {
             const f = gait.feet[i], dx = (f.x - root.position.x) / scale, dz = (f.z - root.position.z) / scale;
+            rig.footShade(i,near.visible && !seated && !airborne && !boarding && f.planted,
+                dx*co-dz*si,(f.anchorY-root.position.y)/scale,dx*si+dz*co,f.yaw-yaw);
             const outside = f.side === doorSide;
             const anchor = outside ? pose.doorPlant : pose.doorInsideFoot;
             const pin = pinned[i] = driving && anchor ? unit((outside ? pose.doorPlantWeight : pose.doorInsideWeight) ?? 0) : 0;
@@ -25793,7 +27732,7 @@ function animatePerson(role, variant, rig) {
             breath * 0.007 * (1 - move) +
             0.09 * flinch -
             lowering * 0.48 +
-            seat * (driving?.backAngle ?? -.19) -
+            seat * (driving?.backAngle ?? pose.backrestAngle ?? -.19) -
             0.16 * gripCrouch - free * (gait.grade * .25 + gait.landing * .16 + gait.takeoff * .09) - doorDuck * (.24 + .31 * roofDuck) - .15 * cover - .20 * dodge - .25 * rise + .24 * fall, yawLead * free + (movement.chestYaw - movement.pelvisYaw) * swingWeight * forward - .58 * strike + dodgeSide * .25 * dodge, -movement.pelvisRoll * 1.42 * swingWeight + bank + gait.pivotLoad * .047 * free - (pose.doorSide ?? -1) * lowering * 0.13 + .16 * passing - fallSide * .21 * fall - dodgeSide * .12 * dodge, 'YXZ');
         if (canWait && habit===0) pelvis.rotation.z += Math.sin(clock*.87)*.036*waiting;
         const squeezing = unit(pose.squeeze ?? 0), duck = unit(pose.duck ?? 0);
@@ -25806,6 +27745,8 @@ function animatePerson(role, variant, rig) {
         }
         spine.rotation.x -= duck * .41;
         spine.rotation.x += residentPosture * free * (1 - fall) - .08 * holdHood - .06 * warmHands;
+        spine.rotation.x += (pose.carriageSway ?? 0) * free;
+        if (rig.bag && rig.style.backpack) spine.rotation.x -= move * .047;
         spine.rotation.z += waitingShift * .70;
         spine.rotation.x -= slide * (.33 + .19 * roofDuck);
         spine.rotation.z -= .14 * slide;
@@ -25846,6 +27787,13 @@ function animatePerson(role, variant, rig) {
             Math.sin(clock * 0.49) * 0.045 * (1 - move) * (1 - conversationWeight) +
             (pose.reversing ? 0.49 : 0) * seat, wave * 0.014 * gaitWeight - bank * .65);
         neck.rotation.x -= nod * .10;
+        spine.rotation.z+=.19*slipBalance;
+        neck.rotation.z-=.12*slipBalance;
+        if (pose.workLean) {
+            spine.rotation.x -= pose.workLean;
+            neck.rotation.x += pose.workLean * .29;
+        }
+        if(pose.denial) neck.rotation.y+=Math.sin(nodTime*12)*.22*smooth(nodTime,.06,.23)*(1-smooth(nodTime,.79,1.21));
         if(root.userData.inspectFind){neck.rotation.x-=.27;spine.rotation.x-=.18;}
         if (hood) neck.rotation.y += hood.look;
         neck.rotation.x += lookDown * .40 - doorDuck * (.075 + .12 * roofDuck) + clamp(pose.boardPitch ?? 0, .08, .36) * readBoard - .045 * warmHands;
@@ -25885,6 +27833,25 @@ function animatePerson(role, variant, rig) {
             neck.rotation.y += 0.1 * Math.sin(clock * 0.52) * working;
         }
         const idle = working * (1 - jump) * free * (1 - clamp(gait.landing, 0, 1));
+        const streetIdle=idle*(1-Math.max(performed,holdHood,readBoard,warmHands,watchingImpact));
+        greetingCooldown=Math.max(0,greetingCooldown-dt);
+        if (role!=='hero' && pose.anticipation && !greeted && !greetingCooldown && !pose.carry) {
+            greetingTime=0;
+            greetingCooldown=11;
+        }
+        greeted=!!pose.anticipation;
+        greetingTime+=dt;
+        const greeting=streetIdle*smooth(greetingTime,.08,.38)*(1-smooth(greetingTime,.78,1.14));
+        const idlePhase=(clock+variant*.87)%17.3;
+        const adjust=streetIdle*(1-greeting)*smooth(idlePhase,8.2,8.7)*(1-smooth(idlePhase,9.32,9.92));
+        const scarfAdjust=pose.cold && rig.style.scarf && !pose.carry ? adjust : 0;
+        const zipAdjust=pose.cold && !rig.style.scarf && !pose.carry && hasHood ? adjust : 0;
+        const bagCheck=pose.carry==='shopping' ? adjust : 0;
+        const straighten=streetIdle*smooth(idlePhase,13.1,13.9)*(1-smooth(idlePhase,14.9,15.7));
+        neck.rotation.x-=.22*scarfAdjust+.21*zipAdjust+.40*bagCheck;
+        neck.rotation.y+=.18*bagCheck;
+        spine.rotation.x+=.07*straighten-.09*bagCheck;
+        spine.rotation.z-=.035*greeting;
         const cycle = (clock + variant * 1.41) % (role === 'hero' ? 13 : 10.5);
         const gesture = idle * (1 - Math.max(performed, waiting, holdHood, watchingImpact)) * smooth(cycle, 2.05, 2.74) * (1 - smooth(cycle, 3.71, 4.52));
         const wrist = role === 'hero' || (role === 'resident' && variant % 2 === 0);
@@ -25956,6 +27923,7 @@ function animatePerson(role, variant, rig) {
             const relaxed = (i === 0 ? -.072 : .043) + breath * .014;
             const shoulderDrive = arm.swing * swingWeight * forward * (1 - gait.pivotAmount);
             shoulders[i].position.copy(shoulderRest[i]);
+            if(pose.lateShift) shoulders[i].position.y-=.014*(1-run);
             shoulders[i].position.z -= shoulderDrive * (.014 + .012 * run);
             shoulders[i].position.y += Math.abs(shoulderDrive) * (.004 + .010 * run);
             shoulders[i].position.x -= side * shoulderDrive * .008;
@@ -26041,7 +28009,11 @@ function animatePerson(role, variant, rig) {
                 target.set(side * .253, .144 + breath * .003, -.370);
                 armTo(shoulders[i], elbows[i], target, side, free);
             }
-            else if (carry === 'cup' && i === 1 || carry === 'parcel' && i === 1) {
+            else if (carry === 'thermos') {
+                target.set(side * .047, .225 + side * .038 + breath * .003, -.258);
+                armTo(shoulders[i], elbows[i], target, side, free);
+            }
+            else if (i === 1 && (carry === 'cup' || carry === 'parcel' || carry === 'shopping' || carry === 'duffel')) {
                 target.set(side * (carry === 'cup' ? .264 : .235), carry === 'cup' ? .24 : -.015, carry === 'cup' ? -.32 : -.235);
                 armTo(shoulders[i], elbows[i], target, side, free);
             }
@@ -26062,6 +28034,22 @@ function animatePerson(role, variant, rig) {
                 const striking = side === 1 && strike > .002, balance = side === fallSide ? fall : rise * .65;
                 target.set(side * (.15 + .14 * dodge + .30 * balance), .355 + .04 * strike - .08 * cover - .18 * balance, -.28 - (striking ? .27 * strike : 0) + .145 * dodge + .20 * balance);
                 armTo(shoulders[i], elbows[i], target, side, Math.max(strike, dodge * .75, cover * .68, fall) * free);
+            }
+            if (i===1 && greeting>.001) {
+                target.set(.252+.046*Math.sin(greetingTime*15),.458,-.198);
+                armTo(shoulders[i],elbows[i],target,side,greeting);
+            }
+            if (pose.pointing && i===1 && free>.5 && !pose.carry) {
+                target.set(.27,.328,-.409);
+                armTo(shoulders[i],elbows[i],target,side,conversationWeight*.84);
+            }
+            if (i===0 && scarfAdjust+zipAdjust>.001) {
+                target.set(scarfAdjust ? .075 : .011,scarfAdjust ? .466 : .305+.164*smooth(idlePhase,8.58,9.24),-.158);
+                armTo(shoulders[i],elbows[i],target,side,Math.max(scarfAdjust,zipAdjust));
+            }
+            if (bagCheck>.001) {
+                target.set(i?.112:-.076,i?.113:.070,-.280);
+                armTo(shoulders[i],elbows[i],target,side,bagCheck);
             }
             if (hood && !boarding) {
                 const weight = civicRig.poseArms(hood,i,side,target);
@@ -26109,12 +28097,28 @@ function animatePerson(role, variant, rig) {
                     target.lerp(stow.set(satchelContents.x + .045, satchelContents.y + .047, satchelContents.z + .025), smooth(hand, 0.58, 0.87));
                 armTo(shoulders[i], elbows[i], target, side, reach);
             }
-            const handTarget = pose.handTargets?.[i];
-            if (handTarget)
-                armTo(shoulders[i], elbows[i], target.fromArray(handTarget), side, 1);
+            if (Math.abs(slipBalance)>.03 && free>.8 && !carry) {
+                target.set(side*(.34+.07*Math.abs(slipBalance)), .19+side*.15*slipBalance,-.16);
+                armTo(shoulders[i],elbows[i],target,side,Math.abs(slipBalance));
+            }
+            if (reading>.01) {
+                target.set(side*.063,.315+.002*Math.sin(clock*3),-.32);
+                armTo(shoulders[i],elbows[i],target,side,reading);
+            }
+            if (i===0 && radioTouch>.01) {
+                target.set(-.11,.369,-.137);
+                armTo(shoulders[i],elbows[i],target,side,radioTouch);
+            }
+            const rootTarget = pose.handRootTargets?.[i], handTarget = rootTarget || pose.handTargets?.[i];
+            if (handTarget) {
+                target.fromArray(handTarget);
+                if (rootTarget) spine.worldToLocal(root.localToWorld(target));
+                armTo(shoulders[i], elbows[i], target, side, 1);
+            }
             if (near.visible) {
                 const gripping = handTarget || (i === gripHand && handWeight > .51) || (seated && (pose.driverSeatWeight ?? 1) > .72) || carry === 'crate' || (transferring && handing && hand > .35 && hand < .77);
-                rig.grip(i, carry === 'cup' && i === 1 && !seated ? 'cup' : gripping ? 'handle' : 'rest');
+                const bagHandle = (carry === 'shopping' || carry === 'duffel') && i === 1 && !seated;
+                rig.grip(i, (carry === 'thermos' || carry === 'cup' && i === 1) && !seated ? 'cup' : gripping || bagHandle ? 'handle' : 'rest');
             }
         }
         farCoat = pose.coat ?? 0;
@@ -26133,6 +28137,10 @@ function animatePerson(role, variant, rig) {
                 rig.tool.position.copy(palm);
                 rig.tool.position.z -= .025;
                 rig.tool.rotation.set(-.62 * working - .44 * show, -.18 + .40 * show, -.44 * (1 - working) - .26 * show);
+                if (reading>.01) {
+                    rig.tool.rotation.x = mix(rig.tool.rotation.x, -.80,reading);
+                    rig.tool.rotation.z *= 1-reading;
+                }
             }
         }
         if (rig.cloth) {
@@ -26146,9 +28154,23 @@ function animatePerson(role, variant, rig) {
             }
         }
         for (const [item, prop] of Object.entries(rig.props)) {
-            prop.visible = carry === item && !transferring && !seated && (item !== 'tape' || pocket < .93) && fall < .35;
+            prop.visible = carry === item && !transferring && (!seated || item === 'duffel') && (item !== 'tape' || pocket < .93) && fall < .35;
             if (!prop.visible)
                 continue;
+            if (item === 'thermos') {
+                prop.position.set(0,.225+breath*.003,-.258);
+                continue;
+            }
+            if (item === 'duffel' && seated) {
+                if(pose.bagBeside) {
+                    target.set(.40/scale,(pose.seatHeight??.43)/scale+.217,0);
+                    root.localToWorld(target);
+                    spine.worldToLocal(target);
+                    prop.position.copy(target);
+                } else prop.position.set(0,.265,-.19);
+                prop.rotation.set(-spine.rotation.x,0,-spine.rotation.z);
+                continue;
+            }
             if (item === 'crate') {
                 prop.position.set(0, .134 + breath * .003, -.365);
                 prop.rotation.set(-spine.rotation.x * .46, 0, -spine.rotation.z * .32);
@@ -26237,10 +28259,39 @@ const human_cloth_js_1 = require("./human-cloth.js");
 const carry_crate_js_1 = require("./carry-crate.js");
 const model_geometry_js_1 = require("./model-geometry.js");
 const { handGrip } = require('./human-extremities.js');
-function makeWardrobe(role, variant) {
-    const t = (0, human_wardrobe_js_1.garments)(role, variant);
-    const head = (0, human_head_js_1.humanHead)(role, variant, t.look.skin, t.look.hair);
+const contactShape = new T.PlaneGeometry(.21,.36).rotateX(-Math.PI/2);
+let contactMaterial;
+function soleContact() {
+    if (!contactMaterial) {
+        const rgba=new Uint8Array(32*32*4);
+        for(let y=0;y<32;y++) for(let x=0;x<32;x++) {
+            const r=Math.hypot((x-15.5)/15.5,(y-15.5)/15.5);
+            rgba.set([40,41,43,Math.round(66*Math.max(0,1-r*r)**2)],(y*32+x)*4);
+        }
+        const map=new T.DataTexture(rgba,32,32);
+        map.magFilter=T.LinearFilter;
+        map.needsUpdate=true;
+        contactMaterial=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
+    }
+    const shade=new T.Mesh(contactShape,contactMaterial);
+    shade.name='boot-contact-shadow';
+    return shade;
+}
+function makeWardrobe(role, variant, uniform) {
+    const t = (0, human_wardrobe_js_1.garments)(role, variant, uniform);
+    const head = (0, human_head_js_1.humanHead)(role, variant, t.look.skin, t.look.hair, t.style.indoor, t.style.headKit);
     head.position.set(0, -.034, -.008);
+    if (t.style.scarf) {
+        const scarf=new human_cloth_js_1.Surface('knit');
+        const wrap=(p,a)=>{p[1]+=.009*Math.cos(2*a+.3)-.008*Math.sin(a);};
+        scarf.loft([[-.025,.073,.080,.064],[-.012,.080,.092,.073],[.024,.088,.100,.077],
+            [.051,.090,.109,.080],[.068,.087,.110,.077]],t.style.scarf,0,28,.93,wrap);
+        for (const y of [.020,.040,.060])
+            scarf.loft([[y,.091,.111,.082],[y+.003,.091,.111,.082]],human_cloth_js_1.tint(t.style.scarf,.87),0,28,.93,wrap);
+        const wrapMesh=scarf.mesh('raised-winter-scarf');
+        wrapMesh.visible=false;
+        head.add(wrapMesh);
+    }
     let commuterPack;
     if (t.style.kit === 'transit' || t.style.backpack) {
         const pack = new model_geometry_js_1.Batch();
@@ -26264,13 +28315,20 @@ function makeWardrobe(role, variant) {
             pack.rod([side * .108, .409, -.119], [side * .104, .282, -.143], .014, t.look.shade, true);
             pack.rod([side * .104, .282, -.143], [side * .112, .127, -.101], .014, t.look.shade, true);
         }
+        if (role === 'resident' && variant % 4 === 3) {
+            pack.rod([.103,.098,.19],[.104,.37,.225],.024,'#485564',true);
+            pack.rod([.104,.37,.225],[.104,.385,.228],.013,'#8e7862',true);
+            pack.rod([.104,.385,.228],[.087,.397,.23],.009,'#8e7862',true);
+            pack.rod([.087,.397,.23],[.074,.386,.23],.008,'#8e7862',true);
+            pack.box(.105,.221,.208,.053,.018,.051,t.look.shade);
+        }
         commuterPack = pack.mesh();
         if (t.style.backpack)
             commuterPack.position.z = .046;
         commuterPack.name = 'commuter-backpack';
     }
     return { ...t, skin: t.look.skin, head, commuterPack,
-        far: (0, model_distance_js_1.distantAppearance)(role, variant) };
+        far: (0, model_distance_js_1.distantAppearance)(role, variant, uniform) };
 }
 const wardrobe = new Map();
 const workTools = new Map();
@@ -26338,11 +28396,11 @@ function greaseRag() {
     }
     return ragTemplate.clone();
 }
-function cabinAppearance(role, variant = 0) {
-    const n = role === 'resident' ? Math.abs(variant) % 15 : 0, key = role + ':' + n;
+function cabinAppearance(role, variant = 0, uniform = '') {
+    const n = role === 'resident' ? Math.abs(variant) % 15 : 0, key = role + ':' + n + ':' + uniform;
     let result = wardrobe.get(key);
     if (!result) {
-        result = makeWardrobe(role, n);
+        result = makeWardrobe(role, n, uniform);
         wardrobe.set(key, result);
     }
     return result;
@@ -26355,8 +28413,8 @@ class PersonLOD extends T.LOD {
             this.prepareFarPose();
     }
 }
-function createPerson(role = 'resident', variant = 0) {
-    const t = cabinAppearance(role, variant);
+function createPerson(role = 'resident', variant = 0, uniform) {
+    const t = cabinAppearance(role, variant, uniform);
     const root = new T.Group(), lod = new PersonLOD(), near = new T.Group(), pelvis = new T.Group(), spine = new T.Group(), neck = new T.Group();
     const far = t.far.rest.clone(), torso = t.torso.clone(), seat = t.seat.clone(), hem = t.tail.clone(), strap = t.strap?.clone();
     const commuterPack = t.commuterPack?.clone();
@@ -26377,8 +28435,13 @@ function createPerson(role = 'resident', variant = 0) {
     pelvis.position.y = .915;
     pelvis.add(seat, spine);
     spine.add(torso, neck);
-    neck.position.y = .558;
+    neck.position.y = .558 + t.neckLift;
     neck.add(t.head.clone());
+    const faceSurface=neck.getObjectByName('anatomical-face');
+    const winterScarf=neck.getObjectByName('raised-winter-scarf');
+    faceSurface.material=faceSurface.material.clone();
+    const contacts=[soleContact(),soleContact()];
+    near.add(...contacts);
     const face = (0, model_expression_js_1.expression)(role, t.skin, neck, variant);
     hem.name = 'coat-tail';
     hem.position.y = .008;
@@ -26388,7 +28451,11 @@ function createPerson(role = 'resident', variant = 0) {
         strap.position.set(0, .39, 0);
         spine.add(strap);
     }
-    const props = { parcel: t.goods.clone(), tape: t.tape.clone(), cup: t.cup.clone(), crate: (0, carry_crate_js_1.createCarryCrate)() };
+    const props = { parcel: t.goods.clone(), tape: t.tape.clone(), cup: t.cup.clone(), thermos: t.thermos.clone(), crate: (0, carry_crate_js_1.createCarryCrate)() };
+    if (role === 'resident') {
+        props.shopping = t.shoppingBags[t.variant%2].clone();
+        props.duffel = t.duffel.clone();
+    }
     for (const [name, prop] of Object.entries(props)) {
         prop.name = 'carried-' + name;
         prop.visible = false;
@@ -26402,6 +28469,36 @@ function createPerson(role = 'resident', variant = 0) {
         spine.add(cloth);
     const clothes = [torso, hem], bases = [t.torso.geometry, t.tail.geometry];
     const clothMaterial = torso.material.clone();
+    const snowDust = { value: 0 };
+    const hemMoisture = { value:0 };
+    clothMaterial.onBeforeCompile = shader => {
+        shader.uniforms.coatSnow = snowDust;
+        shader.uniforms.hemMoisture = hemMoisture;
+        shader.vertexShader = 'varying float powderMask; varying float hemSplash;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+            `#include <begin_vertex>
+            float fleck = fract(dot(position, vec3(321.7, 179.3, 273.9)));
+            powderMask = smoothstep(0.20, 0.93, normal.y) * (0.17 + 0.83 * fleck * fleck);
+            hemSplash = 1.0 - smoothstep(-0.24,-0.11,position.y + 0.012*sin(position.x*72.0+position.z*19.0));`);
+        shader.fragmentShader = 'varying float powderMask; varying float hemSplash; uniform float hemMoisture; uniform float coatSnow;\n' + shader.fragmentShader.replace('#include <color_fragment>',
+            `#include <color_fragment>
+            float splashContrast=mix(.25,.065,smoothstep(6.,23.,length(vViewPosition)));
+            diffuseColor.rgb *= 1.0 - hemSplash * hemMoisture * splashContrast;
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.71, 0.79, 0.81), coatSnow * powderMask);`);
+    };
+    const outdoorItems = [commuterPack];
+    if (!t.style.indoor) {
+        neck.traverse(node => {
+            if (node.isMesh && node.name.startsWith('headwear-')) outdoorItems.push(node);
+        });
+    }
+    for (const mesh of outdoorItems) {
+        if (!mesh) continue;
+        mesh.material = mesh.material.clone();
+        mesh.material.onBeforeCompile = shader => {
+            clothMaterial.onBeforeCompile(shader);
+            shader.uniforms.hemMoisture = { value:0 };
+        };
+    }
     const profile = clothProfiles[t.cut] ?? workCotton;
     clothMaterial.normalScale.setScalar(profile.relief);
     let coatIndex = 0, wet = -1;
@@ -26459,20 +28556,37 @@ function createPerson(role = 'resident', variant = 0) {
     root.scale.setScalar(t.scale);
     for (const m of clothes)
         m.material = clothMaterial;
-    function fabric(coat, moisture) {
+    function fabric(coat, moisture, snowfall, dt, wind) {
+        if (winterScarf) {
+            const lift=T.MathUtils.smoothstep(Math.max(snowfall,wind??0),.25,.80);
+            winterScarf.position.y=T.MathUtils.damp(winterScarf.position.y,-.070+.094*lift,5,dt);
+            winterScarf.visible=winterScarf.position.y>-.045;
+        }
+        snowDust.value = T.MathUtils.damp(snowDust.value, snowfall, snowfall > snowDust.value ? .25 : .095, dt);
         if (role === 'hero' && coat !== coatIndex) {
             clothes.forEach((m, i) => (0, human_cloth_js_1.paintCloth)(m, bases[i], coat));
             coatIndex = coat;
         }
         if (Math.abs(moisture - wet) > .01) {
             wet = moisture;
+            hemMoisture.value = t.long ? wet : 0;
             clothMaterial.color.setRGB(1 - wet * .29, 1 - wet * .24, 1 - wet * .18);
             clothMaterial.shininess = profile.shine + wet * 13;
             clothMaterial.specular.setScalar(profile.reflection + wet * .019);
+            faceSurface.material.specular.setRGB(.009+wet*.037,.007+wet*.032,.006+wet*.029);
+            faceSurface.material.shininess=15+wet*11;
         }
     }
     return (0, model_motion_js_1.animatePerson)(role, variant, { root, lod, near, far, face, hem, strap, bag, tool, cloth, props, fabric, style: t.style, farPose: t.far.rigAnimator({ pelvis, spine, neck, shoulders, elbows, hips, knees, ankles }), pelvis, spine, neck, shoulders, elbows, hips, knees, ankles, flap, parcel,
         grip(i, mode) { handGrip(hands[i], mode); },
+        footShade(i,shown,x,y,z,rotation) {
+            const shade=contacts[i];
+            shade.visible=shown;
+            if (shown) {
+                shade.position.set(x,y+.005,z);
+                shade.rotation.y=rotation;
+            }
+        },
         snowBoots(visible) { for (const mesh of frost) mesh.visible = visible; },
         deform(seat) {
             waist(seat);
@@ -26496,6 +28610,22 @@ const vehicle_cabin_js_1 = require("./vehicle-cabin.js");
 const serviceBody = (kind) => kind === 'taxi' || kind === 'wagon' || kind === 'towtruck' || kind === 'utility';
 exports.serviceBody = serviceBody;
 const slate = '#34464c', rubber = '#21262c', alloy = '#8a9997', amber = '#ffb94f', steel = '#60716f';
+const tapeFinish = new T.MeshPhongMaterial({ vertexColors:true, specular:0xdfdab2, shininess:74, emissive:0x16150e });
+let maintenanceTape;
+exports.maintenanceStripes = function () {
+    if (!maintenanceTape) {
+        const tape = new model_geometry_js_1.Batch();
+        for (const side of [-1,1]) {
+            for (let i=0;i<6;i++)
+                tape.box(side*.982,1.18,.69+i*.422,.012,.072,.35,i%2?'#f9e6a0':'#eaa34b');
+            for (let i=0;i<3;i++)
+                tape.box(side*(.21+i*.26),1.20,3.126,.19,.071,.014,i%2?'#eaa34b':'#f9e6a0');
+        }
+        maintenanceTape=tape.mesh(tapeFinish);
+        maintenanceTape.name='road-service-reflective-tape';
+    }
+    return maintenanceTape.clone();
+};
 function rearCluster(kind, s, side, hardware, lit) {
     const van = kind === 'van', hatch = kind === 'hatch';
     const bottom = s.belt - (van ? .337 : hatch ? .274 : .245);
@@ -26508,6 +28638,8 @@ function rearCluster(kind, s, side, hardware, lit) {
         const band = (batch, y0, y1, offset, tint) => batch.quad(at(a, y0, offset), at(b, y0, offset), at(b, y1, offset), at(a, y1, offset), tint, normal);
         band(hardware, -.065, 1.065, 0, '#3d4142');
         band(hardware, .02, .97, .003, '#873b36');
+        for (const y of [.19,.38,.57,.78])
+            hardware.rod(at(a,y,.012),at(b,y,.012),.0022,'#a5594b',true);
         if (hatch) {
             band(lit, .69, .88, .008, '#ff5947');
             band(lit, .42, .56, .008, '#e64139');
@@ -26526,12 +28658,15 @@ function addServiceBody(kind, paint, trim, lamps, tail, far) {
     let beacon;
     if (kind === 'taxi') {
         const sign = new model_geometry_js_1.Batch();
-        trim.box(0, roof + .073, .14, .73, .072, .30, rubber);
+        sign.box(0, roof + .073, .14, .73, .072, .30, rubber);
         sign.box(0, roof + .182, .14, .65, .17, .235, '#efb249');
-        (0, model_geometry_js_1.stencil)(trim, '77', [0, roof + .182, .018], .021, '#252d2c', -1);
-        (0, model_geometry_js_1.stencil)(trim, '77', [0, roof + .182, .262], .021, '#252d2c', 1);
-        far.box(0, roof + .073, .14, .73, .072, .30, rubber);
-        far.box(0, roof + .182, .14, .65, .17, .235, '#efb249');
+        for (const face of [-1,1]) {
+            const front=.14+face*.120;
+            (0, model_geometry_js_1.stencil)(sign, '77', [0, roof + .182, front], .021, '#252d2c', face);
+            for (const end of [-1,1])
+                for (let i=0;i<3;i++)
+                    sign.box(end*(.150+i*.055),roof+.161+(i%2)*.046,front,.051,.044,.005,'#353c37');
+        }
         for (const side of [-1, 1]) {
             trim.box(side * w * .92, h + .048, r - .236, .026, .048, .20, steel);
             for (let i = 0; i < 7; i++)
@@ -26544,6 +28679,7 @@ function addServiceBody(kind, paint, trim, lamps, tail, far) {
         for (let i = 0; i < 7; i++)
             trim.box(i * .133 - .395, .731, f - .047, .019, .086, .022, alloy);
         beacon = sign.mesh(model_geometry_js_1.lit);
+        beacon.name = 'taxi-roof-sign';
     }
     if (kind === 'wagon') {
         for (const side of [-1, 1]) {
@@ -26559,6 +28695,7 @@ function addServiceBody(kind, paint, trim, lamps, tail, far) {
         trim.box(0, h + .021, r + .051, 1.19, .016, .014, alloy);
     }
     if (truck) {
+        const amberLens = new model_geometry_js_1.Batch();
         const rear = kind === 'towtruck' ? -.75 : -.13, middle = (r + rear) * .5, deck = r - rear;
         trim.box(0, kind === 'towtruck' ? .49 : .62, middle, 1.61 * w, .095, deck, rubber);
         for (const side of [-1, 1]) {
@@ -26568,10 +28705,16 @@ function addServiceBody(kind, paint, trim, lamps, tail, far) {
             trim.box(side * w * .956, .57, spec.a + .67, .024, .021, .72, alloy);
             trim.rod([side * w * .78, 1.39, f + .10], [side * w * .86, 1.70, f + .48], .019, alloy, true);
             trim.box(side * .36, roof + .089, spec.b + .25, .238, .137, .266, '#725437');
+            trim.box(side*.36,roof+.153,spec.b+.25,.22,.035,.239,'#afa37e');
+            amberLens.box(side*.36,roof+.207,spec.b+.25,.18,.098,.204,'#f4ae57');
+            for(const dz of [-.071,0,.071])
+                trim.box(side*.36,roof+.213,spec.b+.25+dz,.191,.091,.009,'#bc955f');
             for (let i = 0; i < 3; i++)
                 trim.box(side * w * .89, .573, r - .76 - i * .62, .050, .062, .118, '#b38f50');
         }
-        far.box(0, roof + .115, spec.b + .25, 1.03, .199, .17, '#d5a34f');
+        far.box(0, roof + .115, spec.b + .25, 1.03, .199, .17, '#b39566');
+        beacon=amberLens.mesh(model_geometry_js_1.lit);
+        beacon.name='amber-service-beacon';
         trim.box(0, .79, f - .032, 1.46, .269, .123, rubber);
         for (let i = 0; i < 6; i++)
             trim.box(0, .704 + i * .035, f - .105, 1.29, .009, .018, alloy);
@@ -26603,7 +28746,6 @@ function addServiceBody(kind, paint, trim, lamps, tail, far) {
             plate.box(x - .075, y, z - .080, .123, .091, .012, '#fff3d3');
             plate.box(x + .075, y, z - .080, .123, .091, .012, '#fff3d3');
             tail.box(side * w * .79, .623, r + .085, .187, .064, .020, '#ff603f');
-            tail.box(side * .36, roof + .158, spec.b + .25, .226, .030, .228, amber);
         }
         else {
             plate.box(x, y + .030, z - .078, .306, .043, .013, '#fff4d4');
@@ -26619,7 +28761,7 @@ function addServiceBody(kind, paint, trim, lamps, tail, far) {
     }
     return beacon;
 }
-function buildServiceGear(kind) {
+function buildServiceGear(kind, distant = false) {
     if (kind !== 'towtruck' && kind !== 'utility')
         return null;
     const spec = vehicle_cabin_js_1.specs[kind], batch = new model_geometry_js_1.Batch();
@@ -26627,14 +28769,25 @@ function buildServiceGear(kind) {
         const h = .067, w = spec.w * .94, length = 4.52;
         batch.box(0, 0, length * .5, w * 2, h, length, slate);
         for (const side of [-1, 1]) {
-            batch.box(side * w, .064, length * .5, .085, .115, length, steel);
+            batch.box(side * w, .053, length * .5, .087, .144, length, '#203038');
+            batch.box(side * (w + .035), .083, length * .5, .026, .075, length - .041, '#bc5b3c');
+            batch.box(side * (w + .050), .105, length * .5, .008, .014, length - .09, '#e7a17b');
+            batch.box(side * w * .565, .039, length * .51, w * .59, .014, length - .29, '#4c5554');
+            if (distant) continue;
             for (let i = 0; i < 7; i++) {
                 const z = .22 + i * .62;
-                batch.box(side * w * .64, .037, z, .589, .010, .033, alloy);
-                batch.box(side * w * .89, .103, z, .034, .030, .12, amber);
+                batch.box(side * w * .565, .051, z, w * .55, .012, .032, alloy);
+                batch.box(side * (w + .053), .055, z, .019, .033, .10, amber);
             }
         }
+        batch.box(0, .043, length + .018, 2 * w, .13, .047, '#2a383c');
+        for (const side of [-1, 1])
+            for (let i = 0; i < 3; i++) {
+                const x = side * (.47 + .163 * i), z = length + .045;
+                batch.quad([x - .076, .006, z], [x + .03, .006, z], [x + .076, .078, z], [x - .03, .078, z], i % 2 ? '#f0ded0' : '#e3734d', [0, 0, 1]);
+            }
         batch.box(0, .092, .11, .902, .18, .24, slate);
+        if (distant) return batch.mesh();
         batch.add(model_geometry_js_1.tube, [0, .18, .22], [.145, .38, .145], alloy, [0, 0, Math.PI / 2]);
         for (const side of [-1, 1]) {
             batch.add(model_geometry_js_1.tube, [side * .195, .18, .22], [.262, .034, .262], slate, [0, 0, Math.PI / 2]);
@@ -26651,25 +28804,43 @@ function buildServiceGear(kind) {
         batch.rod([0, .105, .40], [0, .085, 4.36], .018, '#aba28d', true);
     }
     else {
-        batch.quad([-.96, .11, -.08], [.98, .11, -.08], [1.13, .60, .13], [-1.11, .60, .13], '#c59960', [0, 0, -1]);
+        const profile = [[.106, -.095, .97], [.244, -.100, 1.015], [.422, -.035, 1.07], [.552, .055, 1.11], [.635, .127, 1.11]];
+        const face = ([y, z, width], u, depth = 0) => [u * width, y, z + Math.abs(u) * .068 - depth];
+        const forward = [0, 0, -1];
+        for (let i = 1; i < profile.length; i++) {
+            const lower = profile[i - 1], upper = profile[i];
+            const tint = ['#866049', '#c4814d', '#dfaa64', '#efb95f'][i - 1];
+            for (const [u, v] of [[-1, 0], [0, 1]])
+                batch.quad(face(lower, u), face(lower, v), face(upper, v), face(upper, u), tint, forward);
+        }
+        const shoulder = profile[2], crest = profile[4];
+        for (const side of [-1, 1]) {
+            batch.quad(face(crest, 0), face(crest, side), [side * 1.08, .60, .254], [0, .60, .229], '#354751', [0, 1, 0]);
+            batch.quad(face(profile[0], side), face(crest, side), [side * 1.08, .60, .254], [side * .95, .133, .064], '#504840', [side, 0, 0]);
+            for (const [u, tint] of [[.59, '#403e3a'], [.76, '#f3d7a4']]) {
+                batch.quad(face(profile[1], side * u, .003), face(profile[1], side * (u + .12), .003),
+                    face(shoulder, side * (u + .22), .003), face(shoulder, side * (u + .10), .003), tint, forward);
+            }
+            batch.rod([side * 1.06, .53, .14], [side * 1.08, .87, .17], .012, steel, true);
+            batch.box(side * 1.08, .885, .167, .063, .081, .058, amber);
+        }
         const lip = (x, height, inset = 0) => [x, .032 + height * .078, .005 - .087 * height - inset];
-        batch.quad(lip(-.94, 0), lip(.92, 0), lip(.98, 1), lip(-.96, 1), '#6c7472', [0, 0, -1]);
-        batch.quad(lip(-.94, 0, .001), lip(.92, 0, .001), lip(.928, .18, .001), lip(-.944, .18, .001), '#c2c6b9', [0, 0, -1]);
+        batch.quad(lip(-.94, 0), lip(.92, 0), lip(.98, 1), lip(-.96, 1), '#6c7472', forward);
+        batch.quad(lip(-.94, 0, .001), lip(.92, 0, .001), lip(.928, .18, .001), lip(-.944, .18, .001), '#c2c6b9', forward);
+        if (distant) return batch.mesh();
         for (let i = 0; i < 11; i++) {
             const x = -.87 + .165 * i;
             const a = lip(x, .08), b = lip(x + .100 + .012 * (i % 3), .105), c = lip(x + .028, .32 + .10 * (i % 4));
             a[2] -= .002;
             b[2] -= .002;
             c[2] -= .002;
-            batch.tri(a, b, c, i % 3 === 0 ? '#9c8470' : '#b2b7ac', [0, 0, -1]);
+            batch.tri(a, b, c, i % 3 === 0 ? '#9c8470' : '#b2b7ac', forward);
             batch.box(x + .051, .085, -.057, .032, .023, .020, '#464e4e');
         }
         for (const side of [-1, 1]) {
-            batch.rod([side * .93, .13, -.057], [side * 1.11, .60, .10], .024, steel, true);
-            batch.rod([side * .74, .14, -.036], [side * .78, .53, .088], .018, slate, true);
+            batch.rod([side * .96, .124, -.047], [side * 1.105, .63, .176], .017, steel, true);
+            batch.rod([side * .74, .14, .007], [side * .78, .53, .146], .018, slate, true);
             batch.rod([side * .39, .23, .14], [side * .42, .41, .71], .047, alloy, true);
-            batch.rod([side * 1.06, .53, .12], [side * 1.08, .91, .16], .013, alloy, true);
-            batch.box(side * 1.08, .916, .16, .057, .081, .065, amber);
         }
     }
     return batch.mesh();
@@ -26715,12 +28886,57 @@ exports.applyLadogaDoorFinish = applyLadogaDoorFinish;
 exports.displayedImpressions = displayedImpressions;
 exports.panelWearKey = panelWearKey;
 exports.applyVehicleWear = applyVehicleWear;
+exports.paintFinish = paintFinish;
 exports.applyRoadFilm = applyRoadFilm;
 const T = require("../engine/three.module.min.js");
 const vehicle_road_js_1 = require("./vehicle-road.js");
 const vehicle_cabin_js_1 = require("./vehicle-cabin.js");
 const vehicle_impact_damage_js_1 = require("./vehicle-impact-damage.js");
 const model_geometry_js_1 = require("./model-geometry.js");
+function paintFinish(kind, material, identity) {
+    const s=vehicle_cabin_js_1.specs[kind], cabin=(0,vehicle_cabin_js_1.carCabin)(kind);
+    const shape={value:new T.Vector4(s.w,s.roof,s.front,s.fw)}, handle={value:new T.Vector4(cabin.handleY,cabin.handleZ,cabin.sillY,cabin.hingeZ)};
+    const variant={value:new T.Vector4((identity%197)*.031,identity&&identity%6===1?1:0,identity&&identity%4===2?1:0,identity&1?-1:1)};
+    const weather={value:new T.Vector2()};
+    material.onBeforeCompile=shader=>{
+        Object.assign(shader.uniforms,{ panelSize:shape, doorAnchor:handle, fleetFinish:variant, roadWeather:weather, spreader:{value:kind==='utility'?1:0} });
+        shader.vertexShader='varying vec3 finishPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfinishPoint=position;');
+        shader.fragmentShader='varying vec3 finishPoint; uniform vec4 panelSize, doorAnchor, fleetFinish; uniform vec2 roadWeather; uniform float spreader;\n'+shader.fragmentShader
+            .replace('#include <color_fragment>',`#include <color_fragment>
+                vec3 p=finishPoint;
+                float grain=.5+.5*sin(p.x*9.7+fleetFinish.x+sin(p.z*12.3+p.y*8.));
+                diffuseColor.rgb*=.987+.023*grain;
+                float flank=smoothstep(.78,.93,abs(p.x)/panelSize.x);
+                float wing=flank*fleetFinish.y*step(0.,p.x*fleetFinish.w)*smoothstep(panelSize.z,panelSize.z+.15,p.z)*(1.-smoothstep(doorAnchor.w-.015,doorAnchor.w,p.z));
+                diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.86,.96,1.06),wing);
+                float behind=1.-smoothstep(.05,.22,abs(p.z-doorAnchor.y));
+                float dripWidth=abs(p.z-doorAnchor.y-.031*sin(p.y*21.+fleetFinish.x));
+                float drip=flank*behind*(1.-smoothstep(.003,.015,dripWidth))*smoothstep(doorAnchor.x-.32,doorAnchor.x-.16,p.y)*(1.-smoothstep(doorAnchor.x-.05,doorAnchor.x,p.y));
+                diffuseColor.rgb*=1.-.26*drip*roadWeather.y;
+                float saltLine=.69+.085*sin(5.*p.z)+.026*sin(23.*p.z+fleetFinish.x);
+                float saltCrust=(1.-smoothstep(.009,.09,abs(p.y-saltLine)))*(.31+.46*grain);
+                float saltDust=(1.-smoothstep(.28,saltLine,p.y))*(.14+.25*grain);
+                diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.66,.67,.59),spreader*roadWeather.y*flank*(saltCrust+saltDust)*(1.-.48*roadWeather.x));
+                float wiped=flank*step(p.x,0.)*(1.-smoothstep(.49,1.,length(vec2((p.z-doorAnchor.y)*5.4,(p.y-doorAnchor.x)*11.))));
+                diffuseColor.rgb*=1.+.19*wiped*roadWeather.y;
+                float seamWater=flank*(1.-smoothstep(.004,.022,min(abs(p.z-doorAnchor.w),abs(p.y-doorAnchor.z-.014))))*roadWeather.x;
+                diffuseColor.rgb*=1.-.16*seamWater;
+                float edge=flank*smoothstep(doorAnchor.w+.03,doorAnchor.w+.18,p.z)*(1.-smoothstep(doorAnchor.y+.08,doorAnchor.y+.19,p.z));
+                float rust=edge*(1.-smoothstep(.010,.054,abs(p.y-doorAnchor.z-.012)))*smoothstep(.78,.96,grain)*fleetFinish.z;
+                diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21,.108,.056),rust*.69);
+                float spots=sin(p.x*83.+fleetFinish.x)*sin(p.x*43.-p.z*27.);
+                float chips=(1.-smoothstep(.015,.063,abs(p.z-panelSize.z-.045)))*smoothstep(.64,.9,spots)*smoothstep(.65,.81,p.y)*fleetFinish.z;
+                diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.38,.36),chips*.64);
+                diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.43,.41,.34),smoothstep(.53,.87,chips)*.84);
+                float top=smoothstep(panelSize.y-.014,panelSize.y+.011,p.y);
+                float faded=top*(1.-smoothstep(.10,.40,length((p.xz-vec2(.14,-.04))*vec2(1.5,1.))))*fleetFinish.z;
+                diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.50,.48,.44),.11*faded);
+            `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+                roughnessFactor=clamp(roughnessFactor*(1.-.42*roadWeather.x*(1.-roadWeather.y))+.18*faded-.16*seamWater,.14,.97);
+            `);
+    };
+    return (wet,dirt)=>weather.value.set(wet,dirt);
+}
 let distantDoors;
 function distantLadogaDoors() {
     const { w, belt } = vehicle_cabin_js_1.specs.hatch, { hingeZ, doorLength, sillY } = (0, vehicle_cabin_js_1.carCabin)('hatch');
@@ -26758,6 +28974,7 @@ function applyLadogaDoorFinish(base, doors, far) {
                     continue;
                 }
                 const material = slot.material ??= base.clone();
+                material.onBeforeCompile=base.onBeforeCompile;
                 material.color.set(color).lerp(mud, .054 + dirt * .45);
                 material.roughness = Math.min(.95, base.roughness + .075);
                 material.envMapIntensity = base.envMapIntensity * .88;
@@ -27382,7 +29599,7 @@ function makeView(scene) {
     }
     return {actor,indoor(ctx,visible,stop){
         if(!visible||!ctx.indoorScene){if(indoorHelper)indoorHelper.root.visible=false;return}
-        if(!indoorHelper){indoorHelper=createPerson('resident',15);ctx.indoorScene.add(indoorHelper.root)}
+        if(!indoorHelper){indoorHelper=createPerson('resident',15,'home');ctx.indoorScene.add(indoorHelper.root)}
         const upper=stop==='landing';
         indoorHelper.root.visible=true;indoorHelper.root.position.set(upper?-1.56:-1.52,upper?3.06:0,upper?-5.65:6.26);
         indoorHelper.root.rotation.y=upper?.58:2.68;
@@ -30775,8 +32992,8 @@ function sign(group, x, y, z, w, h, rows, accent) {
 }
 
 function peopleAround(group, positions) {
-    return positions.map(({ x, z, yaw, variant }) => {
-        const person = createPerson('resident', variant);
+    return positions.map(({ x, z, yaw, variant, uniform }) => {
+        const person = createPerson('resident', variant, uniform);
         person.root.position.set(x, .055, z);
         person.root.rotation.y = yaw;
         group.add(person.root);
@@ -30863,12 +33080,16 @@ function createHockeyView(scene, skver, hockey, board) {
             }
             if (evening && !players && typeof document !== 'undefined') {
                 players = peopleAround(rink, [
-                    { x: -7.32, z: -.9, yaw: -1.64, variant: 5 },
-                    { x: 6.82, z: .65, yaw: 1.58, variant: 11 }
+                    { x: -7.32, z: -.9, yaw: -1.64, variant: 2, uniform: 'arena' },
+                    { x: 6.82, z: .65, yaw: 1.58, variant: 11, uniform: 'arena' }
                 ]);
                 for (const player of players) {
-                    box(player.root, enamel('#a28462'), .34, .49, -.24, .037, 1.04, .039).rotation.x = -.28;
-                    box(player.root, enamel('#31383e'), .34, .065, -.46, .045, .066, .31);
+                    const top = new THREE.Vector3(-.22, 1.36, -.24), toe = new THREE.Vector3(.46, .064, -.38);
+                    const mid = top.clone().lerp(toe, .5), axis = top.clone().sub(toe);
+                    const shaft = box(player.root, enamel('#a28462'), mid.x, mid.y, mid.z, .037, axis.length(), .039);
+                    shaft.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize());
+                    box(player.root, enamel('#31383e'), toe.x, toe.y, toe.z - .14, .045, .066, .31);
+                    player.stickGrip = [.10, .29].map(t => top.clone().lerp(toe, t).toArray());
                 }
             }
             if (players) {
@@ -30879,7 +33100,8 @@ function createHockeyView(scene, skver, hockey, board) {
                     const sway = practiceTime * .61 + index * Math.PI;
                     player.root.position.z = (index ? .65 : -.9) + Math.sin(sway) * 1.85;
                     player.root.rotation.y = index ? 1.60 + Math.cos(sway) * .36 : -1.60 - Math.cos(sway) * .36;
-                    player.update(dt, .95 * Math.abs(Math.cos(sway)));
+                    player.update(dt, .95 * Math.abs(Math.cos(sway)), false, {
+                        handRootTargets: player.stickGrip });
                 });
             }
         }
@@ -30955,7 +33177,7 @@ function createWaterView(scene, dam) {
         if (phase !== 'idle' && !spectators && typeof document !== 'undefined') {
             spectators = peopleAround(lookout, [
                 { x: 1.50, z: 1.46, yaw: -2.05, variant: 7 },
-                { x: 1.47, z: -1.07, yaw: -2.24, variant: 10 },
+                { x: 1.47, z: -1.07, yaw: -2.24, variant: 10, uniform: 'hydro' },
                 { x: .24, z: 1.72, yaw: -2.08, variant: 1 }
             ]);
         }
@@ -32074,23 +34296,37 @@ class AmbientWalkers {
                 continue;
             // Prefer an identity whose outfit is absent around the entrance.
             const separation = new Float32Array(human_kits_js_1.civilians.length).fill(32 * 32);
+            const hairCounts = new Map(), builds = new Set();
+            const buildBand = v => Math.round(human_kits_js_1.civilians[v].build * 2);
+            const isOlder = v => require('./human-head-shapes.js').ageFor('resident',v) >= .78;
+            let olderNearby = false;
             for (const p of people) {
                 if (p.role !== 'walker' || p.cab || p.onboard)
                     continue;
                 const variant = (0, human_kits_js_1.streetWardrobe)(p.id, -1);
-                if (variant >= 0)
-                    separation[variant] = Math.min(separation[variant], (p.x - x) ** 2 + (p.z - z) ** 2);
+                if (variant < 0) continue;
+                const distance = (p.x - x) ** 2 + (p.z - z) ** 2;
+                separation[variant] = Math.min(separation[variant], distance);
+                if (distance <= 24 ** 2) {
+                    const cut = human_kits_js_1.residentCuts[variant];
+                    hairCounts.set(cut, (hairCounts.get(cut) ?? 0) + 1);
+                    builds.add(buildBand(variant));
+                    olderNearby ||= isOlder(variant);
+                }
             }
-            let slot = -1, best = -1;
+            let slot = -1, best = -Infinity;
             for (let i = 0; i < maxWalkers; i++) {
                 if (used.has(walkerPrefix + i))
                     continue;
-                const distance = separation[(0, human_kits_js_1.streetWardrobe)(walkerPrefix + i, 0)];
-                if (distance > best) {
+                const variant = (0, human_kits_js_1.streetWardrobe)(walkerPrefix + i, 0);
+                const hair = hairCounts.get(human_kits_js_1.residentCuts[variant]) ?? 0;
+                const housing = ['Панельные дворы','Северный посёлок','Озёрная слобода'].includes(walk.district);
+                const rank = separation[variant] - hair * 55
+                    + (walk.district === 'Рынок «Спектр»' && !builds.has(buildBand(variant)) ? 95 : 0)
+                    + (housing && !olderNearby && isOlder(variant) ? 135 : 0);
+                if (rank > best) {
                     slot = i;
-                    best = distance;
-                    if (best === 32 * 32)
-                        break;
+                    best = rank;
                 }
             }
             people.push({ id: walkerPrefix + slot, role: 'walker', x, z, y, yaw: (0, sim_navigation_js_1.aim)(point, first),
@@ -32377,8 +34613,11 @@ exports.paint = {
 function atlasCanvas(w, h) { const img = document.createElement('canvas'); img.width = w; img.height = h; return img; }
 function mapOf(img) { const tex = new THREE.CanvasTexture(img); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; return tex; }
 function uv(x, y, w, h, img) { return [(x + 1) / img.width, 1 - (y + h - 1) / img.height, (x + w - 1) / img.width, 1 - (y + 1) / img.height]; }
-function regionalAtlas(names) {
-    const walls = atlasCanvas(2048, 512), c = walls.getContext('2d'), facades = new Map();
+function regionalAtlas(names, streets = new Set()) {
+    const walls = atlasCanvas(2048, 640), c = walls.getContext('2d'), facades = new Map();
+    const windows = atlasCanvas(walls.width, walls.height), emission = windows.getContext('2d');
+    emission.fillStyle = '#000';
+    emission.fillRect(0, 0, windows.width, windows.height);
     for (const [n, district] of boroughs.entries())
         for (const home of [false, true]) {
             const p = exports.paint[district], dx = n * 256, dy = home ? 256 : 0, w = 256, h = 256, rnd = (0, world_textures_js_1.random)(5791 + n * 19 + dy);
@@ -32391,13 +34630,20 @@ function regionalAtlas(names) {
             c.fillRect(0, 0, w, h);
             const rect = (x, y, ww, hh, color) => { c.fillStyle = color; c.fillRect(x, y, ww, hh); };
             if (home && (district === 'quarry' || district === 'dock' || district === 'cargo' || district === 'mill')) {
-                for (let y = 0; y < h; y += 8) {
-                    rect(0, y, w, 1, '#665e5c');
-                    for (let x = (y % 16 ? 0 : -9); x < w; x += 18)
-                        rect(x, y, 1, 8, '#766a65');
+                const course = 3, brick = district === 'mill' ? 5 : 6;
+                for (let y = 0; y < h; y += course) {
+                    rect(0, y, w, .65, '#716561');
+                    for (let x = (y % (2*course) ? 0 : -brick/2); x < w; x += brick) {
+                        const tone = rnd();
+                        if (tone < .19 || tone > .84)
+                            rect(x + .6, y + .65, brick-.6, course-.65, tone < .19 ? 'rgba(63,46,42,.12)' : 'rgba(202,165,144,.21)');
+                        rect(x, y, .65, course, '#766a65');
+                    }
                 }
             }
             else if (home) {
+                rect(65, 129, 62, 62, 'rgba(216,211,185,.21)');
+                rect(65, 192, 62, 2, 'rgba(194,191,172,.68)');
                 for (let y = 0; y < h; y += 64) {
                     rect(0, y, w, 1.5, p.shade);
                     rect(0, y + 2, w, 1, p.trim);
@@ -32430,13 +34676,36 @@ function regionalAtlas(names) {
                         g.addColorStop(1, lit ? '#ad8973' : '#3b4e5f');
                         c.fillStyle = g;
                         c.fillRect(x, top + 2, pw, hh - 4);
-                        if (lit && home && rnd() > .3)
-                            rect(x, top + 2, pw * (.19 + rnd() * .4), hh - 4, 'rgba(89,80,73,.46)');
-                        if (!home || rnd() > .4)
-                            rect(x, top + hh * .39, pw, 1.3, p.shade);
+                        if (!lit && (j+k+row+n)%3===0) {
+                            for (let i=0;i<pw;i+=2) {
+                                const frost=1.3+2.7*(.5+.5*Math.sin(i*2.4+j));
+                                rect(x+i,top+hh-2-frost,2,frost,'rgba(188,209,210,.52)');
+                            }
+                            rect(x,top+2,1.3,hh-4,'rgba(178,199,201,.49)');
+                        }
+                        // Red stores room illumination, green identifies glass even in empty rooms.
+                        emission.fillStyle = lit ? (home ? '#e6ff00' : '#b6ff00') : '#00ff00';
+                        emission.fillRect(dx+x, dy+top+2, pw, hh-4);
+                        if (home && rnd() > .48) {
+                            const width=pw*(.19+rnd()*.40), length=(hh-4)*(.55+.45*rnd());
+                            rect(x,top+2,width,length,lit?'rgba(93,75,58,.46)':'rgba(175,179,172,.38)');
+                            for (let fold=2;fold<width;fold+=3)
+                                rect(x+fold,top+3,1,length-1,'rgba(73,74,77,.20)');
+                        }
+                        if (!home || rnd() > .4) {
+                            const transom = home ? ((j+row+k+n)%3 === 0 ? .25 : .42) : .39;
+                            rect(x, top + hh * transom, pw, 1.3, p.shade);
+                        }
                     }
                     rect(left - 3, top + hh + 2, ww + 6, 2.6, '#c3c8c5');
                     rect(left - 1, top + hh + 5, ww + 3, 1.5, 'rgba(39,51,59,.5)');
+                    if ((j + row + n) % 3 === 0) {
+                        const streak = c.createLinearGradient(0,top+hh+6,0,top+hh+15);
+                        streak.addColorStop(0,'rgba(45,51,49,.28)');
+                        streak.addColorStop(1,'rgba(45,51,49,0)');
+                        c.fillStyle = streak;
+                        c.fillRect(left+ww-4,top+hh+6,2,10);
+                    }
                     if (home && district === 'water' && (row + j) % 3 === 1) {
                         rect(left - 4, top + hh - 9, ww + 7, 11, '#778b8d');
                         rect(left - 5, top + hh - 10, ww + 9, 2, '#d1d8d5');
@@ -32445,12 +34714,68 @@ function regionalAtlas(names) {
             c.restore();
             facades.set(district + (home ? 'flat' : 'works'), uv(dx + 2, dy + 2, 252, 252, walls));
         }
-    const columns = 3, tw = 338, th = 68, signHeight = 2 ** Math.ceil(Math.log2(Math.max(128, Math.ceil(names.size / columns) * th + 2)));
+    const finishes = {};
+    for (const [i, type] of ['tile','concrete','whitewash','siding','plaster'].entries()) {
+        const x = i*256, y = 512;
+        const rnd = (0, world_textures_js_1.random)(609+i*7);
+        const fill = (u,v,w,h,tint) => { c.fillStyle=tint; c.fillRect(x+u,y+v,Math.min(w,256-u),Math.min(h,128-v)); };
+        fill(0,0,256,128,['#aeafa4','#868d8b','#c3bca9','#a4b2ad','#a89382'][i]);
+        if (type === 'tile' || type === 'whitewash') {
+            const height = type === 'tile' ? 26 : 8, width = type === 'tile' ? 30 : 25;
+            for (let row=0; row*height<128; row++)
+                for (let u=type==='tile'||row%2===0?0:-width/2;u<256;u+=width) {
+                    const start=Math.max(0,u), end=Math.min(256,u+width);
+                    fill(start,row*height,end-start,1,'rgba(78,73,64,.35)');
+                    fill(start,row*height,1,height,'rgba(92,83,74,.43)');
+                    if (rnd()>.62) fill(start+1,row*height+1,end-start-1,height-1,'rgba(253,243,208,.16)');
+                }
+        } else if (type === 'siding') {
+            for (let row=0;row<128;row+=12) {
+                fill(0,row,256,2,'#82948e'); fill(0,row+2,256,2,'#bec9bf');
+                fill(row%24===0?168:54,row,1,12,'#859690');
+            }
+        } else if (type === 'plaster') {
+            for (let row=0;row<6;row++) {
+                const length=(6-row)*18+14*rnd();
+                for (let u=row%2?-9:0;u<length;u+=18)
+                    fill(Math.max(0,u),row*7,Math.min(16,length-u),5.8,rnd()>.45?'#977667':'#856e61');
+            }
+        }
+        if (type==='concrete') {
+            for (let j=0;j<12;j++) {
+                const u=rnd()*230,v=rnd()*110;
+                fill(u,v,8+rnd()*14,1.6,'rgba(70,73,66,.29)');
+                fill(u+1,v+1.6,6+rnd()*11,1.2,'rgba(189,177,152,.40)');
+            }
+        }
+        for (let j=0;j<1200;j++)
+            fill(Math.floor(rnd()*255),Math.floor(rnd()*127),1,1,rnd()>.5?'rgba(75,65,58,.18)':'rgba(238,226,201,.23)');
+        finishes[type]=uv(x+1,y+1,254,126,walls);
+    }
+    const columns = 3, tw = 338, th = 68, digitY = Math.ceil(names.size / columns) * th;
+    const signHeight = 2 ** Math.ceil(Math.log2(Math.max(128, digitY + 44)));
     const signs = atlasCanvas(1024, signHeight), s = signs.getContext('2d'), captions = new Map();
     let n = 0;
     for (const [title, id] of names) {
         const p = exports.paint[id], x = n % columns * tw, y = Math.floor(n / columns) * th;
         n++;
+        const warning = title === 'ОСТОРОЖНО, СХОД СНЕГА', hydrant = title === 'ПГ';
+        if (streets.has(title) || warning || hydrant || title === 'ПОДВАЛ') {
+            s.fillStyle = warning ? '#aa834b' : hydrant ? '#a24c48' : '#395665';
+            s.fillRect(x,y,tw,th);
+            s.strokeStyle = '#d8ded1';
+            s.lineWidth = 2;
+            s.strokeRect(x+4,y+4,tw-8,th-8);
+            s.fillStyle = warning ? '#262f32' : '#f1ead5';
+            s.font = 'bold 39px K77Body, sans-serif';
+            s.textBaseline = 'middle';
+            s.textAlign = 'center';
+            s.fillText(title.toUpperCase(),x+tw/2,y+th/2,tw-20);
+            s.textAlign = 'start';
+            s.textBaseline = 'alphabetic';
+            captions.set(title,uv(x+1,y+1,tw-2,th-2,signs));
+            continue;
+        }
         s.fillStyle = '#263d4b';
         s.fillRect(x, y, tw, th);
         s.fillStyle = p.bright;
@@ -32466,7 +34791,19 @@ function regionalAtlas(names) {
         s.fillText(p.name + '   /   КАНАЛЬСК  2022', x + 16, y + 54, tw - 28);
         captions.set(title, uv(x + 1, y + 1, tw - 2, th - 2, signs));
     }
-    return { wallMap: mapOf(walls), signMap: mapOf(signs), facades, captions };
+    const digits = [];
+    for (let digit = 0; digit < 10; digit++) {
+        const x = digit * 29;
+        s.fillStyle = '#324b59';
+        s.fillRect(x, digitY, 29, 42);
+        s.fillStyle = '#f2e6d2';
+        s.font = 'bold 31px K77Body, sans-serif';
+        s.fillText(String(digit), x + 5, digitY + 32, 21);
+        digits.push(uv(x, digitY, 29, 42, signs));
+    }
+    const windowMap = new THREE.CanvasTexture(windows);
+    windowMap.anisotropy = 4;
+    return { wallMap: mapOf(walls), windowMap, signMap: mapOf(signs), facades, finishes, captions, digits };
 }
 
 },
@@ -32593,41 +34930,114 @@ function labelFor(b, index) {
     const signs = industries[b.district];
     return signs[(Math.floor(index / 9) + index % 5) % signs.length];
 }
-function streetSide(b) {
-    let side = 0, best = Infinity;
+const streetFronts = new WeakMap();
+function streetFront(b) {
+    if (streetFronts.has(b)) return streetFronts.get(b);
+    let side = 0, street = '', best = Infinity;
     for (const r of region_layout_js_1.regionRoads) {
         const dx = Math.max(r.x1, Math.min(b.x, r.x2)) - b.x, dz = Math.max(r.z1, Math.min(b.z, r.z2)) - b.z;
         const distance = Math.max(0, Math.abs(dx) - b.w / 2) ** 2 + Math.max(0, Math.abs(dz) - b.d / 2) ** 2;
         if (distance < best) {
             best = distance;
             side = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 1 : 3) : (dz > 0 ? 0 : 2);
+            street = r.name;
         }
     }
-    return side;
+    const front = { side, street, number: 0 };
+    streetFronts.set(b, front);
+    return front;
+}
+const shelteredEnds = new WeakMap();
+function shelteredEnd(lot, side) {
+    if (shelteredEnds.has(lot)) return shelteredEnds.get(lot);
+    const blocked = new Set();
+    for (const face of [(side+1)%4,(side+3)%4]) {
+        const alongX=face%2===1, direction=face===1||face===0?1:-1;
+        for (const next of region_layout_js_1.regionBuildings) {
+            if (next===lot || next.h<lot.h*.87) continue;
+            const gap=direction*(alongX?next.x-lot.x:next.z-lot.z)-(alongX?lot.w+next.w:lot.d+next.d)/2;
+            if (gap<0 || gap>12) continue;
+            const wide=alongX?lot.d:lot.w, other=alongX?next.d:next.w;
+            const offset=Math.abs(alongX?next.z-lot.z:next.x-lot.x);
+            if (Math.min(wide,other,(wide+other)/2-offset)>wide*.72) {blocked.add(face);break;}
+        }
+    }
+    shelteredEnds.set(lot,blocked);
+    return blocked;
 }
 function regular(s, which, name, g, atlas) {
     const { w, d, h, kind, district } = s, home = kind === 'brick' || kind === 'hotel', p = region_architecture_atlas_js_1.paint[district], { body, trim, walls, text } = g;
-    const side = streetSide(s), frontAngle = sides[side], frontSpan = side % 2 ? d : w;
+    const address = streetFront(s), side = address.side, frontAngle = sides[side], frontSpan = side % 2 ? d : w;
+    const sheltered=shelteredEnd(s,side);
     const attach = (whichSide, u, y, offset, ww, hh, depth, ink) => {
+        if (sheltered.has(whichSide) && Math.max(ww,hh,depth)<.63) return;
         const a = sides[whichSide], sn = Math.sin(a), cs = Math.cos(a), at = (whichSide % 2 ? w : d) / 2 + offset;
         trim.box(u * cs + at * sn, y, -u * sn + at * cs, whichSide % 2 ? depth : ww, hh, whichSide % 2 ? ww : depth, ink);
     };
+    const localFace = (face,u,y,out) => {
+        const angle=sides[face], at=(face%2?w:d)/2+out, sn=Math.sin(angle), cs=Math.cos(angle);
+        return [u*cs+at*sn,y,-u*sn+at*cs];
+    };
+    const alongFront = (u,y,out) => localFace(side,u,y,out);
+    if (trim.enabled && address.number) {
+        const sn = Math.sin(frontAngle), cs = Math.cos(frontAngle);
+        const at = (side % 2 ? w : d) / 2 + .15, u = frontSpan / 2 - 1.21;
+        const plaque = (offset, ww, hh, uv) => text.frontage(offset * cs + at * sn, Math.min(h - .44, 2.60), -offset * sn + at * cs, ww, hh, frontAngle, '#ffffff', uv);
+        plaque(u - .63, 1.57, .34, atlas.captions.get(address.street));
+        const digits = String(address.number);
+        for (let j = 0; j < digits.length; j++)
+            plaque(u + .28 + j * .155, .156, .29, atlas.digits[Number(digits[j])]);
+    }
     if (kind==='cottage' || kind==='garages') {
         const cottage=kind==='cottage', paint=cottage ? ['#93836a','#938776','#808670'][which%3] : '#908a7a';
         body.box(0,h/2,0,w,h,d,paint);
         if (cottage) {
             const rx=w/2+.25, rz=d/2+.26, ridge=h+1.48;
-            body.quad([-rx,h,rz],[rx,h,rz],[rx,ridge,0],[-rx,ridge,0],snow);
-            body.quad([-rx,ridge,0],[rx,ridge,0],[rx,h,-rz],[-rx,h,-rz],'#b5bdba');
-            body.quad([rx,h,-rz],[rx,ridge,0],[rx,h,rz],[rx,h,rz],paint);
-            body.quad([-rx,h,rz],[-rx,ridge,0],[-rx,h,-rz],[-rx,h,-rz],paint);
+            const sag=which%3===1?.082:0, tilt=which%3===1?.087:0;
+            const crest=x=>[x,ridge-sag*Math.max(0,1-Math.abs(x)/rx)+tilt*x/rx,.055*x/rx];
+            for (const z of [rz,-rz]) {
+                for (const [l,r] of [[-rx,0],[0,rx]]) {
+                    if (z>0) body.quad([l,h,z],[r,h,z],crest(r),crest(l),snow);
+                    else body.quad(crest(l),crest(r),[r,h,z],[l,h,z],'#b5bdba');
+                }
+            }
+            for(const x of [-rx,rx])
+                body.quad([x,h,-Math.sign(x)*rz],crest(x),[x,h,Math.sign(x)*rz],[x,h,Math.sign(x)*rz],paint);
             body.box(-w*.23,h+1.14,-d*.16,.58,2.42,.58,'#896e5c');
+            const chimneyY = ridge - Math.abs(d * .16) / rz * 1.48;
+            trim.box(-w*.23,chimneyY,-d*.16,.79,.20,.82,'#706e66');
+            trim.box(-w*.23,h+2.34,-d*.16,.69,.14,.68,'#a99f8b');
+            for (let x = -rx + .4; x < rx; x += 1.05) {
+                const top=crest(x); top[1]+=.031;
+                trim.beam([x,h+.031,rz],top,.027,'#b0bbb9');
+                trim.beam(top,[x,h+.031,-rz],.027,'#9aa9ab');
+            }
+            if (which % 3 !== 0) {
+                const x = w * .18, z = rz * .58, base = ridge - .90;
+                body.box(x,base+.20,z-.32,1.13,.51,.69,paint);
+                body.quad([x-.74,base+.40,z+.13],[x+.74,base+.40,z+.13],[x+.74,base+.69,z-.76],[x-.74,base+.69,z-.76],snow);
+                trim.box(x,base+.24,z+.036,.74,.33,.04,'#e2d2af');
+                trim.box(x,base+.24,z+.066,.61,.23,.027,'#637782');
+            }
+            // The lower boards are darker where the wall meets wet ground.
+            for (let y = .15; y < h; y += .42)
+                attach(side,0,y,.024,frontSpan-.11,.029,.056,y < .9 ? '#6b6659' : '#827a6b');
             for(const face of [0,1,2,3]) {
                 const span=face%2?d:w;
                 for(const fraction of [-.29,.29]) {
-                    attach(face,span*fraction,1.65,.05,1.30,1.16,.13,'#ddd2b0');
-                    attach(face,span*fraction,1.65,.13,1.10,.96,.045,'#74888a');
-                    attach(face,span*fraction,1.65,.17,.052,.98,.039,'#d9cfad');
+                    const u=span*fraction;
+                    if (g.windowFrames) {
+                        const [x,,z]=localFace(face,u,0,0);
+                        g.windowFrames.push([s.x+x,s.z+z,sides[face]]);
+                    }
+                    const sill=(dx,y,out)=>localFace(face,u+dx,y,out);
+                    trim.quad(sill(-.71,1.115,.12),sill(.71,1.115,.12),sill(.71,1.078,.30),sill(-.71,1.078,.30),'#c7cabe');
+                    if ((which+face)%5===1 && fraction>0) {
+                        attach(face,u+.277,1.95,.18,.51,.04,.07,'#d5c8a3');
+                        for (const edge of [.032,.52])
+                            trim.beam(sill(edge,1.96,.19),sill(edge,2.12,.26),.032,'#c6b797');
+                        trim.beam(sill(.032,2.12,.26),sill(.52,2.12,.26),.032,'#d6caa8');
+                    }
                 }
             }
             attach(side,0,1.06,.08,1.09,2.12,.18,'#635b4c');
@@ -32639,11 +35049,16 @@ function regular(s, which, name, g, atlas) {
                 attach(side,u,1.20,.06,size-.24,2.40,.15,['#6b776c','#736b5e','#8b795e'][i%3]);
                 attach(side,u,1.18,.15,.026,2.30,.025,'#554f44');
                 attach(side,u+.12,1.06,.17,.11,.11,.025,'#aaa38b');
+                for (const edge of [-1,1])
+                    for (const height of [.38,1.98])
+                        attach(side,u+edge*(size*.5-.25),height,.145,.18,.065,.062,'#565954');
+                attach(side,u,2.49,.14,size-.12,.071,.33,'#acb6ad');
+                attach(side,u+.16,.96,.16,.15,.18,.044,'#6c6659');
             }
         }
         return;
     }
-    const isContainer = kind === 'container', floor = isContainer ? .16 : .77;
+    const isContainer = kind === 'container', floor = isContainer ? .16 : .55 + (which % 4) * .13;
     body.box(0, floor / 2, 0, w + .04, floor, d + .04, p.shade);
     if (isContainer) {
         body.box(0, (h + floor) / 2, 0, w, h - floor, d, p.base);
@@ -32655,7 +35070,7 @@ function regular(s, which, name, g, atlas) {
         const tile = atlas.facades.get(district + (home ? 'flat' : 'works')), height = h - floor;
         for (let j = 0; j < 4; j++) {
             const a = sides[j], width = j % 2 ? d : w, away = (j % 2 ? w : d) * .5, cs = Math.cos(a), sn = Math.sin(a);
-            const columns = Math.max(1, Math.round(width / (home ? 13.4 : 18.0))), rows = Math.max(1, Math.round(height / (home ? 8.8 : 12.6)));
+            const columns = sheltered.has(j)?1:Math.max(1, Math.round(width / (home ? 13.4 : 18.0))), rows = Math.max(1, Math.round(height / (home ? 8.8 : 12.6)));
             for (let k = 0; k < columns; k++)
                 for (let row = 0; row < rows; row++) {
                     const u = ((k + .5) / columns - .5) * width;
@@ -32665,15 +35080,352 @@ function regular(s, which, name, g, atlas) {
     }
     body.box(0, h - .095, 0, w + .17, .22, d + .17, p.roof);
     body.box(0, h + .08, 0, w + .27, .13, d + .27, snow);
+    if (kind==='plant' || kind==='warehouse') {
+        const ventX=-w*.26,ventZ=d*.18;
+        if (kind==='plant') {
+            body.box(ventX,h+.63,ventZ,2.16,.94,1.33,'#6f7e7d');
+            body.box(ventX,h+1.13,ventZ,2.29,.075,1.47,snow);
+            for(let k=-3;k<=3;k++) trim.box(ventX+k*.21,h+.66,ventZ+.678,.098,.64,.035,'#495d61');
+            for(const dx of [-.66,.46]) {
+                const chimney=[[h+.14,.24,.24,'#776e63'],[h+1.54,.21,.21,'#a28e77'],[h+1.60,.26,.26,'#7f8277'],[h+1.66,.17,.17,'#67675f']];
+                body.vessel(w*.26+dx,-d*.28,chimney,10);
+            }
+        }
+        const y=h+.18,rz=-d*.5+.56;
+        for(let x=-w*.5+.64;x<w*.5-.1;x+=2.35)
+            trim.beam([x,y,rz],[x,y+.83,rz],.044,'#6e7b7a');
+        for(const dy of [.44,.83]) trim.beam([-w*.5+.64,y+dy,rz],[w*.5-.55,y+dy,rz],.045,'#84928e');
+        trim.box(0,y+.009,rz+.29,w*.68,.021,.57,which%2?'#7f8c8e':'#92958e');
+    }
     const entry = -frontSpan * .24;
-    attach(side, entry, 1.43, .028, home ? 1.65 : 3.32, 2.85, .13, p.shade);
+    if (home && h > 7) {
+        const stairTop=localFace(side,entry,h,-1.72), x=stairTop[0],z=stairTop[2];
+        const across=kind==='hotel'?3.55:2.44, depth=2.84, height=kind==='hotel'?2.12:1.39;
+        body.box(x,h+height/2,z,side%2?depth:across,height,side%2?across:depth,p.shade);
+        body.box(x,h+height+.04,z,(side%2?depth:across)+.20,.10,(side%2?across:depth)+.20,snow);
+        for (const edge of [-1,1])
+            attach(side,entry+edge*.70,h+height*.54,-.271,.81,.42,.055,'#72858a');
+        const floors=Math.max(2,Math.round((h-floor)/3.0)), rise=(h-floor)/floors;
+        for(let i=1;i<floors;i++) {
+            const landing=floor+(i-.42)*rise;
+            if(landing<3.18) continue;
+            attach(side,entry,landing,.061,1.46,1.13,.15,p.trim);
+            attach(side,entry,landing,.150,1.24,.92,.048,'#718b94');
+            attach(side,entry,landing,.180,.062,.94,.036,'#c0c6bb');
+            attach(side,entry,landing-.58,.157,1.54,.085,.30,'#c2c8bf');
+        }
+    }
+    if (!isContainer && walls.enabled) {
+        const clad = (face,u,y,out,width,height,finish) => {
+            const angle = sides[face], cs=Math.cos(angle), sn=Math.sin(angle), at=(face%2?w:d)/2+out;
+            walls.frontage(cs*u+sn*at,y,-sn*u+cs*at,width,height,angle,tints[face],atlas.finishes[finish]);
+        };
+        for (let face=0;face<4;face++) {
+            const span = face%2?d:w, runs=Math.max(1,Math.ceil(span/8));
+            for (let k=0;k<runs;k++)
+                clad(face,span*((k+.5)/runs-.5),floor/2,.025,span/runs,floor,'concrete');
+        }
+        if (home) {
+            for (const edge of [-1,1])
+                clad(side,entry+edge*1.10,1.43,.043,.64,2.85,which%3===0?'tile':'concrete');
+            const end = (side+1)%4, span=end%2?d:w, band=Math.min(2.8,span*.23);
+            if (which%4!==1) {
+                const finish=['whitewash','concrete','siding','plaster'][which%4];
+                const rows=Math.max(1,Math.round((h-floor)/2.6));
+                for (let j=0;j<rows;j++)
+                    clad(end,span*.5-band/2,floor+(h-floor)*(j+.5)/rows,.035,band,(h-floor)/rows,finish);
+            }
+        }
+    }
+    const doorPaint = which % 7 === 0 ? '#52716e' : which % 6 === 0 ? '#776959' : p.shade;
+    attach(side, entry, 1.43, .028, home ? 1.65 : 3.32, 2.85, .13, doorPaint);
     attach(side, entry + .18, 1.83, .106, .61, .66, .075, home ? '#a4bbb9' : '#819b9c');
     attach(side, entry, 2.98, .31, home ? 2.55 : 4.03, .17, .68, lintel);
+    if (!isContainer && trim.enabled) {
+        if (home && which%5===1) {
+            const end=(side+1)%4, span=end%2?d:w;
+            for (const edge of [-1,1]) {
+                attach(end,0,h-.28+edge*.11,.055,span,.115,.21,'#97806f');
+                attach(end,0,h-.21+edge*.11,.13,span,.038,.23,'#b19b86');
+            }
+        }
+        const front = (u, y, offset, width, height, depth, color) =>
+            attach(side, u, y, offset, width, height, depth, color);
+        const notice = (title, u, y, width, height) => {
+            const a = alongFront(u,y,.115);
+            text.frontage(a[0],a[1],a[2],width,height,frontAngle,'#ffffff',atlas.captions.get(title));
+        };
+        const doorWidth = home ? 1.65 : 3.32;
+        front(entry,.039,.26,doorWidth+.17,.061,.53,'#857f73');
+        for (const dx of [-.24,-.08,.14,.22])
+            front(entry+dx,.073,.36,.085+(which%3)*.018,.009,.12,'#aea99c');
+        front(entry+doorWidth*.28,1.055,.131,.16,.30,.023,'#97988a');
+        front(entry+doorWidth*.28,1.055,.155,.08,.147,.033,'#bbb7a1');
+        if (kind==='station') {
+            front(entry,1.53,.112,doorWidth-.28,2.42,.042,'#697e7f');
+            for (const edge of [-1,1]) {
+                front(entry+edge*.65,1.68,.140,1.13,1.80,.042,'#8ba4a5');
+                front(entry+edge*.19,1.10,.185,.065,.48,.07,'#c5c7b9');
+            }
+            front(entry,1.49,.155,.065,2.46,.05,'#4a5d60');
+            front(entry,.067,.66,4.21,.131,1.29,'#929a94');
+            front(entry,.139,.49,3.97,.08,.99,'#a9afa7');
+            front(entry,.183,.96,3.92,.015,.065,'#ddd2a4');
+            for (const edge of [-1,1]) {
+                const u=entry+edge*1.91;
+                trim.beam(alongFront(u,.17,.93),alongFront(u,.99,.93),.051,'#687776');
+                trim.beam(alongFront(u,.99,.93),alongFront(u,1.09,.21),.055,'#8b9490');
+                trim.beam(alongFront(u,1.022,.93),alongFront(u,1.122,.21),.032,snow);
+                front(entry+edge*1.61,.190,.64,.39,.024,.38,'#b9c5c6');
+                front(entry+edge*1.81,.141,1.10,.31,.023,.19,'#aab8b9');
+            }
+        }
+        if (kind==='warehouse') {
+            const loading=frontSpan*.17, width=Math.min(3.6,frontSpan*.28);
+            front(loading,1.73,.043,width,3.40,.14,'#75817d');
+            for (const edge of [-1,1])
+                front(loading+edge*width*.5,1.75,.14,.088,3.49,.13,'#505f62');
+            for(let y=.26;y<3.39;y+=.31)
+                front(loading,y,.136,width-.13,.032,.028,'#566766');
+            front(loading,3.49,.17,width+.25,.143,.27,'#88948f');
+        }
+        if (home) {
+            const rear=(side+2)%4, u=frontSpan*.22;
+            front(entry,.010,.89,1.19,.015,1.34,'#a2aca9');
+            front(entry+.10,.019,1.52,.88,.009,.43,'#b3bcb7');
+            for (const edge of [-1,1])
+                front(entry+edge*.91,.048,.91,.22,.081,1.42,edge>0?'#c5cecc':'#bcc6c7');
+            if (which%3===0) {
+                for(let i=0;i<5;i++) attach(rear,u-.38+i*.20,.010,.75+i%2*.047,.026,.012,.62,'#aab6b8');
+                for(let i=0;i<4;i++) attach(rear,u-.34+i*.19,.065,.26+i%2*.13,.10,.014,.048,'#b5a993');
+                attach(rear,u,2.508,.42,1.64,.065,.70,snow);
+            }
+        }
+        if (which%4===1) {
+            const u=frontSpan*.36;
+            for(let i=0;i<7;i++)
+                front(u+i*.12,.17+.039*Math.sin(i*1.35),.052,.16,.033,.014,i%2?'#c2bfae':'#b3b3a6');
+        }
+        if (home) {
+            const number=1+which%4, pos=alongFront(entry-.57,2.47,.134);
+            text.frontage(...pos,.19,.31,frontAngle,'#ffffff',atlas.digits[number]);
+            if (which%3===0) {
+                const rear=(side+2)%4, span=frontSpan, u=span*.22, height=2.20;
+                attach(rear,u,height/2,.031,1.12,height,.095,'#64756e');
+                attach(rear,u-.36,.99,.11,.051,.21,.052,'#bbb69e');
+                for (const edge of [-1,1])
+                    attach(rear,u+edge*.72,1.17,.22,.16,2.34,.51,'#909a90');
+                attach(rear,u,2.41,.32,1.69,.16,.79,'#a4ada3');
+                attach(rear,u,.034,.32,1.61,.057,.71,'#8a9186');
+            }
+        } else if (kind==='station') {
+            for (const edge of [-1,1]) {
+                front(entry+edge*1.83,1.73,.16,.25,3.46,.35,p.trim);
+                front(entry+edge*1.83,.21,.18,.39,.42,.41,p.shade);
+            }
+            front(entry,3.49,.15,3.92,.24,.38,p.trim);
+            const mount=alongFront(entry+2.15,2.22,.11), tip=alongFront(entry+2.15,2.61,.51);
+            trim.beam(mount,tip,.059,'#778481');
+            front(entry+2.15,2.23,.069,.17,.24,.060,'#74807b');
+        }
+        if (frontSpan > 17) {
+            const panelU = frontSpan * .37;
+            front(panelU,1.13,.082,.54,.80,.19,'#677572');
+            front(panelU,1.14,.188,.47,.71,.036,'#86908a');
+            front(panelU+.15,1.12,.213,.040,.10,.026,'#525957');
+            for (const ly of [.91,1.39])
+                front(panelU-.19,ly,.211,.046,.075,.024,'#70766c');
+            if (home) {
+                front(-frontSpan*.39,.45,.01,1.15,.38,.09,'#566366');
+                for (const offset of [-.4,-.2,0,.2,.4])
+                    front(-frontSpan*.39+offset,.45,.08,.025,.36,.03,'#939c92');
+                notice('ПОДВАЛ',-frontSpan*.39,.84,.52,.17);
+            }
+            front(panelU-.72,.43,.061,.54,.69,.088,'#717d79');
+            front(panelU-.51,.48,.118,.045,.089,.042,'#a5aaa0');
+            if (which % 3 === 0) notice('ПГ',panelU-.35,1.94,.35,.25);
+            if (which % 4 === 2) {
+                front(panelU-.92,1.72,.045,.68,.39,.034,'#95988a');
+                for (const dx of [-.27,.27])
+                    for (const dy of [-.13,.13])
+                        front(panelU-.92+dx,1.72+dy,.070,.031,.032,.018,'#646d65');
+            }
+        }
+        if (frontSpan > 24)
+            for (let u = -frontSpan / 2 + 10; u < frontSpan / 2 - 2; u += 14) {
+                front(u,h*.54,.025,.095,h*.89,.062,p.shade);
+                front(u+.065,h*.54,.031,.030,h*.89,.065,p.trim);
+            }
+        // The jamb, closer and keypad sit above the walking surface.
+        for (const edge of [-1, 1])
+            front(entry + edge * doorWidth / 2, 1.41, .12, .085, 2.82, .13, p.trim);
+        front(entry - .43, 1.08, .16, .052, .29, .085, '#b4ae99');
+        front(entry - .43, .88, .139, .076, .096, .025, '#6c726d');
+        front(entry, 2.68, .15, .31, .083, .095, '#707975');
+        front(entry + .15, 2.73, .19, .27, .026, .035, '#a3aba5');
+        front(entry, 2.84, .41, .39, .078, .23, '#e4d9af');
+        front(entry+doorWidth*.53,2.45,.077,.042,.74,.048,'#7e8883');
+        front(entry+doorWidth*.29,2.80,.078,doorWidth*.51,.041,.05,'#7e8883');
+        if (which % 3 === 2)
+            front(entry-.40,3.081,.31,.57,.026,.44,'#8c9490');
+        if (which % 5 === 0) {
+            const serviceCorner = alongFront(frontSpan*.40,h*.73,.16), lampEnd = alongFront(entry+.60,2.81,.15);
+            const sag = alongFront((frontSpan*.40+entry+.60)*.5,(h*.73+2.81)*.5-.39,.21);
+            trim.beam(serviceCorner,sag,.032,'#606a66');
+            trim.beam(sag,lampEnd,.032,'#606a66');
+        }
+        for (const edge of [-1, 1]) {
+            const bracket = entry + edge * (home ? .95 : 1.62);
+            front(bracket, 2.74, .10, .07, .31, .16, '#657370');
+            front(bracket, 2.80, .24, .07, .14, .29, '#657370');
+        }
+        if (!home && frontSpan > 19 && which % 2 === 0) {
+            const unit = frontSpan * .19;
+            front(unit, 3.73, .24, 1.04, .66, .45, '#a7b4b0');
+            for (let k = 0; k < 5; k++)
+                front(unit + .17, 3.51 + k * .10, .48, .52, .032, .020, '#75837f');
+            for (const dx of [-.36, .36])
+                front(unit + dx, 3.36, .22, .07, .10, .44, '#66756f');
+            front(unit - .62, 2.63, .09, .058, 2.02, .068, '#8a948d');
+        }
+        if (home) {
+            front(entry - 1.02, 1.32, .071, .155, .31, .095, '#435358');
+            for (const y of [1.27, 1.32, 1.37])
+                front(entry - 1.02, y, .125, .093, .018, .015, '#b3bcb4');
+        }
+        // Downpipe brackets, splash stain and flashing on the service side.
+        const pipeU = frontSpan * .44;
+        front(pipeU, h * .51, .12, .14, h * .96, .15, '#7d8b8b');
+        for (let y = 1.2; y < h; y += 3.2)
+            front(pipeU, y, .14, .22, .074, .19, '#58676c');
+        front(pipeU, .36, .075, .36, .66, .04, p.shade);
+        front(pipeU, .40, .20, .18, .18, .29, '#84918c');
+        front(pipeU, .065, .34, .41, .12, .61, '#9dafaf');
+        for(let k=0;k<4;k++)
+            front(pipeU-.082+(k%2)*.17,.18+k*.09,.104,.072+(k%2)*.055,.041,.009,'#9f9580');
+        if (which%3===2) {
+            const coldSide=2, span=w;
+            for (let k=0;k<4;k++)
+                attach(coldSide,-span*.3+k*.48,.14+k%2*.021,.043,.49,.038+.026*(k%2),.077,k%2?'#9daeb0':'#afbcba');
+        }
+        if (which % 4 === 0) {
+            for (const edge of [-.55, -.29, .44]) {
+                const [ix, iy, iz] = alongFront(entry + edge, 2.92, .58);
+                const length = .16 + Math.abs(edge) * .27;
+                trim.vessel(ix, iz, [[iy-length,.007,.006,'#a7bfc2'], [iy,.045,.035,'#d7e5e2']], 5);
+            }
+            front(entry + .44, .013, .61, .21, .021, .37, '#87989a');
+            notice('ОСТОРОЖНО, СХОД СНЕГА',entry+doorWidth*.55+.74,1.64,1.20,.28);
+        }
+        if (which % 3 === 1) {
+            const edge = home ? 1.12 : 1.81;
+            front(entry+edge,.088,.34,.44,.17,.67,'#c4cfcd');
+            for (let k=0;k<4;k++)
+                front(entry-edge*.75+k*.20,.016,.40+k*.045,.11,.014,.088,k%2?'#a59474':'#b09d81');
+            front(entry-edge*.52,.017,.52,.59,.014,.23,'#9ba9a8');
+        }
+        const roofY = h + .15, vx = -w * .23, vz = d * .26;
+        trim.box(vx, roofY + .025, vz, 1.37, .06, 1.54, '#738181');
+        trim.box(vx, roofY + .39, vz, .69, .76, .84, p.trim);
+        trim.box(vx, roofY + .82, vz, .89, .12, 1.04, snow);
+        trim.box(vx + .53, roofY + .072, vz, .46, .14, .92, '#d6dedc');
+        trim.box(w * .27, roofY + .035, d * .26, .94, .075, 1.15, '#525f62');
+        trim.box(w * .27, roofY + .10, d * .26, .84, .067, 1.05, '#8c9996');
+        if (which % 3 === 0) {
+            trim.box(-w*.14,roofY+.007,d*.14,2.73,.030,1.12,'#98a6a4');
+            trim.box(-w*.14,roofY+.024,d*.14,2.55,.010,.96,'#aab6b4');
+            trim.vessel(w*.31,-d*.32,[[roofY,.25,.25,'#6f8186'],[roofY+.035,.17,.17,'#58696d']],8);
+            for (const k of [-.09,0,.09])
+                trim.box(w*.31+k,roofY+.045,-d*.32,.014,.018,.29,'#8a9794');
+        }
+        for (const edge of [-1,1]) {
+            trim.box(0,roofY+.16,edge*(d/2-.09),w-.15,.28,.18,p.trim);
+            trim.box(edge*(w/2-.09),roofY+.16,0,.18,.28,d-.15,p.trim);
+            trim.box(0,roofY+.32,edge*(d/2-.09),w,.041,.24,snow);
+            trim.box(edge*(w/2-.09),roofY+.32,0,.24,.041,d,snow);
+        }
+        if (home && h > 11) {
+            trim.box(w*.16,h+1.19,-d*.09,.73,.38,.65,p.shade);
+            trim.box(w*.16,h+1.41,-d*.09,.85,.08,.77,snow);
+            trim.beam([w*.23,h+.99,-d*.11],[w*.23,h+2.13,-d*.11],.045,'#879394');
+        }
+        if (!home && which % 3 === 0) {
+            const rear = (side + 2) % 4;
+            for (const x of [-.21, .21])
+                attach(rear, x, h / 2 + .65, .24, .054, h - .2, .055, lintel);
+            for (let y = 1; y < h + .50; y += .42)
+                attach(rear, 0, y, .24, .45, .040, .05, '#84948e');
+        }
+    }
     if (home && h > 11) {
         const floors = Math.max(2, Math.round(h / 3.0));
         for (let y = 1; y < floors; y++) {
-            attach(side, frontSpan * .23, y * h / floors + .08, .35, Math.min(3.0, frontSpan * .2), .49, .69, p.trim);
-            attach(side, frontSpan * .23, y * h / floors + .35, .35, Math.min(3.15, frontSpan * .2 + .1), .065, .78, snow);
+            const u = frontSpan * .23, base = y * h / floors, width = Math.min(3, frontSpan * .2);
+            attach(side, u, base, .40, width + .12, .16, .88, '#8f9997');
+            attach(side, u, base + .085, .41, width + .14, .045, .90, snow);
+            const enclosed = (which + y * 3) % 5 < 2;
+            const railing = [p.trim, '#879895', '#948777'][(which + y) % 3];
+            const bars = !enclosed && (which + y) % 3 === 2;
+            if (trim.enabled && !enclosed) {
+                attach(side,u-width*.24,base+.052,.838,.60,.062,.049,'#bcced1');
+                if ((y+which)%3===0)
+                    attach(side,u+width*.27,base-.020,.853,.57,.095,.032,'#a59e8d');
+                for (const edge of [-1,1])
+                    attach(side,u+edge*width*.45,base+.16,.82,.105,.19,.047,'#697572');
+            }
+            if (bars) {
+                attach(side,u,base+.18,.79,width,.065,.057,railing);
+                for (let k = -4; k <= 4; k++)
+                    attach(side,u+width*k*.108,base+.55,.79,.034,.72,.043,railing);
+            } else {
+                attach(side, u, base + .50, .79, width, .77, .07, railing);
+            }
+            attach(side, u, base + .93, .79, width + .08, .065, .12, snow);
+            for (const edge of [-1, 1])
+                attach(side, u + edge * width * .49, base + .49, .39, .063, .83, .82, railing);
+            if (enclosed) {
+                const occupied = (which + y) % 7 === 0;
+                attach(side, u, base + 1.59, .78, width, 1.27, .05, occupied ? '#bfa77f' : (which + y) % 2 ? '#718891' : '#84949a');
+                if ((which + y) % 3 === 0) {
+                    for (let k = 0; k < 4; k++)
+                        attach(side,u-width*.43+k*.076,base+1.66,.812,.078,.96-k*.033,.012,k%2?'#bcb2a3':'#998f84');
+                } else if ((which + y) % 3 === 1) {
+                    attach(side,u+width*.28,base+1.13,.812,.44,.25,.012,'#7c7567');
+                }
+                for (const column of [-.485, -.16, .16, .485])
+                    attach(side, u + width * column, base + 1.59, .82, .048, 1.30, .044, '#c8c8b9');
+                attach(side, u, base + 2.26, .41, width + .08, .085, .89, snow);
+                attach(side, u, base + .96, .86, width + .11, .043, .19, '#a7b6b2');
+            } else if (y % 3 === 0) {
+                attach(side, u + width * .24, base + .40, .45, .59, .59, .43, '#877c67');
+                attach(side, u + width * .24, base + .72, .45, .64, .066, .47, '#aa9d85');
+            } else if (trim.enabled && (which + y) % 5 === 1) {
+                for (const edge of [-1, 1]) {
+                    attach(side,u+edge*width*.44,base+1.47,.45,.034,1.05,.036,railing);
+                    attach(side,u+edge*width*.44,base+.29,.78,.108,.14,.034,p.shade);
+                }
+                for (const out of [.40,.50]) {
+                    const a = alongFront(u-width*.44,base+1.91,out), m = alongFront(u,base+1.86,out), b = alongFront(u+width*.44,base+1.91,out);
+                    trim.beam(a,m,.013,'#84928c');
+                    trim.beam(m,b,.013,'#84928c');
+                }
+            }
+            if (!enclosed) {
+                attach(side,u-width*.26,base+1.13,.064,.72,2.04,.077,'#667573');
+                attach(side,u-width*.26,base+1.50,.11,.61,1.10,.031,'#899fa2');
+                attach(side,u-width*.26+.23,base+1.09,.14,.064,.037,.047,'#bdb99f');
+            }
+            if (trim.enabled && (which + y) % 13 === 3) {
+                const ctr = alongFront(u+width*.42,base+1.34,.99), radius = .30;
+                const rim = Array.from({length:10}, (_,i) => {
+                    const a = i * Math.PI / 5;
+                    return alongFront(u+width*.42+radius*Math.cos(a),base+1.34+radius*Math.sin(a),1.04-.10*Math.sin(a));
+                });
+                for (let k=0; k<rim.length; k++)
+                    trim.quad(ctr,rim[k],rim[(k+1)%rim.length],ctr,'#b7bfba');
+                trim.beam(alongFront(u+width*.42,base+.91,.79),ctr,.047,railing);
+                trim.beam(ctr,alongFront(u+width*.42,base+1.31,1.27),.019,'#75847d');
+            }
         }
         body.box(w * .16, h + .52, -d * .11, w * .30, .88, d * .22, p.roof);
         body.box(w * .16, h + .99, -d * .11, w * .31, .11, d * .23, snow);
@@ -32700,27 +35452,71 @@ function regular(s, which, name, g, atlas) {
     if (name) {
         const y = Math.min(h - 1.05, home ? 3.92 : h * .72), width = Math.min(frontSpan * .78, Math.max(4.1, name.length * .57));
         const sn = Math.sin(frontAngle), cs = Math.cos(frontAngle), offset = (side % 2 ? w : d) * .5 + .18;
-        text.frontage(offset * sn, y, offset * cs, width, Math.min(1.63, width * .22), frontAngle, '#ffffff', atlas.captions.get(name));
+        text.frontage(offset * sn, y, offset * cs, width, Math.min(1.63, width * .22), frontAngle, side===0 && which%3===1 ? '#e3d9c5' : '#ffffff', atlas.captions.get(name));
     }
 }
 const writers = (detail) => ({
+    windowFrames:detail ? [] : undefined,
     body: new region_architecture_mesh_js_1.Masonry(!detail), trim: new region_architecture_mesh_js_1.Masonry(detail), walls: new region_architecture_mesh_js_1.Masonry(!detail),
     text: new region_architecture_mesh_js_1.Masonry(detail), glow: new region_architecture_mesh_js_1.Masonry(!detail)
 });
+function cottageWindowGeometry(material) {
+    const b=new region_architecture_mesh_js_1.Masonry(true);
+    b.box(0,1.65,.05,1.30,1.16,.13,'#ddd2b0');
+    b.box(0,1.65,.13,1.10,.96,.045,'#74888a');
+    b.box(0,1.65,.17,.052,.98,.039,'#d9cfad');
+    b.box(0,1.04,.13,1.45,.082,.31,'#c5c7b5');
+    b.box(0,2.28,.09,1.45,.087,.19,'#aca485');
+    for (const edge of [-1,1]) b.box(edge*.59,1.65,.165,.064,1.03,.15,'#c5b99b');
+    return b.mesh(material).geometry;
+}
 function addRegionalArchitecture(parent) {
-    const names = new Map();
+    const names = new Map(), streets = new Map();
     region_layout_js_1.regionBuildings.forEach((s, i) => {
         const label = labelFor(s, i);
         if (label)
             names.set(label, s.district);
+        const address = streetFront(s);
+        if (!address.street) return;
+        names.set(address.street, s.district);
+        const key = address.street;
+        if (!streets.has(key)) streets.set(key, []);
+        streets.get(key).push(s);
     });
+    for (const lots of streets.values()) {
+        const onVerticalStreet = streetFront(lots[0]).side % 2 === 1;
+        lots.sort((a, b) => onVerticalStreet ? a.z - b.z : a.x - b.x);
+        const count = [0, 0];
+        for (const lot of lots) {
+            const address = streetFront(lot), bank = address.side < 2 ? 0 : 1;
+            address.number = 2 * count[bank]++ + bank + 1;
+        }
+    }
     for (const s of region_layout_js_1.regionSites)
         names.set(s.label, s.id);
-    const atlas = (0, region_architecture_atlas_js_1.regionalAtlas)(names);
+    for (const label of ['ПОДВАЛ','ПГ','ОСТОРОЖНО, СХОД СНЕГА']) names.set(label,'northpark');
+    const atlas = (0, region_architecture_atlas_js_1.regionalAtlas)(names,new Set(streets.keys()));
     const masonry = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const frameGeometry = cottageWindowGeometry(masonry), windowMatrix=new THREE.Matrix4();
     const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
     const court = (0, outer_court_art_js_1.courtAtlas)();
-    const walls = new THREE.MeshBasicMaterial({ vertexColors: true, map: atlas.wallMap });
+    const walls = new THREE.MeshBasicMaterial({ vertexColors: true, map: atlas.wallMap, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1 });
+    const skyLight = { value: 1 };
+    walls.onBeforeCompile = shader => {
+        shader.uniforms.regionalDaylight = skyLight;
+        shader.uniforms.litApartments = { value: atlas.windowMap };
+        shader.vertexShader = 'varying float facadeDepth; varying vec3 facadeView; varying vec3 facadeNormal;\n' + shader.vertexShader.replace('#include <project_vertex>',
+            '#include <project_vertex>\nfacadeDepth = -mvPosition.z; facadeView=-mvPosition.xyz; facadeNormal=normalMatrix*normal;');
+        shader.fragmentShader = 'varying float facadeDepth; varying vec3 facadeView; varying vec3 facadeNormal; uniform float regionalDaylight; uniform sampler2D litApartments;\n' +
+            shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+                vec2 pane = texture2D(litApartments,vMapUv).rg;
+                float grazing=1.0-abs(dot(normalize(facadeView),normalize(facadeNormal)));
+                diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.42,.53,.61),grazing*grazing*pane.g*.27*regionalDaylight);
+                float distantGlow = mix(1.0,.58,smoothstep(35.,240.,facadeDepth));
+                float night = 1.-smoothstep(.12,.84,regionalDaylight);
+                diffuseColor.rgb *= mix(1.,mix(.28,distantGlow,pane.r),night);
+            `);
+    };
     const letters = new THREE.MeshBasicMaterial({ vertexColors: true, map: atlas.signMap });
     const plans = new Map();
     function plan(x, z, draw) {
@@ -32791,19 +35587,35 @@ function addRegionalArchitecture(parent) {
             cell.detail.add(cell.trim);
         if (cell.signs)
             cell.detail.add(cell.signs);
+        if (g.windowFrames.length) {
+            const frames=new THREE.InstancedMesh(frameGeometry,masonry,g.windowFrames.length);
+            frames.name='cottage-window-frames';
+            g.windowFrames.forEach(([x,z,angle],i) => {
+                windowMatrix.makeRotationY(angle).setPosition(x,0,z);
+                frames.setMatrixAt(i,windowMatrix);
+            });
+            frames.instanceMatrix.needsUpdate=true;
+            frames.computeBoundingSphere();
+            cell.frames=frames;
+            cell.detail.add(frames);
+        }
     }
     function discard(cell) {
         for (const mesh of [cell.trim, cell.signs])
             if (mesh)
                 mesh.geometry.dispose();
         cell.trim = cell.signs = null;
+        cell.frames?.dispose();
+        cell.frames=undefined;
         cell.baked = false;
         cell.detail.clear();
     }
     const pos = new THREE.Vector3(), forward = new THREE.Vector3(), ahead = new THREE.Vector3();
     const projection = new THREE.Matrix4(), frustum = new THREE.Frustum();
     const queue = [];
-    return (camera) => {
+    return (camera, quality = 2, daylight = 1) => {
+        skyLight.value = daylight;
+        const trimDistance = quality < 1 ? 58 : quality < 2 ? 87 : 118;
         pos.setFromMatrixPosition(camera.matrixWorld);
         camera.getWorldDirection(forward);
         forward.y = 0;
@@ -32826,7 +35638,8 @@ function addRegionalArchitecture(parent) {
                     queue.push({ cell, priority: Math.min(distance, bounds.distanceToPoint(ahead) + 47) });
             }
             if (cell.trim)
-                cell.trim.visible = detail.visible && distance < 118;
+                cell.trim.visible = detail.visible && distance < trimDistance;
+            if (cell.frames) cell.frames.visible=detail.visible && distance<trimDistance;
             if (cell.signs)
                 cell.signs.visible = detail.visible;
         }
@@ -32834,7 +35647,8 @@ function addRegionalArchitecture(parent) {
         for (const { cell } of queue.slice(0, 3)) {
             bake(cell);
             if (cell.trim)
-                cell.trim.visible = cell.detail.visible && cell.bounds.distanceToPoint(pos) < 118;
+                cell.trim.visible = cell.detail.visible && cell.bounds.distanceToPoint(pos) < trimDistance;
+            if (cell.frames) cell.frames.visible=cell.detail.visible && cell.bounds.distanceToPoint(pos)<trimDistance;
             if (cell.signs)
                 cell.signs.visible = cell.detail.visible;
         }
@@ -33314,6 +36128,8 @@ function districtLots() {
     return lots;
 }
 function outerHousing(lot, index) {
+    if (!lot.name && lot.district==='water' && lot.kind==='brick' && Math.abs(lot.z+21)<64 && Math.abs(lot.x-422)<114)
+        return {...lot,h:Math.min(lot.h,index%2?6.8:8.6)};
     if (lot.name || !['northpark','water','mill'].includes(lot.district) ||
         Math.max(Math.abs(lot.x),Math.abs(lot.z)) < 330 || index%4 > 1) return lot;
     return index%4===0 ? {...lot, kind:'cottage',w:Math.min(lot.w,10),d:Math.min(lot.d,8.5),h:3.15}
@@ -34082,7 +36898,7 @@ function createReplayView(scene, events) {
             for (const p of f.people) {
                 let model = people.get(p.id);
                 if (!model) {
-                    model = (0, models_js_1.createPerson)(actorRole(p.role), (0, human_kits_js_1.streetWardrobe)(p.id, 0));
+                    model = (0, models_js_1.createPerson)(actorRole(p.role), (0, human_kits_js_1.streetWardrobe)(p.id, 0),human_kits_js_1.streetUniform(p.id));
                     people.set(p.id, model);
                     stage.add(model.root);
                 }
@@ -34115,6 +36931,7 @@ const sim_types_js_1 = require("./sim-types.js");
 const vehicle_road_js_1 = require("./vehicle-road.js");
 const { fenceDamage, validFence } = require("./market-fence.js");
 const { validCrashDebris } = require("./street-incidents.js");
+const { roadTreatmentMask } = require('./weather.js');
 const span = 30, step = .12, maxImpacts = 16, maxFrames = Math.ceil(span / step) + 2 + maxImpacts, maxImpressions = 12;
 const roles = ['vendor', 'dispatcher', 'mechanic', 'courier', 'walker'];
 const round = (n) => Math.round(n * 1000) / 1000;
@@ -34168,7 +36985,7 @@ class ReplayRecorder {
     impacts = [];
     clear() { this.frames.length = 0; this.impacts.length = 0; }
     capture(source) {
-        const { hero, time, clock, tram, wanted, power, freight, driven, patrol, signal, impactLean } = source;
+        const { hero, time, clock, tram, wanted, power, freight, driven, patrol, signal, impactLean, roadTreatments } = source;
         const sampleTime = round(time), last = this.frames.at(-1);
         if (last && (sampleTime < last.time || sampleTime - last.time > 2 || near(hero, last.hero) > 48 ** 2))
             this.clear();
@@ -34229,7 +37046,7 @@ class ReplayRecorder {
         const fences = source.props?.filter(p => p.kind === 'picket' && (p.fence || p.broken)).map(p => ({
             id: p.id, x: round(p.x), z: round(p.z), broken: p.broken, fence: fenceDamage(p)
         }));
-        this.frames.push({ time: sampleTime, clock: clock % 1440, calendar: clock, tram: round(tram), wanted, power: power === 'normal' ? undefined : power, freight, hero: pose(hero), driven, transfer, cars, people, fences });
+        this.frames.push({ time: sampleTime, clock: clock % 1440, calendar: clock, tram: round(tram), wanted, power: power === 'normal' ? undefined : power, freight, roadTreatments: roadTreatments || undefined, hero: pose(hero), driven, transfer, cars, people, fences });
         let first = 0;
         while (this.frames[first].time < time - span)
             first++;
@@ -34294,6 +37111,8 @@ function validReplay(value) {
         if (f.calendar !== undefined && (!Number.isSafeInteger(f.calendar) || f.calendar < 0 || f.calendar % 1440 !== f.clock))
             return false;
         if (f.power !== undefined && !['normal', 'search', 'bell', 'restore'].includes(f.power))
+            return false;
+        if (f.roadTreatments !== undefined && (!Number.isInteger(f.roadTreatments) || f.roadTreatments < 0 || f.roadTreatments > roadTreatmentMask))
             return false;
         if (f.transfer !== undefined && (!f.transfer || !name(f.transfer.carId) || !['enter', 'exit'].includes(f.transfer.kind) ||
             ![-1, 1].includes(f.transfer.side) || !['phase', 'opening', 'passengerSlide', 'driverSeatWeight'].every(k => finite(f.transfer[k], 0, 1))))
@@ -34839,7 +37658,7 @@ const THREE = require("../engine/three.module.min.js");
 const { Batches, Panels } = require("./world-batch.js");
 const { texture, signTexture } = require("./world-textures.js");
 const { schoolShell, schoolCanopy, schoolWalk, schoolBench, schoolPlanter } = require("./school-site.js");
-const snow = '#dde3e5', frame = '#536570', blue = '#345f82';
+const snow = '#dce6e7', frame = '#304751', blue = '#245e78', copper = '#b67a56';
 function paint(w, h, draw) {
     const image = document.createElement('canvas');
     image.width = w;
@@ -34851,18 +37670,19 @@ function facade(columns) {
     const W = columns * 46 + 12, H = 152;
     return paint(W, H, c => {
         const fill = (x, y, w, h, color) => { c.fillStyle = color; c.fillRect(x, y, w, h); };
-        fill(0, 0, W, H, '#c9c3af');
+        fill(0, 0, W, H, '#d3c6ad');
         for (let row = 0; row < 3; row++) {
             const top = 8 + row * 47;
-            fill(0, top + 34, W, 2, '#aaa897');
+            fill(0, top + 34, W, 2, '#a99480');
+            fill(0, top + 36, W, 4, '#c5b193');
             for (let j = 0; j < columns; j++) {
                 const x = 11 + 46 * j;
                 fill(x - 2, top + 1, 36, 31, '#a5a394');
-                fill(x, top, 32, 29, '#596c72');
+                fill(x, top, 32, 29, '#354d58');
                 const glass = c.createLinearGradient(0, top, 0, top + 26);
                 const warm = (row * 7 + j * 3) % 9 < 3;
-                glass.addColorStop(0, warm ? '#dcb77f' : '#adc3c8');
-                glass.addColorStop(1, warm ? '#b98d64' : '#607c89');
+                glass.addColorStop(0, warm ? '#f2ce90' : '#a6c6c7');
+                glass.addColorStop(1, warm ? '#b5845e' : '#526f80');
                 fill(x + 2, top + 2, 28, 24, glass);
                 if ((j + row) % 4 === 2) {
                     fill(x + 2, top + 2, 28, 7, '#b0b4aa');
@@ -34874,9 +37694,29 @@ function facade(columns) {
                 fill(x - 2, top + 31, 36, 1, '#92978c');
             }
         }
-        fill(0, H - 10, W, 10, '#818989');
+        fill(0, H - 10, W, 10, '#687b7d');
         for (let i = 0; i < columns; i++)
             fill(47 + i * 46, 0, .9, H - 11, 'rgba(85,91,85,.20)');
+    });
+}
+function entranceTile() {
+    const palette = ['#2c6174', '#5c9094', '#92b0a4', '#cbc9a9', '#bd855d'];
+    return paint(132, 336, c => {
+        c.fillStyle = '#334e58';
+        c.fillRect(0, 0, 132, 336);
+        for (let row = 0; row < 28; row++) {
+            for (let col = 0; col < 11; col++) {
+                const wave = row + Math.floor(2.1 * Math.sin(col * .52));
+                const tone = wave > 21 ? 0 : wave > 16 ? 1 : wave > 13 ? 2 : wave > 10 ? 3 : wave > 7 ? 4 : 0;
+                const x = col * 12, y = row * 12;
+                c.fillStyle = palette[tone];
+                c.fillRect(x, y, 11.2, 11.2);
+                c.fillStyle = (row * 11 + col) % 7 < 3 ? 'rgba(235,227,194,.14)' : 'rgba(20,44,51,.13)';
+                c.fillRect(x, y, 11.2, 11.2);
+                c.fillStyle = 'rgba(232,233,208,.15)';
+                c.fillRect(x + 1, y + 1, 9, .75);
+            }
+        }
     });
 }
 function addSchoolExterior(parent) {
@@ -34888,12 +37728,14 @@ function addSchoolExterior(parent) {
     const { x, z, w, d, h } = body;
     const front = z + d / 2, doorZ = lobby.z + lobby.d / 2;
     const pathLength = schoolWalk.z2 - schoolWalk.z1, pathMid = (schoolWalk.z1 + schoolWalk.z2) / 2;
-    pieces.box(x, .008, pathMid, schoolWalk.width, .032, pathLength, '#a5a7a0');
-    for (const side of [-1, 1])
+    pieces.box(x, .008, pathMid, schoolWalk.width, .032, pathLength, '#929d9c');
+    for (const side of [-1, 1]) {
         pieces.box(x + side * (schoolWalk.width / 2 + .09), .018, pathMid, .16, .06, pathLength, snow);
-    for (let i = 1; i < 5; i++)
-        pieces.box(x, .025, schoolWalk.z1 + pathLength * i / 5, schoolWalk.width, .006, .044, '#788184');
-    const accent = {west:'#648375',central:'#527895',east:'#b3765d'};
+        pieces.box(x + side * (schoolWalk.width / 2 - .19), .027, pathMid, .064, .007, pathLength, copper);
+    }
+    for (let i = 1; i < 8; i++)
+        pieces.box(x, .025, schoolWalk.z1 + pathLength * i / 8, schoolWalk.width - .48, .006, .052, '#64777d');
+    const accent = { west: '#527e72', central: blue, east: '#a36b55' };
     const bridgeFace = () => paint(240, 144, g => {
         g.fillStyle='#6a7e80'; g.fillRect(0,0,240,144);
         for (let k=0;k<3;k++) {
@@ -34909,7 +37751,7 @@ function addSchoolExterior(parent) {
     for (const shell of schoolShell) {
         if (shell.kind === 'lobby') continue;
         const {x,z,w,d,h} = shell;
-        pieces.box(x,h/2,z,w,h,d,shell.kind==='wing'?'#bfb9aa':'#849999');
+        pieces.box(x,h/2,z,w,h,d,shell.kind==='wing'?'#c6b89c':'#819c9d');
         for (const [size, yaw, nx, nz] of [[w,0,0,1],[w,Math.PI,0,-1],[d,Math.PI/2,1,0],[d,-Math.PI/2,-1,0]]) {
             // The bridge end faces touch the wings; draw only the exposed elevations.
             if (shell.kind==='bridge' && nx) continue;
@@ -34931,6 +37773,7 @@ function addSchoolExterior(parent) {
             for(const side of [-1,1]) {
                 const xx=x+side*(w/2-.46);
                 pieces.box(xx,h*.51,frontZ+.085,.44,h*.95,.10,accent[shell.wing]);
+                pieces.box(xx-side*.34,h*.51,frontZ+.072,.082,h*.91,.057,copper);
             }
             if(shell.wing!=='central') {
                 pieces.box(x,h-1.02,frontZ+.08,7.39,.86,.10,accent[shell.wing]);
@@ -34943,13 +37786,19 @@ function addSchoolExterior(parent) {
     pieces.box(x,h+.38,z-1,8.12,.13,6.12,'#cbdad8');
     for(const off of [-2.70,0,2.70])
         pieces.box(x+off,h+.47,z-1,.07,.07,6.13,snow);
-    pieces.box(x, h * .48, front + .077, 8.5, h * .96, .11, '#d5d2bf');
-    // The blue central bay frames the stairwell windows above the entrance.
-    pieces.box(x, 8.06, front + .17, 4.22, 4.39, .20, blue);
-    for (const y of [7.05, 9.03]) {
-        pieces.box(x, y, front + .302, 3.47, 1.54, .07, '#a4bdc0');
-        pieces.box(x, y, front + .35, .10, 1.55, .04, frame);
-        pieces.box(x, y + .43, front + .35, 3.47, .07, .04, frame);
+    pieces.box(x, h * .49, front + .077, 8.5, h * .98, .11, '#b7ad96');
+    for (const side of [-1, 1]) {
+        const tileX = x + side * 3.05;
+        pieces.box(tileX, 8.26, front + .16, 2.24, 5.50, .16, blue);
+        faces.place('school-entrance-ceramic', entranceTile, tileX, 8.26, front + .245, 2.10, 5.35, 0);
+    }
+    pieces.box(x, 8.26, front + .17, 3.74, 5.50, .20, frame);
+    for (const [y, glass] of [[6.43, '#a78d70'], [8.24, '#779c9f'], [10.05, '#9bb9b8']]) {
+        pieces.box(x, y, front + .302, 3.42, 1.61, .07, glass);
+        for (const dx of [-.56, .56])
+            pieces.box(x + dx, y, front + .35, .08, 1.61, .04, frame);
+        pieces.box(x, y + .47, front + .35, 3.42, .07, .04, frame);
+        pieces.box(x, y - .82, front + .32, 3.49, .07, .18, '#c1c7bd');
     }
     pieces.box(lobby.x, lobby.h / 2, lobby.z, lobby.w, lobby.h, lobby.d, blue);
     pieces.box(x, lobby.h - .05, lobby.z, lobby.w + .20, .16, lobby.d + .25, frame);
@@ -34959,6 +37808,7 @@ function addSchoolExterior(parent) {
         pieces.box(x + offset, 1.55, doorZ + .11, 1.39, 2.04, .05,
             Math.abs(offset) < 1 ? '#8bacae' : '#abc3be');
         pieces.box(x + offset, 2.14, doorZ + .15, 1.40, .08, .045, frame);
+        pieces.box(x + offset, 2.54, doorZ + .12, 1.38, .19, .032, '#c3b494');
     }
     for (const offset of [-.16, .16])
         pieces.box(x + offset, 1.12, doorZ + .18, .055, .30, .09, '#e6d5a5');
@@ -34980,11 +37830,28 @@ function addSchoolExterior(parent) {
     const canopy = schoolCanopy;
     pieces.box(x, canopy.bottom + .08, canopy.z, canopy.w, .16, canopy.d, frame);
     pieces.box(x, canopy.top - .06, canopy.z, canopy.w, .12, canopy.d, snow);
-    pieces.lamp(x, canopy.bottom - .019, doorZ + .90, 2.8, .033, .12, '#f4c98d');
-    faces.place('school-name', () => signTexture('ШКОЛА', 'ГЛАВНЫЙ ВХОД', '#fff9e9', '#245e95', 2.45),
-        x - 1.95, 4.14, doorZ + .035, 3.60, 1.47, 0);
+    pieces.box(x, canopy.top - .171, canopy.z + canopy.d / 2 - .017, canopy.w, .082, .052, copper);
+    for (const offset of [-1.93, 0, 1.93])
+        pieces.lamp(x + offset, canopy.bottom - .018, doorZ + .90, 1.55, .033, .12, '#ffd4a0');
+    pieces.box(x, 4.14, doorZ + .03, 7.62, 1.63, .08, frame);
+    pieces.box(x, 3.30, doorZ + .072, 7.62, .067, .034, copper);
+    faces.place('school-name', () => signTexture('ШКОЛА', 'ГЛАВНЫЙ ВХОД', '#fff9e9', blue, 2.45),
+        x - 1.95, 4.14, doorZ + .075, 3.60, 1.47, 0);
     faces.place('school-mark', () => require("./school-view.js").schoolMark(),
-        x + 1.89, 4.14, doorZ + .035, 3.84, 1.28, 0);
+        x + 1.89, 4.14, doorZ + .075, 3.84, 1.28, 0);
+    pieces.box(x+3.65,1.64,doorZ+.066,.91,1.15,.10,frame);
+    faces.place('school-notices', () => paint(240,300,c => {
+        c.fillStyle='#8e806b'; c.fillRect(0,0,240,300);
+        c.fillStyle='#2c5360'; c.fillRect(0,0,240,49);
+        c.fillStyle='#f4ebd8'; c.font='bold 22px K77Body, sans-serif'; c.fillText('ОБЪЯВЛЕНИЯ',14,32,214);
+        for (const [i,word] of ['БИБЛИОТЕКА','ВЫСТАВКА','КРУЖКИ'].entries()) {
+            const px=i%2?92:14, py=61+i*64;
+            c.fillStyle=['#e9debf','#c0cfc4','#e3cfb5'][i]; c.fillRect(px,py,130,78);
+            c.fillStyle='#455b59'; c.font='bold 14px K77Body, sans-serif'; c.fillText(word,px+7,py+23,114);
+            for (let k=0;k<3;k++) c.fillRect(px+7,py+34+k*9,94-k*14,2);
+            c.fillStyle='#97614b'; c.fillRect(px+61,py+3,6,6);
+        }
+    }),x+3.65,1.64,doorZ+.122,.84,1.08,0);
     pieces.flush();
     faces.flush();
     const pos = new THREE.Vector3(), bounds = new THREE.Box3().setFromObject(group);
@@ -35082,6 +37949,67 @@ const design = {
 function addServiceInterior(b, sign, room) {
     const p = interior_layout_js_1.annexes[room], style = design[room], x = p.entrance.x, z = p.bounds.minZ;
     sign(style.title, style.tag, x, room === 'river-station' || room === 'metal-hall' ? 2.96 : 2.33, z + .125, Math.min(4, (p.bounds.maxX - p.bounds.minX) * .75), .60, 0, style.body, style.lamp);
+    if (room !== 'passage') {
+        const mount = p.bounds.maxX - .72;
+        b.box(mount, 1.18, z + .100, .25, .46, .074, '#775c52');
+        b.cyl(mount, 1.14, z + .223, .18, .47, '#a75040');
+        b.cyl(mount, 1.17, z + .223, .184, .081, '#ddd5ba');
+        b.box(mount, 1.41, z + .223, .14, .032, .049, '#726e5d');
+        b.beam(mount + .045, 1.42, z + .225, mount + .122, 1.11, z + .22, .024, '#414744');
+    }
+    if (room === 'locker') {
+        const line = p.bounds.minX + .13;
+        b.box(line, 1.60, .78, .095, .13, 1.46, '#95856f');
+        for (let i = 0; i < 5; i++) {
+            const at = .22 + i * .28;
+            b.beam(line, 1.60, at, line + .098, 1.55, at, .024, '#555f60');
+            b.box(line + .10, 1.58, at, .025, .081, .027, '#747e7b');
+        }
+    }
+    if (room === 'river-station') {
+        const wall = p.bounds.minX+.115, at = p.bounds.maxZ-1.19;
+        b.box(wall,.99,at,.12,1.92,1.32,'#7e8b80');
+        b.box(wall+.16,1.03,at,.37,.07,1.38,'#aaa790');
+        sign('СПРАВКИ','КАССА В ГЛУБИНЕ ЗАЛА',wall+.073,1.63,at,1.19,.35,Math.PI/2,'#dedac0','#50635e');
+        const frameX=x+1.81,frameZ=p.bounds.maxZ-.105;
+        b.box(frameX,1.61,frameZ,1.32,.78,.07,'#776e5d');
+        sign('18:20','ВЕЧЕРНИЙ РЕЙС · ПРИЧАЛ',frameX,1.61,frameZ-.04,1.22,.68,Math.PI,'#485951','#d8cfaf');
+    }
+    if (room === 'metal-hall') {
+        const boardX = p.bounds.maxX - 1.75, front = p.bounds.maxZ - .11;
+        b.box(boardX, 1.55, front, 1.66, .80, .07, '#745e4f');
+        sign('ГАРДЕРОБ', 'МАЛЫЙ ЗАЛ', boardX, 1.84, front - .047, 1.36, .22, Math.PI, '#684e45', '#eed3a8');
+        for (let i = 0; i < 5; i++) {
+            const at = boardX + (i - 2) * .28;
+            b.box(at, 1.59, front - .065, .031, .090, .085, '#baaa7f');
+            sign(String(21 + i), '', at, 1.43, front - .085, .19, .22, Math.PI, '#d6bc87', '#493f36');
+        }
+        for (const side of [-1, 1]) {
+            const wall = side < 0 ? p.bounds.minX + .11 : p.bounds.maxX - .11;
+            if (side > 0) {
+                const at=3.54;
+                b.box(wall,1.70,at,.041,1.05,.87,'#97735a');
+                sign('РЕПЕТИЦИЯ','ДК МЕТАЛЛУРГ',wall-.028,1.70,at,.80,.98,-Math.PI/2,'#dac9a2','#64564a');
+                for (const dz of [-.37,.37])
+                    for (const dy of [-.46,.46])
+                        b.box(wall-.033,1.70+dy,at+dz,.017,.029,.029,'#b6ac92');
+            }
+            for (let i = -2; i <= 2; i++) {
+                b.box(wall, 2.14, .88 * i, .12, 1.13, .69, '#715e56');
+                for (const inset of [-.21, 0, .21])
+                    b.box(wall - side * .068, 2.14, .88 * i + inset, .018, 1.05, .033, '#947766');
+            }
+        }
+    }
+    if (room === 'metal-hall' || room === 'river-station' || room === 'passage') {
+        const front = p.bounds.maxZ - .57, y = p.ceiling - .48;
+        b.box(x, y, front, .91, .30, .086, '#547966');
+        sign('ВЫХОД', '', x, y, front - .051, .81, .24, Math.PI, '#426e57', '#d7efd5');
+        sign('НАЖАТЬ','ДВЕРЬ НАРУЖУ',x+.32,1.36,p.bounds.maxZ-.129,.39,.23,Math.PI,'#456553','#c7d7b7');
+        for (const dx of [-.31, .31])
+            b.beam(x + dx, y + .14, front, x + dx, p.ceiling - .02, front, .019, '#888e7e');
+        b.lamp(x, y - .168, front, .47, .023, .062, '#b9d4b7');
+    }
     if (room === 'passage') {
         const back = z + .06;
         b.box(x, 1.12, back, 1.53, 2.24, .09, '#6c8478');
@@ -35116,6 +38044,8 @@ function addServiceInterior(b, sign, room) {
                 b.box(f.x,2.30,f.z,3.39,.082,.087,'#827f6c');
                 b.box(f.x,1.20,f.z+.18,1.05,.042,.45,'#8f8c77');
                 sign('КАССА № 1','БИЛЕТЫ',f.x-1.15,1.76,f.z+.036,.70,.32,0,'#ece3c6','#494f40');
+                for (const dx of [-.63, 0, .63])
+                    b.box(f.x + dx, .013, f.z + f.d / 2 + .89, .47, .010, .072, '#d2b77e');
             }
             continue;
         }
@@ -35607,6 +38537,8 @@ function startingCars() {
             }
         }
     }
+    const workVan = fleet.find(car=>car.id==='service-van');
+    (0,vehicle_road_js_1.equipment)(workVan).dents.rearRight=.32;
     return fleet;
 }
 function resident(id, role, p, yaw) {
@@ -35716,6 +38648,10 @@ class Simulation {
     clockOffset = 0;
     get cityCalendarMinutes() { return Math.floor((0, city_clock_js_1.districtCalendarMinutes)(this.elapsed) + this.clockOffset); }
     get cityMinutes() { return Math.floor(((0, city_clock_js_1.districtMinutes)(this.elapsed) + this.clockOffset) % 1440); }
+    iceTreatments;
+    roadWeather(calendar = this.cityCalendarMinutes) {
+        return (0, weather_js_1.weatherAt)(this.elapsed, calendar % 1440, this.iceTreatments?.(calendar));
+    }
     lastSpeaker;
     patrolFoot = new foot_patrol_js_1.FootPatrols();
     street = new street_encounter_js_1.StreetEncounter();
@@ -37117,13 +40053,13 @@ class Simulation {
         c.vz = dz / dt;
         c.braking = true;
         this.impactSliding.set(c, this.elapsed + 3.4);
-        this.resolveImpact(c, moved.hit, (0, vehicle_road_js_1.tyreGrip)(c, (x, z) => this.motorPool.snow.isCleared(x, z), (0, weather_js_1.weatherAt)(this.elapsed, this.cityMinutes)).mean);
+        this.resolveImpact(c, moved.hit, (0, vehicle_road_js_1.tyreGrip)(c, (x, z) => this.motorPool.snow.isCleared(x, z), this.roadWeather()).mean);
         return true;
     }
     moveImpactCars(dt) {
         if (!this.impactSliding.size)
             return;
-        const weather = (0, weather_js_1.weatherAt)(this.elapsed, this.cityMinutes);
+        const weather = this.roadWeather();
         const crowd = this.streetBodies();
         const people = this.driven || this.home.inside || this.tramRider.onboard ? crowd : [...crowd, this.hero];
         for (const [car, until] of this.impactSliding) {
@@ -37169,7 +40105,7 @@ class Simulation {
         const system = (0, vehicle_systems_js_1.equipment)(c);
         system.shock *= Math.exp(-dt * 2.6);
         const spray = this.cars.some(v => v !== c && Math.abs(v.speed) > 4 && Math.abs(v.x - c.x) < 3.4 && Math.abs(v.z - c.z) < 5);
-        const conditions = (0, weather_js_1.weatherAt)(this.elapsed, this.cityMinutes), speed = Math.abs(c.speed);
+        const conditions = this.roadWeather(), speed = Math.abs(c.speed);
         system.wet = (0, sim_navigation_js_1.clamp)(system.wet + dt * ((spray ? .44 : .004) + speed * .0009 - (system.wipers ? .60 : 0)), 0, 1);
         const glassWet = system.glassWet ?? system.wet;
         const precipitation = conditions.rain * .068 + conditions.snow * (.018 + conditions.wetSnow * .013);
@@ -37244,7 +40180,7 @@ class Simulation {
             return this.cars.some(other => other !== car && Math.abs(other.speed) < 1.4 && near(other, exit, 4.5));
         };
         let weather;
-        const ice = (x, z) => (0, weather_js_1.roadIceAt)(x, z, weather ??= (0, weather_js_1.weatherAt)(this.elapsed, minutes));
+        const ice = (x, z) => (0, weather_js_1.roadIceAt)(x, z, weather ??= this.roadWeather());
         for (const c of this.cars) {
             if (c.carriedBy || this.impactSliding.has(c))
                 continue;
@@ -39076,38 +42012,54 @@ function counterLight(parent) {
     };
 }
 exports.addSpektrFrontage = function (b, light, sign, powered) {
-    const front = stalls[0].z + stalls[0].d * .5, lip = front + 1.80, steel = '#435b5a';
-    b.piece('box', roof.x, 2.81, roof.z, roof.w, .17, roof.d, '#617b70', 0, 0, .12);
-    b.piece('box', roof.x, 2.916, roof.z, roof.w - .08, .052, roof.d - .12, '#b2c1b7', 0, 0, .12);
-    b.box(roof.x, 2.64, lip, roof.w, .36, .16, '#325957');
-    b.box(roof.x, 2.80, lip + .085, roof.w, .052, .045, '#a0afa2');
-    for (let lx = -roof.w * .5 + .24; lx < roof.w * .5; lx += .55) {
-        b.piece('box', roof.x + lx, 2.946, roof.z, .24, .025, roof.d - .16, '#8b5c4f', 0, 0, .12);
-        b.box(roof.x + lx, 2.64, lip + .084, .24, .34, .014, '#a36a56');
+    const front = stalls[0].z + stalls[0].d * .5, lip = front + 1.80;
+    const steel = '#304d55', enamel = '#196b6e', copper = '#ac6648', ivory = '#ece0bc';
+    b.piece('box', roof.x, 2.81, roof.z, roof.w, .17, roof.d, enamel, 0, 0, .12);
+    b.piece('box', roof.x, 2.916, roof.z, roof.w - .08, .052, roof.d - .12, '#b7c9c8', 0, 0, .12);
+    for (let lx = -roof.w * .5 + .24; lx < roof.w * .5; lx += .58)
+        b.piece('box', roof.x + lx, 2.949, roof.z, .038, .036, roof.d - .13, '#5d8a87', 0, 0, .12);
+    b.box(roof.x, 2.64, lip, roof.w, .36, .16, steel);
+    b.box(roof.x, 2.789, lip + .086, roof.w, .061, .043, ivory);
+    b.box(roof.x, 2.479, lip + .093, roof.w, .05, .054, copper);
+    for (const side of [-1, 1]) {
+        const end = roof.x + side * (roof.w / 2 - .13);
+        b.box(end, 2.638, lip + .087, .18, .29, .058, ivory);
+        b.box(end, 2.638, lip + .119, .11, .15, .024, copper);
     }
     for (const [i, s] of stalls.entries()) {
         b.box(s.x, 2.53, lip - .29, s.w * .80, .09, .23, steel);
         light.lamp(s.x, 2.477, lip - .29, s.w * .76, .043, .14, '#ffe0af');
-        sign('0' + (i + 1), '', '#e5d3a0', '#325957', s.x - s.w * .39, 2.625, lip + .086, .49, .235);
-        for (const side of [-1, 1])
+        light.lamp(s.x, 2.5, lip + .124, s.w * .73, .029, .028, '#ffc084');
+        b.box(s.x, 2.643, lip + .085, s.w * .8, .244, .023, enamel);
+        sign(i === 0 ? 'РАДИОДЕТАЛИ' : 'МАСТЕРСКАЯ', '', ivory, enamel, s.x, 2.644, lip + .101, 2.3, .22);
+        for (const side of [-1, 1]) {
             b.beam(s.x + side * s.w * .41, 2.16, front + .12, s.x + side * s.w * .41, 2.62, lip - .22, .072, steel, true);
+            b.box(s.x + side * s.w * .37, 2.643, lip + .104, .063, .179, .025, copper);
+        }
     }
     const signY = (blade.bottom + blade.top) * .5, signH = blade.top - blade.bottom;
     const westWall = stalls[0].x - stalls[0].w * .5;
-    b.box(westWall - .03, 1.56, stalls[0].z, .08, 2.19, 2.66, '#39605e');
-    b.box(westWall - .085, 1.66, stalls[0].z, .052, 1.09, 1.81, '#354a4b');
+    b.box(westWall - .03, 1.56, stalls[0].z, .08, 2.19, 2.66, enamel);
+    b.box(westWall - .085, 1.66, stalls[0].z, .052, 1.09, 1.81, steel);
     for (const y of [1.30, 1.53, 1.76, 1.99])
-        b.box(westWall - .124, y, stalls[0].z, .073, .086, 1.64, '#829389');
+        b.box(westWall - .124, y, stalls[0].z, .073, .086, 1.64, '#6c9992');
     b.box(westWall, 3.025, front - .14, .15, .78, .30, steel);
-    b.box(blade.x, signY, blade.z, blade.w, signH, blade.d, '#314440');
-    b.box(blade.x, blade.top - .035, blade.z, blade.w + .09, .07, blade.d + .08, '#b2b7a2');
+    b.box(blade.x, signY, blade.z, blade.w, signH, blade.d, steel);
+    b.box(blade.x, blade.top - .035, blade.z, blade.w + .09, .07, blade.d + .08, '#bcc7bb');
     b.box(blade.x + .32, 3.35, front - .14, .78, .13, .16, steel);
     b.box(blade.x, 3.69, front - .14, .14, 1.99, .17, steel);
     b.box(blade.x, 4.62, front + 1.00, .14, .12, 2.42, steel);
     b.beam(blade.x, 3.80, front - .14, blade.x, 4.59, front + .89, .09, steel, true);
-    for (const side of [-1, 1])
-        sign('СПЕКТР', '', '#e1eed9', '#26514d', blade.x + side * (blade.w * .5 + .005), signY, blade.z, blade.d - .13, signH - .19, side * Math.PI / 2);
-    b.box(blade.x, signY, blade.z + blade.d * .5 + .012, blade.w + .012, signH - .12, .04, '#8b8777');
+    for (const side of [-1, 1]) {
+        const x = blade.x + side * (blade.w * .5 + .008);
+        sign('СПЕКТР', 'РАДИОРЯДЫ', ivory, '#25454e', x, signY, blade.z, blade.d - .23, signH - .24, side * Math.PI / 2);
+        for (const y of [blade.bottom + .073, blade.top - .10]) {
+            b.box(x + side * .016, y, blade.z, .045, .058, blade.d - .13, copper);
+            light.lamp(x + side * .043, y, blade.z, .018, .027, blade.d - .22, '#ffc48a');
+        }
+    }
+    b.box(blade.x, signY, blade.z + blade.d * .5 + .012, blade.w + .012, signH - .12, .04, copper);
+    light.lamp(blade.x, signY, blade.z + blade.d * .5 + .036, .068, signH - .25, .028, '#ffc48a');
     // One open component bin and two cable reels on the western counter.
     const x = stalls[0].x - stalls[0].w * .255, z = front + .66;
     b.box(x, 1.44, z, 1.56, .17, .60, '#626e62');
@@ -39790,7 +42742,7 @@ function createCityStoryVisuals(scene) {
             const height = (0, world_layout_js_1.groundHeight)(suspect.x, suspect.z), dt = f.dt ?? 0;
             if (suspect.foot) {
                 if (!runner) {
-                    runner = (0, model_people_js_1.createPerson)('resident', 9);
+                    runner = (0, model_people_js_1.createPerson)('resident', 9,'nightCourier');
                     group.add(runner.root);
                 }
                 const speed = previousSubject && dt > 0 ? Math.min(3.1, Math.hypot(previousSubject.x - suspect.x, previousSubject.z - suspect.z) / dt) : 0;
@@ -43228,6 +46180,7 @@ const THREE = require("../engine/three.module.min.js");
 const world_batch_js_1 = require("./world-batch.js");
 const world_textures_js_1 = require("./world-textures.js");
 const world_railway_js_1 = require("./world-railway.js");
+const { createPerson } = require("./model-people.js");
 function breathGlass() {
     const canvas = document.createElement('canvas');
     canvas.width = 192;
@@ -43321,6 +46274,14 @@ function tramInterior(parent) {
     }
     for (const end of [-1, 1]) {
         const z = end * 5;
+        const cx = -end*.32;
+        b.box(cx,1.25,end*4.03,.50,.10,.44,'#647b75');
+        b.box(cx,1.48,end*3.82,.48,.40,.073,'#647b75');
+        b.box(cx,1.06,end*4.03,.12,.36,.14,steel);
+        b.box(cx,1.59,end*4.49,.96,.17,.32,trim);
+        b.box(cx,1.685,end*4.48,.67,.025,.20,'#576764');
+        for (const dx of [-.20,-.05,.16])
+            b.lamp(cx+dx,1.70,end*4.49,.045,.012,.043,dx < 0 ? '#adbc9d' : ochre);
         b.box(0, 1.18, z, 2.30, .72, .10, '#72928f');
         b.box(0, 2.54, z, 2.30, .26, .13, trim);
         b.box(0, 2.05, z, .05, .82, .10, '#7a999a');
@@ -43332,8 +46293,36 @@ function tramInterior(parent) {
         group.add(board);
     }
     b.flush();
-    return { group, update(value,line = '07') {
+    let driver, traveller, standing, lastTime, lastSpeed, sway=0;
+    const floor = () => .87;
+    return { group, update(value,line = '07',seconds = 0,reverse = false,speed = 0) {
             if (!group.visible) return;
+            if (!driver) {
+                driver = createPerson('resident',0,'tram');
+                standing = createPerson('resident',4);
+                traveller = createPerson('resident',1);
+                standing.root.name='tram-standing-passenger';
+                traveller.root.name='tram-seated-passenger';
+                standing.root.position.set(.22,.87,-.58);
+                traveller.root.position.set(.784,.87,1.16);
+                traveller.root.rotation.y=Math.PI;
+                group.add(driver.root,standing.root,traveller.root);
+            }
+            const end = reverse ? -1 : 1;
+            driver.root.position.set(-end*.32,.87,end*4.04);
+            driver.root.rotation.y = reverse ? 0 : Math.PI;
+            const elapsed=seconds-(lastTime ?? seconds), dt=Math.min(.12,Math.max(0,elapsed));
+            const accel=elapsed>0 && elapsed<.35 ? (speed-(lastSpeed ?? speed))/elapsed : 0;
+            sway=THREE.MathUtils.damp(sway,THREE.MathUtils.clamp(-accel*.054,-.14,.14),7,dt);
+            driver.update(dt,0,false,{
+                seated:1,seatHeight:.40,handRootTargets:[[-.16,.81,-.38],[.15,.81,-.36]] });
+            const scale=standing.root.scale.x;
+            standing.update(dt,0,false,{ ground:floor,carriageSway:sway,
+                handRootTargets:[null,[.27/scale,1.30/scale,-.21/scale]] });
+            traveller.update(dt,0,false,{ ground:floor,seated:1,seatHeight:.39/traveller.root.scale.x,backrestAngle:.16,
+                driverSeatWeight:0,carry:'duffel',handTargets:[[-.12,.19,-.22],[.13,.19,-.22]] });
+            lastTime=seconds;
+            lastSpeed=speed;
             for (const d of doors)
                 d.leaf.position.z = d.at + d.side * .43 * value;
             if (line !== shownLine) {
@@ -43430,6 +46419,7 @@ exports.ico = ico;
 const lines = {
     signal: '<path d="M3 17v3m5-7v7m5-11v11m5-15v15"/>',
     phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2"/><path d="M10 5h4m-3 13.5h2"/>',
+    notebook: '<path d="M5 3h13a1 1 0 0 1 1 1v16H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm1 0v17m4-13h5m-5 4h5"/>',
     pause: '<path d="M8 5v14m8-14v14" stroke-width="3"/>',
     play: '<path d="m8 5 10 7-10 7z"/>',
     map: '<path d="m2.5 5 6-2 7 3 6-2v15l-6 2-7-3-6 2zm6-2v15m7-12v15"/>',
@@ -43471,7 +46461,7 @@ const lines = {
 function ico(name, size = 20) {
     return `<svg aria-hidden="true" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${lines[name] ?? ''}</svg>`;
 }
-exports.logo = '<svg aria-hidden="true" viewBox="0 0 40 32" width="38" height="31"><rect x="1" y="2" width="38" height="28" rx="2" fill="#e2d9b9" stroke="#635b4d"/><path fill="#383e37" d="M6 8h13v4l-6 12H8l7-12H6zm15 0h13v4l-6 12h-5l7-12h-9z"/></svg>';
+exports.logo = '<svg aria-hidden="true" viewBox="0 0 32 32" width="32" height="32"><path d="M4 6h24v20H4zM4 19h24M11 6v13m10-13v13M4 6l7 13L21 6l7 13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
 
 },
 "game/ui-layout.js": function(require, module, exports) {
@@ -43621,7 +46611,7 @@ function lanes() {
         }
         parts.push((0, exports.mapSegment)(road));
     }
-    return [...byWidth].map(([w, parts]) => `<path d="${parts.join('')}" stroke-width="${n(Number(w.split(':')[0]) * .88)}"${w.endsWith(':ring') ? ' stroke="#b08763"' : ''}/>`).join('');
+    return [...byWidth].map(([w, parts]) => `<path d="${parts.join('')}" stroke-width="${n(Number(w.split(':')[0]) * .88)}"${w.endsWith(':ring') ? ' stroke="#be927c"' : ''}/>`).join('');
 }
 function mapGrid() {
     let path = '';
@@ -43647,21 +46637,21 @@ function streetPlan(large) {
     const numbers = world_layout_js_1.apartments.map(a => `<text x="${a.x}" y="${a.z+1.3}">${a.id}</text>`).join('');
     const stops = Object.values(world_railway_js_1.tramStops);
     const stopSigns = stops.filter(p => Number.isFinite(p.x)).map(p => `<g transform="translate(${p.x} ${p.z})"><rect x="-1.4" y="-1.4" width="2.8" height="2.8" rx=".3"/><text y=".9">Т</text></g>`).join('');
-    return `<rect x="${minX}" y="${minZ}" width="${maxX - minX}" height="${maxZ - minZ}" fill="#d6d4c9" stroke="#65796c"/>
-    <path d="${mapGrid()}" fill="none" stroke="#bebdb1" stroke-width=".55"/>
-    <rect x="${minX}" y="${world_expansion_layout_js_1.canal.north}" width="${maxX - minX}" height="${world_expansion_layout_js_1.canal.south - world_expansion_layout_js_1.canal.north}" fill="#9ebac0"/>
-    <path d="${[...world_layout_js_1.apartments, ...Object.values(world_layout_js_1.buildings), ...world_expansion_layout_js_1.expansionBuildings, ...region_layout_js_1.regionBuildings].map(box).join('')}" fill="#a99c87" stroke="#7b7367" stroke-width=".57"/>
-    <path d="${require("./school-site.js").schoolShell.map(box).join('')}" fill="#a9aba1" stroke="#6e817b" stroke-width=".65"/>
-    <path d="${region_layout_js_1.regionSites.map(box).join('')}" fill="#b0a18c" stroke="#896f50" stroke-width="1.25"/>
-    <g fill="none" stroke="#f4efdc" stroke-linecap="butt">${lanes()}</g>
-    <path d="${roads.map(exports.mapSegment).join('')}" fill="none" stroke="#b2a797" stroke-width=".55" stroke-dasharray="2.4 2"/>
-    <path d="${region_layout_js_1.regionPaths.map(exports.mapSegment).join('')}" fill="none" stroke="#6e8171" stroke-width="1.6" stroke-dasharray="2.4 1.8"/>
-    <path d="${trail(market_quarter_layout_js_1.quarterWalkRoute) + trail(market_quarter_layout_js_1.quarterChaseWalk)}" fill="none" stroke="#627b6b" stroke-width="1.05" stroke-dasharray="1.3 .62"/>
+    return `<rect x="${minX}" y="${minZ}" width="${maxX - minX}" height="${maxZ - minZ}" fill="#dce3df" stroke="#6e8894"/>
+    <path d="${mapGrid()}" fill="none" stroke="#aebec4" stroke-width=".8"/>
+    <rect x="${minX}" y="${world_expansion_layout_js_1.canal.north}" width="${maxX - minX}" height="${world_expansion_layout_js_1.canal.south - world_expansion_layout_js_1.canal.north}" fill="#89b1c2"/>
+    <path d="${[...world_layout_js_1.apartments, ...Object.values(world_layout_js_1.buildings), ...world_expansion_layout_js_1.expansionBuildings, ...region_layout_js_1.regionBuildings].map(box).join('')}" fill="#a4afb0" stroke="#758892" stroke-width=".57"/>
+    <path d="${require("./school-site.js").schoolShell.map(box).join('')}" fill="#b1bfc4" stroke="#6a8796" stroke-width=".65"/>
+    <path d="${region_layout_js_1.regionSites.map(box).join('')}" fill="#a9babe" stroke="#728897" stroke-width="1.25"/>
+    <g fill="none" stroke="#f6f2e5" stroke-linecap="butt">${lanes()}</g>
+    <path d="${roads.map(exports.mapSegment).join('')}" fill="none" stroke="#9d9990" stroke-width=".55" stroke-dasharray="2.4 2"/>
+    <path d="${region_layout_js_1.regionPaths.map(exports.mapSegment).join('')}" fill="none" stroke="#638889" stroke-width="1.6" stroke-dasharray="2.4 1.8"/>
+    <path d="${trail(market_quarter_layout_js_1.quarterWalkRoute) + trail(market_quarter_layout_js_1.quarterChaseWalk)}" fill="none" stroke="#597e86" stroke-width="1.05" stroke-dasharray="1.3 .62"/>
     <path d="M${market_quarter_layout_js_1.marketIceSlip} 58.5V89.2" fill="none" stroke="#d3b58a" stroke-width="1.12" stroke-dasharray="1.4 .72"/>
     <path d="M${cargo_rail_js_1.cargoTrack.west} ${cargo_rail_js_1.cargoTrack.z}H${cargo_rail_js_1.cargoTrack.east}" fill="none" stroke="#c2a187" stroke-width=".85" stroke-dasharray="1.4 .92"/>
     <path d="M${cargo_rail_js_1.cargoFootbridge.x} ${cargo_rail_js_1.cargoFootbridge.north}V${cargo_rail_js_1.cargoFootbridge.south}" fill="none" stroke="#9bcabe" stroke-width=".9"/>
     <g fill="none" stroke="#728776" stroke-width="1.9"><path d="M-87 43h39l15-14M-18 31v-9l-2-5V-24l11-13h52M-48 0h90M-48-21h41l9-7h17M-2 31V-42M42 47h38"/></g>
-    <path d="M-88 14H82" fill="none" stroke="#565d56" stroke-width="1.9"/><path d="${tram}" fill="none" stroke="#d1ab70" stroke-width=".95"/>
+    <path d="M-88 14H82" fill="none" stroke="#566d79" stroke-width="1.9"/><path d="${tram}" fill="none" stroke="#aa5c42" stroke-width="1.25"/>
     <g stroke="#a8b8aa" stroke-width=".65">${world_expansion_layout_js_1.bridges.map(b => `<path d="M${b.x - 6.7} 58v32m13.4-32v32"/>`).join('')}</g>
     <g transform="translate(${house_layout_js_1.houseEntry.x} ${house_layout_js_1.houseEntry.z})" stroke="#b0e7d1" stroke-width="1.15" fill="#2c594e"><path d="m-3.2-.2 3.2-2.8L3.2-.2V3h-6.4Z"/><path d="M-.5 3V.6H1V3"/></g>
     ${large ? `<g class="k-atlas-print" text-anchor="middle"><g class="k-atlas-addresses">${numbers}</g><g class="k-atlas-street-names">${roadNames}</g><g class="k-atlas-stop-sign">${stopSigns}</g></g><g class="k-atlas-places" text-anchor="middle" font-family="sans-serif" fill="#25322d" paint-order="stroke" stroke="#eae6d9" stroke-linejoin="round">${named}</g><g class="k-atlas-districts" text-anchor="middle" font-family="sans-serif" font-weight="700" fill="#333c33" paint-order="stroke" stroke="#eae6d9" stroke-linejoin="round">${districts}</g>` : ''}`;
@@ -44214,6 +47204,7 @@ const metres = (distance) => distance >= 1000 ? `${(distance / 1000).toFixed(1).
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const key = (name) => `<kbd data-key-name="${name}">${name}</kbd>`;
 const iconButton = (act, icon, label) => `<button type="button" class="k-icon-button" data-action="${act}" aria-label="${label}" title="${label}">${(0, ui_icons_js_1.ico)(icon)}</button>`;
+const toolbarButton = (act, icon, label, shortcut) => `<button type="button" class="k-toolbar-button" data-action="${act}" aria-label="${label}" title="${label}">${(0, ui_icons_js_1.ico)(icon, 17)}<span>${label}</span>${key(shortcut)}</button>`;
 const panelRow = (act, icon, title, after = '', value) => `<button type="button" class="k-panel-row" data-action="${act}"${value === undefined ? '' : ` data-value="${escape(value)}"`}>${(0, ui_icons_js_1.ico)(icon)}<span>${title}</span>${after || (0, ui_icons_js_1.ico)('chevron', 16)}</button>`;
 const touch = (act, icon, label, hold = false) => `<button type="button" aria-label="${label}" title="${label}" ${hold ? `data-hold="${act}"` : `data-action="${act}"`} class="k-touch k-${act}">${(0, ui_icons_js_1.ico)(icon, 23)}<span>${label}</span></button>`;
 const controlSelector = 'button,input,select,textarea,summary,[tabindex="0"]';
@@ -44235,14 +47226,18 @@ function createUI(host, onAction) {
             node.textContent = value;
     };
     root.innerHTML = `<div class="k-look" tabindex="0" role="group" aria-label="Игровое поле"></div><div class="k-top-shade"></div><div class="k-bottom-shade"></div>
-    <header class="k-brand"><span class="k-emblem">${ui_icons_js_1.logo}</span><span class="k-title">КОНТУР<span>–77</span></span><time class="k-clock" aria-label="Игровое время" hidden></time></header>
+    <header class="k-brand">
+      <span class="k-emblem">${ui_icons_js_1.logo}</span>
+      <div class="k-brand-copy"><span class="k-title" aria-label="Контур-77">КОНТУР<span>77</span></span>
+      <div class="k-shift-weather"><span class="k-weather" hidden></span><time class="k-clock" aria-label="Игровое время и температура" hidden></time></div></div>
+    </header>
     <button class="k-mission" type="button" data-action="phone" title="Открыть журнал смены">
       <span class="k-mission-top"><span class="k-mission-kind">Заказ</span><span class="k-step">1 / 3</span></span>
       <strong class="k-mission-title">Последний рейс</strong>
       <span class="k-objective"><span class="k-diamond" aria-hidden="true"></span><span class="k-objective-text">Заберите реле у Инны</span><span class="k-objective-distance" title="До цели по прямой" hidden></span></span>
     </button>
     <aside class="k-right-rail">
-      <div class="k-tools"><div class="k-wallet" aria-label="Баланс"><span class="k-money">0 ₽</span></div>${iconButton('phone', 'phone', 'Телефон · J')}${iconButton('pause', 'pause', 'Пауза · Esc')}</div>
+      <div class="k-tools"><div class="k-wallet" aria-label="Баланс"><span class="k-money">0 ₽</span></div>${toolbarButton('phone', 'phone', 'Журнал', 'J')}${toolbarButton('district-book', 'notebook', 'Блокнот', 'P')}${toolbarButton('pause', 'pause', 'Пауза', 'ESC')}</div>
       <div class="k-wanted" hidden>
         ${(0, ui_icons_js_1.ico)('warn', 16)}<span class="k-wanted-text" role="status"></span>
         <span class="k-alert-level" role="img" aria-label="Уровень розыска"><i></i><i></i><i></i></span>
@@ -44250,7 +47245,10 @@ function createUI(host, onAction) {
       </div>
     </aside>
     <div class="k-nav">
-      <button type="button" data-action="map" class="k-mapcard" aria-label="Открыть карту района"><div class="k-map-frame">${(0, ui_map_js_1.mapTemplate)()}<i class="k-north">С</i><span class="k-map-key">${key('M')}</span></div></button>
+      <button type="button" data-action="map" class="k-mapcard" aria-label="Открыть карту района">
+        <div class="k-map-caption">${(0, ui_icons_js_1.ico)('map', 13)}<span>Карта</span><span class="k-map-key">${key('M')}</span></div>
+        <div class="k-map-frame">${(0, ui_map_js_1.mapTemplate)()}<i class="k-north">С</i></div>
+      </button>
       <div class="k-map-place">${(0, ui_icons_js_1.ico)('mapPin', 13)}<span></span><small class="k-nav-distance" hidden></small></div>
     </div>
     <div class="k-offline" role="status" hidden><i></i><span></span><div class="k-offline-line"><b></b></div></div>
@@ -44315,6 +47313,7 @@ function createUI(host, onAction) {
     const modal = q('.k-modal'), dialog = q('.k-dialog'), dialogContent = q('.k-dialog-scroll'), mapMini = q('.k-map-frame').querySelector('svg'), kStick = q('.k-stick'), knob = q('.k-stick-knob'), gasLabel = q('.k-gas span'), look = q('.k-look');
     const mission = q('.k-mission'), missionTitle = q('.k-mission-title'), missionKind = q('.k-mission-kind'), missionObjective = q('.k-objective-text'), missionDistance = q('.k-objective-distance'), hintButton = q('.k-interact'), wp = q('.k-waypoint'), toast = q('.k-toast'), off = q('.k-offline');
     const mapCard = q('.k-mapcard'), navDistance = q('.k-nav-distance'), wanted = q('.k-wanted'), wantedText = q('.k-wanted-text'), wantedLevel = q('.k-alert-level'), wantedProgress = q('.k-alert-progress'), driveStatus = q('.k-drive-status'), place = q('.k-map-place span'), wallet = q('.k-money'), clock = q('.k-clock'), speed = q('.k-speed'), gear = q('.k-gear'), lamps = q('.k-lamps'), vehicle = q('.k-vehicle-name'), conditionMeter = q('.k-condition'), condition = q('.k-condition i'), step = q('.k-step');
+    const weather = q('.k-weather');
     const input = { moveX: 0, moveY: 0, steer: 0, gas: 0, brake: 0, handbrake: false, run: false, rear: false, analog: false };
     function cancelHold() {
         if (tapHold) {
@@ -44617,11 +47616,13 @@ function createUI(host, onAction) {
             const paper = active || done ? shiftBook.documentSheet(i, name, reward, done, escape) : '';
             return `<section class="k-order ${active ? 'active' : done ? 'done' : ''}"><div><small>${done ? 'Исполнено' : active ? 'Текущий заказ' : 'В очереди'} · ${escape(order.caller)}</small><strong>${escape(name)}</strong>${active ? '<p>'+escape(campaignOrder.goal)+'</p>' : ''}${paper}</div></section>`;
         }).join('');
-        return `<div class="k-handset-bar"><time>${escape(view.clock ?? '')}</time><b>${money(view.money)}</b></div>
-            <h3>Звонки и сообщения</h3><div class="k-handset-log">${messages || '<p>Новых сообщений пока нет.</p>'}</div>
-            <h3>Заказы смены</h3><div class="k-orders">${records}</div>
-            ${idx < 3 ? panelRow('map','map','Адрес текущего заказа') + panelRow('restart','checkpoint','С контрольной точки') : ''}
-            <details class="k-book-models"><summary>Справочник и службы</summary><div class="k-list k-phone-services">${panelLinks()}</div></details>`;
+        return `<div class="k-handset-bar"><time>${escape(view.clock ?? '')}</time><b aria-label="Баланс">${money(view.money)}</b></div>
+            <div class="k-shift-journal">
+                <section><h3>Заказы смены</h3><div class="k-orders">${records}</div>
+                ${idx < 3 ? `<div class="k-list">${panelRow('map','map','Адрес текущего заказа')}${panelRow('restart','checkpoint','С контрольной точки')}</div>` : ''}</section>
+                <section><h3>Звонки и сообщения</h3><div class="k-handset-log">${messages || '<p>Новых сообщений пока нет.</p>'}</div>
+                <details class="k-book-models"><summary>Справочник и службы</summary><div class="k-list k-phone-services">${panelLinks()}</div></details></section>
+            </div>`;
     }
     function focusPanel(previous) {
         const controls = [...dialogContent.querySelectorAll(controlSelector)].filter(canFocus);
@@ -44635,20 +47636,22 @@ function createUI(host, onAction) {
             return;
         const focused = keepFocus && dialogContent.contains(document.activeElement) ? document.activeElement : null;
         const info = {
-            pause: ['КОНТУР-77 · ВЕРСИЯ 3.3', 'Пауза'],
+            pause: ['', 'Пауза'],
             layout: ['УПРАВЛЕНИЕ', 'Расстановка кнопок'], alternatives: ['РЯДОМ', 'Выбор действия'],
             laptop:['УПРАВЛЕНИЕ','Ноутбук и клавиши'], settings: ['СИСТЕМА', 'Настройки'],
             map: ['ГОРОДСКОЙ АТЛАС', view.inside ? (view.interiorId && view.interiorId !== 'house' ? (view.interiorPlan?.name ?? view.district) : 'План дома № 23') : 'Карта города'],
-            phone: ['ТЕЛЕФОН', 'Журнал смены'],
+            phone: ['', 'Журнал смены'],
             garage: ['КАНАЛЬНЫЕ ГАРАЖИ', 'Мастерская'],
         };
         dialog.classList.toggle('k-atlas', panel === 'map');
+        dialog.dataset.panel = panel;
         const registeredTitle = externalPanels.get(panel)?.title;
         const title = info[panel] ?? [panel==='district-choice' || panel==='district-book' ? 'КАНАЛЬНАЯ' : 'ТЕЛЕФОН',
             typeof registeredTitle === 'function' ? registeredTitle() : registeredTitle ?? 'Меню'];
         root.classList.toggle('k-layout-mode', panel === 'layout');
         root.classList.toggle('k-driving', panel === 'layout' ? editMode === 'car' : view.driving);
         q('.k-dialog-section').textContent = title[0];
+        q('.k-dialog-section').hidden = !title[0];
         q('#k-dialog-title').textContent = title[1];
         const indexScroll = dialogContent.querySelector('.k-atlas-index')?.scrollTop ?? 0;
         const workshopScroll = panel === 'garage' ? dialogContent.scrollTop : 0;
@@ -45228,6 +48231,8 @@ function createUI(host, onAction) {
         kStick.setAttribute('aria-label', view.driving ? 'Джойстик руления' : 'Джойстик движения');
         root.classList.toggle('k-driving', panel === 'layout' ? editMode === 'car' : view.driving);
         setText(wallet, money(view.money));
+        weather.hidden = !view.weatherLabel;
+        setText(weather, view.weatherLabel ?? '');
         clock.hidden = !view.clock;
         if (view.clock)
             setText(clock, view.clock);
@@ -45385,6 +48390,7 @@ function rearEquipment(kind) {
     if (kind === 'towtruck' || kind === 'utility')
         return (_paint) => ({ root: new T.Group(), update(_dt, _time, _e) { } });
     const s = vehicle_cabin_js_1.specs[kind], van = kind === 'van', hatch = kind === 'hatch', pickup = kind === 'pickup', suv = kind === 'suv', x = s.w * .92, r = s.rear, h = s.belt;
+    const liftgate = hatch || kind === 'wagon';
     const deck = (0, vehicle_cabin_js_1.rearDeckStart)(kind), bin = new model_geometry_js_1.Batch(), lid = new model_geometry_js_1.Batch(), liner = new model_geometry_js_1.Batch(), otherDoor = new model_geometry_js_1.Batch();
     const depth = r - deck - .10;
     let hatchGlass;
@@ -45394,7 +48400,7 @@ function rearEquipment(kind) {
     if (van) {
         for (const side of [-1, 1]) {
             const panel = side * s.w * .881;
-            const back = r - .154, start = deck + .19, center = (start + back) * .5;
+            const back = r - .154, start = side > 0 ? 1.22 : deck + .19, center = (start + back) * .5;
             bin.box(panel, 1.583, center, .032, .937, back - start, '#947a58');
             for (let i = 0; i < 8; i++) {
                 const y = 1.15 + i * .116, off = side * (Math.abs(panel) - .025);
@@ -45410,15 +48416,32 @@ function rearEquipment(kind) {
             const b = side < 0 ? liner : otherDoor, dx = -side * x * .50;
             b.box(dx, .24, 0, x * .985, 1.09, .057, '#43575a');
             b.box(dx, .25, .034, x * .92, .995, .018, '#b6c0ae');
+            for (const dy of [-.10,.007,.32])
+                b.rod([dx-side*.37,dy,.048],[dx-side*.308,dy+.032,.048],.0028,'#818780',true);
             b.box(dx, .43, .047, x * .80, .44, .014, '#33474c');
             b.box(dx, .43, .056, x * .75, .40, .010, '#526c71');
+            for (const offset of [-.24,0,.24])
+                b.box(dx+offset,.43,.068,.014,.408,.016,'#3c4948');
+            for (const y of [.32,.53])
+                b.box(dx,y,.076,x*.75,.014,.014,'#435150');
             b.box(-side * x * .85, .10, .073, .078, .17, .050, '#26323a');
             for (const y of [-.12, .61])
                 b.box(-side * .063, y, .023, .12, .06, .079, '#39484d');
+            const lockX = -side * x * .79;
+            b.rod([lockX, -.21, .067], [lockX, .715, .067], .012, '#94978b');
+            for (const y of [-.18, .29, .68])
+                b.box(lockX, y, .074, .054, .042, .032, '#7d7464');
+            b.rod([lockX, .024, .085], [lockX + side * .15, .042, .085], .013, '#69716b', true);
+            for (const y of [-.12, .61])
+                b.box(-side * .066, y - .017, .068, .032, .025, .016, '#92745b');
+            for (const edge of [-.47, .47])
+                b.box(dx + x * edge, .24, .046, .017, 1.05, .011, '#384442');
+            for (const y of [-.281, .76])
+                b.box(dx, y, .046, x * .94, .015, .011, '#384442');
         }
     }
-    else if (hatch) {
-        const window = new model_geometry_js_1.Batch(), slopeZ = s.d + .145 - s.c, slopeY = h - s.roof;
+    else if (liftgate) {
+        const window = new model_geometry_js_1.Batch(), slopeZ = s.d + (hatch ? .145 : 0) - s.c, slopeY = h - s.roof;
         const top = (0, vehicle_cabin_js_1.roofWidth)(kind) * .98, bottom = s.w * .935;
         const point = (u, t) => [u * (top + (bottom - top) * t), slopeY * t, slopeZ * t];
         const band = (mesh, u0, u1, t0, t1, color) =>
@@ -45439,7 +48462,6 @@ function rearEquipment(kind) {
         hatchGlass.add(lines);
         lid.quad(point(-1, 1), point(1, 1), [s.w * .78, slopeY - .048, r - s.c], [-s.w * .78, slopeY - .048, r - s.c], '#ffffff', [0, 1, .1]);
         liner.box(0, -.008, .043, top * 1.78, .032, .105, '#43494a');
-        liner.rod(point(-.53, .78), point(.18, .76), .012, '#354144', true);
     }
     else if (pickup) {
         lid.box(0, .225, 0, s.w * 1.68, .439, .093, '#ffffff');
@@ -45465,12 +48487,39 @@ function rearEquipment(kind) {
             // Folded rear edge follows the boot hinge through its whole travel.
             lid.quad([-s.w * .72, -.06, len], [s.w * .72, -.06, len], [s.w * .72, -.108, len], [-s.w * .72, -.108, len], '#ffffff', [0, 0, 1]);
             liner.box(0, -.036, len * .90, s.w * 1.30, .026, .067, '#92a0a2');
+            liner.box(0, -.085, len + .006, .209, .037, .030, '#41494b');
+            liner.box(0, -.075, len + .024, .149, .014, .012, '#b5bdaf');
+            liner.add(model_geometry_js_1.tube, [.138, -.083, len + .012], [.024,.011,.024], '#9ba59c', [Math.PI / 2,0,0]);
+            (0,model_geometry_js_1.stencil)(liner,'ВЕКТОР',[.43,-.082,len+.006],.0063,'#afafa1',1);
+            for(const side of [-1,1])
+                liner.rod([side*.014,-.071,len+.005],[0,-.094,len+.009],.004,'#c6c3aa',true);
         }
+        for(const side of [-1,1])
+            liner.rod([side*s.w*.882,.001,.006],[side*s.w*.852,-.022,len*.81],.0065,'#4c5352',true);
         liner.box(0, -.046, len * .47, s.w * 1.55, .043, len * .87, '#39454b');
         liner.box(0, -.063, len * .86, .18, .034, .080, '#788382');
     }
     const tools = new model_geometry_js_1.Batch(), crate = new model_geometry_js_1.Batch(), device = new model_geometry_js_1.Batch();
+    for (const side of [-1,1]) {
+        const at=side*s.w*.71;
+        bin.add(model_geometry_js_1.tube,[at,van?1.081:.664,r-.108],[.044,.028,.044],'#303b39');
+    }
     tools.box(0, .083, 0, .54, .154, .285, '#a37444');
+    if (van) {
+        // Fasten stores in the service load next to the tool chest.
+        tools.box(.46, .17, -.11, .19, .32, .27, '#868873');
+        tools.box(.46, .344, -.14, .13, .035, .077, '#535e55');
+        tools.box(.46, .172, -.11, .199, .046, .276, '#605a47');
+        const spool = [-.48,.199,-.14];
+        tools.add(model_geometry_js_1.tube,spool,[.251,.19,.251],'#3c484a',[0,0,Math.PI/2]);
+        for (const side of [-1,1])
+            tools.add(model_geometry_js_1.tube,[spool[0]+side*.10,spool[1],spool[2]],[.34,.024,.34],'#9c805e',[0,0,Math.PI/2]);
+        for (let i=0;i<5;i++)
+            tools.add(model_geometry_js_1.ring,[spool[0]-.078+i*.036,spool[1],spool[2]],[.129,.129,.052],'#424d4b',[0,Math.PI/2,0]);
+        tools.box(0,.047,.24,.49,.075,.073,'#ae6247');
+        for (const x of [-.16,.16])
+            tools.box(x,.048,.24,.038,.081,.079,'#524b40');
+    }
     tools.rod([-.11, .205, 0], [.11, .205, 0], .018, '#37474a', true);
     for (const xx of [-.105, .105])
         tools.rod([xx, .159, 0], [xx, .205, 0], .018, '#37474a', true);
@@ -45486,6 +48535,15 @@ function rearEquipment(kind) {
     blades.rod([0, 0, 0], [.24, .053, 0], .009, '#313d40');
     blades.rod([.08, .054, 0], [.43, .054, 0], .012, '#242e35', true);
     const binM = bin.mesh(), lidM = lid.mesh(), linerM = liner.mesh(), otherM = otherDoor.mesh(), cargo = [tools.mesh(), crate.mesh(), device.mesh()], wiper = blades.mesh();
+    const frost = new model_geometry_js_1.Batch();
+    if (hatch || kind === 'wagon') {
+        for (let i = 0; i < 6; i++)
+            frost.box(.10 + i * .064, .061, .006, .053, .013 + .003 * (i % 3), .018, '#cfdbda');
+    }
+    const frozenBlade = hatch || kind === 'wagon' ? frost.mesh() : null;
+    const linkBatch = new model_geometry_js_1.Batch();
+    if (van) linkBatch.box(0,0,0,.025,.014,1,'#555c51');
+    const linkTemplate=van?linkBatch.mesh():null;
     return (paint) => {
         const root = new T.Group(), left = new T.Group(), right = new T.Group(), cargoRoot = new T.Group();
         left.name = van ? 'rear-left-door' : pickup ? 'tailgate' : 'boot-lid';
@@ -45498,20 +48556,57 @@ function rearEquipment(kind) {
         if (van)
             right.add(otherM.clone());
         left.position.set(van ? -x : suv ? x : 0, van ? h + .27 : pickup ? .746 : suv ? h - .185 : h, van || pickup ? r : suv ? r - .08 : deck);
-        if (hatch)
+        if (liftgate)
             left.position.set(0, s.roof, s.c);
         right.position.set(x, h + .27, r);
         const items = cargo.map(c => c.clone());
         cargoRoot.add(...items);
         cargoRoot.position.set(0, van ? 1.075 : pickup ? .78 : .657, van ? r - .50 : (deck + r) * .5);
-        root.add(binM.clone(), left, right, cargoRoot);
+        const binFloor = binM.clone();
+        binFloor.name='cargo-compartment-liner';
+        binFloor.visible=van||pickup||liftgate||suv;
+        root.add(binFloor, left, right, cargoRoot);
+        const limiters=[];
+        if(van) for (const side of [-1,1]) {
+            const link=linkTemplate.clone();
+            link.name='rear-door-check-strap';
+            link.visible=false;
+            root.add(link);
+            limiters.push({link,side});
+        }
         const wipers = [-.53, .13].map(px => { const pivot = new T.Group(); pivot.name = 'windscreen-wiper'; pivot.position.set(px, s.belt + .021, s.a - .024); pivot.rotation.x = Math.atan2(s.b - s.a, s.roof - s.belt); pivot.add(wiper.clone()); root.add(pivot); return pivot; });
-        let opening = 0;
-        return { root, update(dt, time, e) {
+        let rearWiper, bladeIce;
+        if (frozenBlade) {
+            const zBottom = s.d + (hatch ? .145 : 0), down = h - s.roof, run = zBottom - s.c;
+            const mount = new T.Group();
+            mount.position.set(-.22, down * .83 + .012, run * .83 + .024);
+            mount.rotation.x = Math.atan2(-run, -down);
+            rearWiper = wiper.clone();
+            rearWiper.name = 'rear-window-wiper';
+            rearWiper.scale.setScalar(1.22);
+            bladeIce = frozenBlade.clone();
+            bladeIce.name = 'rear-wiper-ice';
+            bladeIce.visible = false;
+            rearWiper.add(bladeIce);
+            mount.add(rearWiper);
+            left.add(mount);
+        }
+        let opening = 0, rearSweep = 0, ice = 0;
+        return { root, update(dt, time, e, snow = 0) {
                 opening += ((e?.boot ? 1 : 0) - opening) * (1 - Math.exp(-dt * 8));
+                binFloor.visible=van||pickup||liftgate||suv||opening>.018;
                 if (van) {
                     left.rotation.y = -opening * 1.66;
                     right.rotation.y = opening * 1.66;
+                    for (const {link,side} of limiters) {
+                        const yaw=side*opening*1.66, dx=-side*.25;
+                        const anchorX=side*(x-.07), anchorZ=r-.19;
+                        const tipX=side*x+dx*Math.cos(yaw)-.045*Math.sin(yaw), tipZ=r-dx*Math.sin(yaw)-.045*Math.cos(yaw);
+                        link.visible=opening>.04;
+                        link.position.set((anchorX+tipX)/2,h+.046,(anchorZ+tipZ)/2);
+                        link.rotation.y=Math.atan2(tipX-anchorX,tipZ-anchorZ);
+                        link.scale.z=Math.hypot(tipX-anchorX,tipZ-anchorZ);
+                    }
                 }
                 else if (suv)
                     left.rotation.y = opening * 1.25;
@@ -45520,6 +48615,16 @@ function rearEquipment(kind) {
                 items.forEach((m, i) => m.visible = e?.cargo === (i === 0 ? 'tools' : i === 1 ? 'crate' : 'calibrator'));
                 for (const m of wipers)
                     m.rotation.z = e?.wipers ? .02 + (1 - Math.cos(time * 5.6)) * .54 : .02;
+                if (rearWiper) {
+                    if (e?.wipers || rearSweep > 0) {
+                        rearSweep += dt * 3.6;
+                        if (rearSweep >= Math.PI * 2) rearSweep = e?.wipers ? rearSweep % (Math.PI * 2) : 0;
+                    }
+                    rearWiper.rotation.z = .04 + (1 - Math.cos(rearSweep)) * .92;
+                    ice = T.MathUtils.damp(ice, e?.wipers ? 0 : snow, e?.wipers ? 2.2 : .12, dt);
+                    bladeIce.visible = ice > .16;
+                    if (bladeIce.visible) bladeIce.scale.y = Math.min(1, ice * 2);
+                }
             } };
     };
 }
@@ -45808,14 +48913,16 @@ exports.doorPullLocal = doorPullLocal;
 exports.doorHandleWorld = doorHandleWorld;
 exports.ladogaSeries = ladogaSeries;
 exports.vehicleNames = { hatch: 'Ладога 04', sedan: 'Вектор С', van: 'Ток-6', suv: 'Тайга 8', pickup: 'Буревестник', coupe: 'Искра GT', taxi: 'Маяк 21', wagon: 'Волна 12', towtruck: 'Строп Э4', utility: 'Буран 62' };
-function ladogaSeries(id) {
+function vehicleIdentity(id) {
     if (typeof id !== 'string' || !id)
         return 0;
     let hash = 2166136261;
     for (let i = 0; i < id.length; i++)
         hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
-    return Number((hash >>> 0) % 3 === 0);
+    return hash >>> 0;
 }
+exports.vehicleIdentity = vehicleIdentity;
+function ladogaSeries(id) { return id ? Number(vehicleIdentity(id) % 3 === 0) : 0; }
 exports.extraFleet = [
     ['fleet-mayak', 'taxi', -44, 20, Math.PI / 2, '#ddb450'],
     ['fleet-volna', 'wagon', 84, 39, Math.PI, '#8b9391'],
@@ -45837,12 +48944,12 @@ exports.specs = {
 };
 const seatGeometry = {
     hatch: { latchZ: .35, seatZ: -.11, seatY: .64, sillY: .39 },
-    sedan: { latchZ: .37, seatZ: -.11, seatY: .64, sillY: .39 },
-    patrol: { latchZ: .37, seatZ: -.11, seatY: .64, sillY: .39 },
+    sedan: { latchZ: .37, seatZ: -.11, seatY: .60, sillY: .39 },
+    patrol: { latchZ: .37, seatZ: -.11, seatY: .60, sillY: .39 },
     van: { latchZ: -.36, seatZ: -.87, seatY: .81, sillY: .44 },
     suv: { latchZ: .29, seatZ: -.15, seatY: .92, sillY: .53 },
     pickup: { latchZ: .36, seatZ: -.26, seatY: .82, sillY: .50 },
-    coupe: { latchZ: .63, seatZ: -.13, seatY: .51, sillY: .35 },
+    coupe: { latchZ: .63, seatZ: -.13, seatY: .45, sillY: .35 },
     taxi: { latchZ: .35, seatZ: -.13, seatY: .67, sillY: .39 },
     wagon: { latchZ: .22, seatZ: -.16, seatY: .72, sillY: .40 },
     towtruck: { latchZ: -.93, seatZ: -1.78, seatY: 1.01, sillY: .60 },
@@ -45852,6 +48959,10 @@ const highCab = (kind) => kind === 'van' || kind === 'suv' || kind === 'pickup' 
 exports.highCab = highCab;
 const roofWidth = (kind) => exports.specs[kind].w * ((0, exports.highCab)(kind) ? kind === 'pickup' ? .83 : .87 : kind === 'wagon' ? .86 : .79);
 exports.roofWidth = roofWidth;
+exports.windshieldPoint = (kind,u,t) => {
+    const s=exports.specs[kind], lower=s.w*.94, width=lower+(roofWidth(kind)-lower)*t;
+    return [u*width,s.belt+(s.roof-s.belt)*t,s.a+(s.b-s.a)*t-.039*(1-u*u)*Math.sin(t*Math.PI)];
+};
 function rearDeckStart(kind) {
     const s = exports.specs[kind];
     return kind === 'van' ? -.255 : kind === 'pickup' ? .53 : kind === 'towtruck' ? -.78 : kind === 'utility' ? -.13 : kind === 'suv' ? 1.76 : kind === 'wagon' ? 2.17 : Math.max(s.rw - .11, 1.1);
@@ -45891,7 +49002,7 @@ function doorPullLocal(kind, side) {
 }
 function doorHandleWorld(kind, car, side, open, inside = false) {
     const c = (0, exports.carCabin)(kind), a = doorAngle(side, open), hingeX = side * (c.halfWidth - exports.doorHingeInset);
-    const handle = inside ? doorPullLocal(kind, side) : { x: side * (c.halfWidth + .039), y: c.handleY + .010, z: c.handleZ - .006 };
+    const handle = inside ? doorPullLocal(kind, side) : { x: side * (c.halfWidth + outsidePull(kind,ladogaSeries(car.id))), y: c.handleY + .010, z: c.handleZ - .006 };
     const gripX = handle.x - hingeX, gripZ = handle.z - c.hingeZ;
     const x = hingeX + Math.cos(a) * gripX + Math.sin(a) * gripZ;
     const z = c.hingeZ - Math.sin(a) * gripX + Math.cos(a) * gripZ;
@@ -45901,6 +49012,8 @@ function doorHandleWorld(kind, car, side, open, inside = false) {
         z: car.z - Math.sin(car.yaw) * x + Math.cos(car.yaw) * z
     };
 }
+function outsidePull(kind,series) {return kind==='coupe'||(kind==='hatch'&&series) ? .033 : .051;}
+exports.outsidePull=outsidePull;
 
 },
 "game/vehicle-handling.js": function(require, module, exports) {
@@ -46206,16 +49319,16 @@ exports.donorDoorSides = ['leftSide', 'rightSide'];
 const isLacquer = (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 exports.isLacquer = isLacquer;
 const fresh = () => ({ leftLamp: true, rightLamp: true, leftMirror: false, rightMirror: false, manoeuvre: false, wipers: false, boot: false, cargo: 'empty', load: 0, high: false, wet: 0, glassWet: 0, tyre: 0, shock: 0, charge: 82, plugged: false,
-    dents: {}, punctures: 0, tyreWear: 0, winterTyres: false, underbody: false, auxLights: false,
-    reinforcedSuspension: false, dirt: 0, windowsOpen: false, plough: false, hood: false, bedDrop: 0, bedMoving: false, towedMass: 0 });
+    fuel: 76, taxiSign:true, dents: {}, punctures: 0, tyreWear: 0, winterTyres: false, underbody: false, auxLights: false,
+    reinforcedSuspension: false, dirt: 0, windowsOpen: false, plough: false, hood: false, sideCargo: false, bedDrop: 0, bedMoving: false, towedMass: 0 });
 function equipment(c) { return c.systems ??= fresh(); }
 function restoreEquipment(c) {
     const raw = c.systems, clean = fresh();
     if (raw) {
-        for (const k of ['leftLamp', 'rightLamp', 'leftMirror', 'rightMirror', 'manoeuvre', 'wipers', 'boot', 'high', 'plugged', 'winterTyres', 'underbody', 'auxLights', 'reinforcedSuspension', 'windowsOpen', 'plough', 'hood'])
+        for (const k of ['leftLamp', 'rightLamp', 'leftMirror', 'rightMirror', 'manoeuvre', 'wipers', 'boot', 'high', 'plugged', 'winterTyres', 'underbody', 'auxLights', 'reinforcedSuspension', 'windowsOpen', 'plough', 'hood', 'sideCargo','taxiSign'])
             if (typeof raw[k] === 'boolean')
                 clean[k] = raw[k];
-        for (const [k, lo, hi] of [['wet', 0, 1], ['glassWet', 0, 1], ['load', 0, 1400], ['tyre', -1, 1], ['shock', 0, 30], ['charge', 0, 100], ['tyreWear', 0, 1], ['dirt', 0, 1]])
+        for (const [k, lo, hi] of [['wet', 0, 1], ['glassWet', 0, 1], ['load', 0, 1400], ['tyre', -1, 1], ['shock', 0, 30], ['charge', 0, 100], ['fuel', 0, 100], ['tyreWear', 0, 1], ['dirt', 0, 1]])
             if (Number.isFinite(raw[k]))
                 clean[k] = Math.max(lo, Math.min(hi, raw[k]));
         if (!Number.isFinite(raw.glassWet))
@@ -46354,7 +49467,7 @@ function recordImpact(c, mark, severity, normalSpeed, direction) {
     }
 }
 const clearance = {
-    hatch: .154, sedan: .141, van: .218, suv: .278, pickup: .245, coupe: .086, taxi: .161, wagon: .193, towtruck: .219, utility: .258
+    hatch: .154, sedan: .141, patrol: .141, van: .218, suv: .278, pickup: .245, coupe: .086, taxi: .161, wagon: .193, towtruck: .219, utility: .258
 };
 function underbodyContact(c, height) {
     if (Math.abs(c.speed) < 2)
@@ -46373,6 +49486,8 @@ function updateSurfaceWear(c, dt) {
     const s = equipment(c), speed = Math.abs(c.speed);
     if (speed < .4)
         return;
+    if (c.kind !== 'van')
+        s.fuel = Math.max(0, (s.fuel ?? 76) - dt * speed * .00035 * (1 + (s.load ?? 0) / 2400));
     const surface = (0, world_layout_js_1.surfaceAt)(c.x, c.z), dust = surface === 'snow' ? .012 : surface === 'metal' ? .003 : .007;
     s.dirt = Math.min(1, s.dirt + dt * speed * (dust + (.001 * s.wet)) * .17);
     s.tyreWear = Math.min(1, s.tyreWear + speed * dt * (.000014 + Math.abs(c.steer) * .00001));
@@ -46658,6 +49773,8 @@ class MotorPool {
             p.vz *= drag;
         }
         for (const c of sim.cars) {
+            if (c.systems?.sideCargo && (c.carriedBy || Math.abs(c.speed) >= .4 || Math.hypot(c.vx,c.vz) > .6))
+                c.systems.sideCargo=false;
             if (c.systems?.hood && (c.id === sim.driven || c.id === sim.transition?.carId || c.carriedBy || Math.abs(c.speed) > .4 || Math.hypot(c.vx, c.vz) > .6))
                 c.systems.hood = false;
             if (c.systems?.plugged) {
@@ -46703,6 +49820,10 @@ const titles = vehicle_cabin_js_1.vehicleNames;
 const goods = { empty: 'Пусто', tools: 'Инструменты', crate: 'Высокий ящик', calibrator: 'Калибратор' };
 function button(id, label) { return '<button type="button" class="k-panel-row" data-action="motor-' + id + '"><span>' + label + '</span></button>'; }
 const moving = (car) => Math.abs(car.speed) > .4 || Math.hypot(car.vx, car.vz) > .6;
+function besideCargoDoor(sim,car) {
+    if (car.kind !== 'van' || sim.activeCar() || sim.home?.inside || moving(car)) return false;
+    return distance(sim.hero,(0,collision_js_1.toWorld)(car,1.48,.56)) < 1.15;
+}
 function canInspectHood(sim, c) {
     return !!c && !sim.transition && !sim.home?.inside && c.id !== sim.driven && !c.carriedBy && !moving(c) &&
         distance(c, world_layout_js_1.places.garage) < 10 && distance(c, sim.hero) < 5.6;
@@ -46749,6 +49870,10 @@ function vehiclePanel(sim) {
     if (s.leftMirror || s.rightMirror)
         html += button('mirrors', 'Развернуть сложенные зеркала');
     if (garage) {
+        if (c.kind==='taxi')
+            html += button('taxi-sign',s.taxiSign===false ? 'Поставить шашки на крышу' : 'Снять шашки с крыши');
+        if (c.kind !== 'van' && (s.fuel ?? 76) < 99.5)
+            html += button('refuel', 'Заправить бак · ' + Math.ceil((100 - (s.fuel ?? 76)) * 2) + ' ₽');
         if (canInspectHood(sim, c))
             html += button('hood', s.hood ? 'Закрыть капот' : 'Поднять капот');
         if (!s.leftLamp)
@@ -46767,11 +49892,14 @@ function vehiclePanel(sim) {
     }
     if (!service) {
         html += '<p>Грузовой отсек · ' + goods[s.cargo] + ' · ' + s.load + ' кг</p>';
-        if (nearBoot && !moving(c)) {
-            html += jammed ? '<p>Замок повреждён · нужно выправить заднюю панель в гараже.</p>' : button('boot', tailgate ? (s.boot ? 'Поднять задний борт' : 'Опустить задний борт') : (s.boot ? 'Закрыть багажник' : 'Открыть багажник'));
-            if (s.boot && s.cargo === 'empty' && cargoDepot(c))
+        const sideAccess=besideCargoDoor(sim,c);
+        if ((nearBoot || sideAccess) && !moving(c)) {
+            if (nearBoot) html += jammed ? '<p>Замок повреждён · нужно выправить заднюю панель в гараже.</p>' : button('boot', tailgate ? (s.boot ? 'Поднять задний борт' : 'Опустить задний борт') : (s.boot ? 'Закрыть багажник' : 'Открыть багажник'));
+            if (sideAccess) html += button('side-cargo',s.sideCargo ? 'Закрыть сдвижную дверь' : 'Открыть сдвижную дверь');
+            const open=(nearBoot && s.boot) || (sideAccess && s.sideCargo);
+            if (open && s.cargo === 'empty' && cargoDepot(c))
                 html += button('tools', 'Загрузить инструменты · 70 кг') + button('crate', 'Загрузить высокий ящик · 320 кг');
-            if (s.boot && s.cargo !== 'empty' && s.cargo !== 'calibrator')
+            if (open && s.cargo !== 'empty' && s.cargo !== 'calibrator')
                 html += button('unload', 'Выгрузить груз');
         }
         else
@@ -46808,6 +49936,11 @@ function vehicleAction(sim, id) {
         s.hood = !s.hood;
         return { ...done(s.hood ? 'Капот поднят' : 'Капот закрыт'), inspectHood: true };
     }
+    if (key === 'side-cargo') {
+        if (!besideCargoDoor(sim,c)) return done('Подойдите к правому борту припаркованного фургона');
+        s.sideCargo=!s.sideCargo;
+        return done(s.sideCargo ? 'Сдвижная дверь открыта' : 'Сдвижная дверь закрыта');
+    }
     if (key === 'manoeuvre' && active) {
         s.manoeuvre = !s.manoeuvre;
         return done(s.manoeuvre ? 'Точный ход включён' : 'Обычный привод');
@@ -46841,6 +49974,18 @@ function vehicleAction(sim, id) {
     if (key === 'unload-car')
         return done(pool.towing.unload(sim, c) ? 'Лебёдка спускает машину' : 'Освободите место за платформой');
     if (distance(c, world_layout_js_1.places.garage) < 10) {
+        if (key==='taxi-sign' && c.kind==='taxi') {
+            s.taxiSign=s.taxiSign===false;
+            return done(s.taxiSign?'Фонарь такси установлен':'Фонарь такси снят');
+        }
+        if (key === 'refuel' && c.kind !== 'van') {
+            const missing = 100 - (s.fuel ?? 76), fee = Math.ceil(missing * 2);
+            if (missing < .5) return done('Бак полон');
+            if (sim.money < fee) return done('Недостаточно рублей');
+            sim.money -= fee;
+            s.fuel = 100;
+            return done('Бак заправлен');
+        }
         if (isFitting(key)) {
             const p = fittings[key];
             if (s[p.field])
@@ -46926,7 +50071,9 @@ function vehicleAction(sim, id) {
             s.rightLamp = true;
         return done('Работа выполнена · −' + fee + ' ₽');
     }
-    if (active || !pool.rearNear(c, sim.hero))
+    const sideAccess=besideCargoDoor(sim,c) && s.sideCargo;
+    const rearAccess=pool.rearNear(c,sim.hero);
+    if (active || (!rearAccess && (key==='boot' || !sideAccess)))
         return done('Встаньте у заднего бампера');
     if (key === 'boot' && ((s.dents.rearLeft ?? 0) > .55 || (s.dents.rearRight ?? 0) > .55))
         return done('Задняя панель помята. Замок зажат');
@@ -46934,7 +50081,7 @@ function vehicleAction(sim, id) {
         s.boot = !s.boot;
         return done(c.kind === 'pickup' ? (s.boot ? 'Задний борт опущен' : 'Задний борт поднят') : (s.boot ? 'Багажник открыт' : 'Багажник закрыт'));
     }
-    if (!s.boot)
+    if (!(rearAccess && s.boot) && !sideAccess)
         return done('Сначала откройте багажник');
     if (key === 'unload' && s.cargo !== 'calibrator') {
         s.cargo = 'empty';
@@ -47811,7 +50958,8 @@ function createVenueView(scene) {
         if (!target || !position) return;
         let model = actors.get(id);
         if (!model) {
-            model = createPerson(id === 'dispatcher' ? 'dispatcher' : 'resident', style);
+            const uniform = id === 'dispatcher' ? 'station' : id === 'leader' || id.startsWith('musician-') ? 'musician' : undefined;
+            model = createPerson(id === 'dispatcher' ? 'dispatcher' : 'resident', style, uniform);
             target.add(model.root);
             actors.set(id, model);
         }
@@ -47838,7 +50986,7 @@ function createVenueView(scene) {
             person('dispatcher', c.indoorScene, river.dispatcher, c, 3, { ground: indoors, nod: .15 });
             if (station.open) river.passengers.forEach((p, i) => {
                 const position = passengerPosition(p, station.routes[i], c.sim.elapsed, i, true);
-                person('waiting-' + i, c.indoorScene, position, c, p.style, { ground: indoors });
+                person('waiting-' + i, c.indoorScene, position, c, p.style, { ground: indoors, carry:['shopping','duffel',undefined][i] });
             });
         }
         if (c.zone === 'street' && scene && distance(c.player, river.door) < 85) {
@@ -47846,7 +50994,7 @@ function createVenueView(scene) {
             river.passengers.forEach((p, i) => {
                 const position = passengerPosition(p, station.routes[i], c.sim.elapsed, i, false);
                 if (position) position.y = groundHeight(position.x, position.z);
-                person('walking-' + i, scene, position, c, p.style, { ground: groundHeight });
+                person('walking-' + i, scene, position, c, p.style, { ground: groundHeight, carry:['shopping','duffel',undefined][i] });
             });
         }
         if (c.zone !== metal.door.zone || !c.indoorScene || !rehearsal) return;
@@ -47854,7 +51002,8 @@ function createVenueView(scene) {
         stands.forEach((stand, i) => stand.visible = placed[i]);
         person('leader', c.indoorScene, metal.leader, c, 12, { ground: indoors, conversation: true });
         metal.players.forEach((p, i) => {
-            const model = person('musician-' + i, c.indoorScene, { ...p, y: .412 }, c, 17 + i, { ground: () => .412, nod: .24 + Math.sin(c.sim.elapsed * 4.9 + i) * .16 });
+            const model = person('musician-' + i, c.indoorScene, { ...p, y: .412 }, c, 17 + i, { ground: () => .412, nod: .24 + Math.sin(c.sim.elapsed * 4.9 + i) * .16,
+                handTargets: i === 0 ? [[-.23, .23, -.32], [.23 + .023 * Math.sin(c.sim.elapsed * 3.2), .22, -.32]] : [[-.29, .31, -.30], [-.24, -.04, -.32]] });
             model.instrument ??= instrument(model, i === 0 ? 'accordion' : 'bass');
             if (i === 0) model.instrument.scale.x = .98 + .10 * Math.sin(c.sim.elapsed * 3.2);
         });
@@ -47933,6 +51082,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.frozenRoads = exports.weatherNames = void 0;
 exports.daylightAt = daylightAt;
 exports.roadIceAt = roadIceAt;
+exports.roadTreatmentFactor = roadTreatmentFactor;
 exports.weatherAt = weatherAt;
 exports.footstepSurface = footstepSurface;
 exports.effectsQuality = effectsQuality;
@@ -47956,11 +51106,15 @@ function daylightAt(clock) {
     return smooth((hour - 6.05) / 1.45) * (1 - smooth((hour - 16.15) / 2.55));
 }
 exports.frozenRoads = [
-    { x: 44.45, z: 12.8, across: 2.25, along: 7.2, yaw: 0, shade: .82, name: 'Поворот под эстакадой' },
-    { x: 47.84, z: 71.8, across: 2.72, along: 12.5, yaw: 0, shade: 1, name: 'Портовый мост' },
-    { x: 132.1, z: 7.8, across: 3.29, along: 9.4, yaw: 0, shade: .76, name: 'Грузовой проезд' },
-    { x: -55.9, z: -118.7, across: 2.35, along: 12.7, yaw: Math.PI / 2, shade: .63, name: 'Северная магистраль' },
+    { x: 44.45, z: 12.8, across: 2.25, along: 7.2, yaw: 0, shade: .82, name: 'Поворот под эстакадой', treatment: 1 },
+    { x: 47.84, z: 71.8, across: 2.72, along: 12.5, yaw: 0, shade: 1, name: 'Портовый мост', treatment: 2 },
+    { x: 132.1, z: 7.8, across: 3.29, along: 9.4, yaw: 0, shade: .76, name: 'Грузовой проезд', treatment: 4 },
+    { x: -55.9, z: -118.7, across: 2.35, along: 12.7, yaw: Math.PI / 2, shade: .63, name: 'Северная магистраль', treatment: 8 },
 ];
+exports.roadTreatmentMask = exports.frozenRoads.reduce((mask, road) => mask | road.treatment, 0);
+function roadTreatmentFactor(road, weather) {
+    return (weather.roadTreatments & road.treatment) ? .18 : 1;
+}
 function roadIceAt(x, z, weather) {
     if (weather.roadIce < .015)
         return 0;
@@ -47972,11 +51126,11 @@ function roadIceAt(x, z, weather) {
         const across = (dx * co - dz * si) / sheet.across, along = (dx * si + dz * co) / sheet.along;
         const field = smooth((1 - across * across - along * along) / .41);
         const grit = 1 - weather.clearedRoad * .96 * smooth((.54 - Math.abs(across)) / .18);
-        strongest = Math.max(strongest, field * weather.roadIce * sheet.shade * grit);
+        strongest = Math.max(strongest, field * weather.roadIce * sheet.shade * grit * roadTreatmentFactor(sheet, weather));
     }
     return strongest;
 }
-function weatherAt(elapsed, clock) {
+function weatherAt(elapsed, clock, roadTreatments = 0) {
     const seconds = Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0;
     let time = seconds % weatherCycle;
     let index = 0;
@@ -48005,7 +51159,7 @@ function weatherAt(elapsed, clock) {
     return { id: t < .5 ? current.id : next.id, daylight, wind,
         snow, rain, wetSnow,
         mist: lerp(current.mist, next.mist, t) + flurry * .44 * (1 - melting), wet: lerp(current.wet, next.wet, t),
-        gustX: Math.cos(direction) * gust, gustZ: Math.sin(direction) * gust, temperature, roadIce, clearedRoad };
+        gustX: Math.cos(direction) * gust, gustZ: Math.sin(direction) * gust, temperature, roadIce, clearedRoad, roadTreatments };
 }
 function footstepSurface(surface, x, z, weather) {
     if (surface === 'snow' && z >= world_expansion_layout_js_1.canal.north + 2 && z <= world_expansion_layout_js_1.canal.south - 2 && Number.isFinite(x))
@@ -48079,6 +51233,8 @@ function streetEntranceLights(parent, entries) {
     const pool = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     const bulb = new THREE.MeshBasicMaterial({ color: '#ffcc8f', transparent: true, depthWrite: false });
     const bulbShape = new THREE.BoxGeometry(.67, .025, .13);
+    const wetReflection = new THREE.MeshBasicMaterial({ map, color: '#fadaae', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const reflectionShape = new THREE.PlaneGeometry(.45, .72).rotateX(-Math.PI / 2);
     const group = new THREE.Group();
     group.name = 'Свет подъездов';
     group.userData.dynamicScenery = true;
@@ -48119,15 +51275,21 @@ function streetEntranceLights(parent, entries) {
         lamp.position.set(entry.lampX, entry.lampY, .45);
         node.position.set(entry.x, 0, entry.front);
         node.add(floor, lamp);
+        const glint = new THREE.Mesh(reflectionShape, wetReflection);
+        const offset = entry.steps ? Math.min(entry.landing * .5, .43) : .47;
+        glint.position.set(entry.lampX, (0,world_layout_js_1.groundHeight)(entry.x,entry.front+offset)+.013, offset);
+        glint.renderOrder = 2;
+        node.add(glint);
         group.add(node);
         return node;
     });
-    return (daylight, power) => {
+    return (daylight, power, wet = 0) => {
         const amount = THREE.MathUtils.smoothstep(1 - daylight, .15, .82);
         group.visible = amount > .01;
         if (!group.visible)
             return;
         pool.opacity = amount * .68;
+        wetReflection.opacity = amount * THREE.MathUtils.clamp(wet, 0, 1) * .63;
         bulb.opacity = amount;
         for (const node of lights)
             node.visible = !(0, blackout_js_1.blackoutFixture)(power, node.position.x, node.position.z);
@@ -48374,8 +51536,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.winterBudget = exports.winterBudgets = void 0;
 exports.patrolFlash = patrolFlash;
 const lamps = {
-    crossing: ['#f2eee8','#ded8cc'], port: ['#f0ede4','#d5d9d0'], works: ['#efc286','#d59861'],
-    market: ['#ffe3b6','#f4c390'], yard: ['#f4d4a2','#dcab7c'], avenue: ['#ffe2a0','#ffa95c']
+    crossing: ['#edf2f3','#d5e2e5'], port: ['#c6ebff','#9acada'], works: ['#ffc184','#df9658'],
+    market: ['#ffdec1','#f4bb90'], yard: ['#e0e8dd','#b6c9c7'], avenue: ['#ffe2a0','#ffa95c']
 };
 function lampFamily(f) {
     if(f.crosswalk) return 'crossing';
@@ -48638,15 +51800,27 @@ function createWinterShiftView(scene) {
         group.add(body);
         return body;
     }
-    function walker(group, variant, job = 'resident') {
-        let actor;
+    function walker(group, variant, job = 'resident', uniform) {
+        let actor, tester;
+        const floor=(x,z)=>groundHeight(group.position.x+x,group.position.z+z)-group.position.y;
         return (c, visible, x, z, angle, walking, posture = {}) => {
             if (!visible) { if (actor) actor.root.visible = false; return; }
-            if (!actor) { actor = createPerson(job, variant); group.add(actor.root); }
+            if (!actor) {
+                actor = createPerson(job, variant, uniform);
+                group.add(actor.root);
+                if (uniform==='electric') {
+                    const elbow=actor.root.getObjectByName('right-elbow');
+                    tester=paint(elbow,b=>{
+                        b.box(0,-.259,-.041,.030,.069,.031,'#a87948');
+                        b.box(0,-.258,-.098,.009,.011,.094,'#989b89');
+                    });
+                }
+            }
+            if(tester) tester.visible=!!posture.handRootTargets;
             actor.root.visible = true;
             actor.root.position.set(x,groundHeight(group.position.x+x,group.position.z+z)-group.position.y,z);
             actor.root.rotation.y = angle;
-            actor.update(c.dt,walking ? .85 : 0,false,posture);
+            actor.update(c.dt,walking ? .85 : 0,false,{ground:floor,...posture});
         };
     }
     function board(group, w = 1.75) {
@@ -48658,14 +51832,28 @@ function createWinterShiftView(scene) {
     }
     exhibit('Расписание у проходной ТЭЦ',-55,-117,g => {
         const hours = board(g);
+        paint(g,b=>{
+            b.box(-2.3,.66,1.36,.137,1.32,.14,'#667167');
+            b.box(-2.3,1.35,1.37,.46,.55,.24,'#748078');
+            b.box(-2.3,1.34,1.50,.37,.45,.024,'#58635b');
+            for(let i=0;i<3;i++) {
+                b.box(-2.42+i*.12,1.41,1.522,.068,.123,.029,'#a6a190');
+                b.box(-2.42+i*.12,1.366,1.546,.031,.047,.023,'#51594e');
+            }
+        });
         const van = vehicle(g,'van','#beaa83',1,-2.9,Math.PI/2);
-        const workers = [walker(g,4),walker(g,15),walker(g,8)];
+        const workers = [walker(g,4,'resident','electric'), walker(g,15,'resident','freight'), walker(g,8,'resident','railDriver')];
         return (c,s) => {
             hours('ДО ПРОХОДНОЙ', s.weekend ? 'СБ–ВС   07:00 · 15:00 · 23:00' : 'ПН–ПТ   07:00 · 09:00 · 15:00 · 17:00 · 23:00');
             const phase = s.shuttlePhase;
             van.visible = phase !== null;
             if (van.visible) van.position.x = -1 + (phase < 0 ? -Math.min(phase+5,5)+5 : Math.max(0,phase-3)*3);
-            workers.forEach((p,i) => p(c,phase !== null && phase < 4, -2.3+i*.6, 1.9 - 2.4*clamp(((phase??0)+2-i)/3),0,phase >= -2 && phase < 2));
+            workers.forEach((p,i) => {
+                const service=i===0 && phase!==null && phase < -2;
+                const pose=service ? { workLean:.23,handRootTargets:[[-.15,1.37,-.36],[.06+.045*Math.sin(c.minutes),1.36,-.34]] } : {};
+                const advance=clamp(((phase??0)+2-i)/3);
+                p(c,phase!==null && phase<4,-2.3+i*.6+(i===0?.49*Math.min(1,advance*4):0),1.9-2.4*advance,0,phase>=-2&&phase<2,pose);
+            });
         };
     });
     exhibit('Хлебный фургон у дома № 19',35.8,55.55,g => {
@@ -48690,7 +51878,7 @@ function createWinterShiftView(scene) {
         const snow = paint(g,b => b.box(0,.035,1.7,2.1,.07,3.2,'#d8d9cf'));
         const bank = paint(g,b => b.ball(1.48,.21,1.8,.91,.56,3.3,'#bfc2ba'));
         const car = vehicle(g,'wagon','#858985',-2.3,1.6,0);
-        const worker = walker(g,6,'mechanic');
+        const worker = walker(g,6,'resident','cleaner');
         return (c,s) => {
             car.visible = !s.ownerMoved;
             snow.scale.x = 1 - .96*s.cleared;
@@ -48706,7 +51894,7 @@ function createWinterShiftView(scene) {
             }
             for(let i=0;i<12;i++) b.box(-1.25+i*.227,.74,0,.23,.088,.025,i%2?'#d4cdb2':'#a85648');
         });
-        const porter = walker(g,6), passer = walker(g,10);
+        const porter = walker(g,6,'resident','road'), passer = walker(g,10);
         return (c,s) => {
             barrier.visible = s.thaw;
             porter(c,s.thaw,-1.8, .48,1.5,false);
@@ -49292,6 +52480,15 @@ function workFacade(kind, columns, stories, seed) {
                     }
                     c.fillStyle = grad;
                     c.fillRect(px, py, pw, ph);
+                    if (kind === 'hotel' && (col + row + j) % 4 === 0) {
+                        const drop = ph * (.27 + .09 * ((col + j) % 4));
+                        rect(px, py, pw, drop, 'rgba(92,102,101,.6)');
+                        for (let slat = 1; slat < drop; slat += 3.5)
+                            rect(px, py + slat, pw, .8, 'rgba(212,211,188,.60)');
+                    } else if (kind === 'warehouse' && row === stories - 1 && col % 4 === 0) {
+                        rect(px, py, pw, ph, '#84938e');
+                        rect(px, py + ph * .53, pw, 1.2, '#65736e');
+                    }
                     if (lit && rnd() > .4)
                         rect(px, py, pw * (.25 + .28 * rnd()), ph, 'rgba(76,72,70,.42)');
                     if (rnd() > .52)
@@ -49310,6 +52507,15 @@ function workFacade(kind, columns, stories, seed) {
     }
     rect(0, 0, w, 4, edge);
     rect(0, 4, w, 4, shadow);
+    const cornice = c.createLinearGradient(0, 7, 0, 22);
+    cornice.addColorStop(0, 'rgba(36,41,43,.31)');
+    cornice.addColorStop(1, 'rgba(36,41,43,0)');
+    c.fillStyle = cornice;
+    c.fillRect(0, 7, w, 15);
+    for (let i = 0; i < columns * 3; i++) {
+        const x = rnd() * w, y = h - 10 - rnd() * 9;
+        rect(x, y, 1 + rnd() * 3, 1 + rnd() * 2, 'rgba(202,192,165,.55)');
+    }
     return (0, world_textures_js_1.texture)(img);
 }
 
@@ -49328,6 +52534,67 @@ const region_layout_js_1 = require("./region-layout.js");
 const puddles_js_1 = require("./puddles.js");
 const graphics_pavement_js_1 = require("./graphics-pavement.js");
 const { minX: x0, maxX: x1, minZ: z0, maxZ: z1 } = region_roadview_js_1.oldAtlas;
+function paintCanalIce(c) {
+    const { north, south } = world_expansion_layout_js_1.canal, width = x1 - x0;
+    const rnd = (0, world_textures_js_1.random)(872475);
+    const ice = c.createLinearGradient(0, north, 0, south);
+    for (const [stop, color] of [[0, '#687a8b'], [.13, '#516a7c'], [.48, '#6e8d9d'], [.92, '#4e6878'], [1, '#748797']])
+        ice.addColorStop(stop, color);
+    c.fillStyle = ice;
+    c.fillRect(x0, north, width, south - north);
+    c.save();
+    c.beginPath();
+    c.rect(x0, north, width, south - north);
+    c.clip();
+
+    // Wind scours the middle of the channel and leaves pale ridges near each wall.
+    const centre = x => (north + south) * .5 + 1.35 * Math.sin(x * .071) + .56 * Math.sin(x * .183);
+    const blue = c.createLinearGradient(x0, 0, x1, 0);
+    blue.addColorStop(0, 'rgba(27,64,76,0)');
+    blue.addColorStop(.15, 'rgba(27,64,76,.67)');
+    blue.addColorStop(.85, 'rgba(27,64,76,.67)');
+    blue.addColorStop(1, 'rgba(27,64,76,0)');
+    c.beginPath();
+    c.moveTo(x0, centre(x0) - 3.8);
+    for (let x = x0 + 2; x <= x1; x += 2)
+        c.lineTo(x, centre(x) - 3.7 - .35 * rnd());
+    for (let x = x1; x >= x0; x -= 2)
+        c.lineTo(x, centre(x) + 3.9 + .46 * rnd());
+    c.closePath();
+    c.fillStyle = blue;
+    c.fill();
+
+    for (const [shore, side] of [[north, 1], [south, -1]]) {
+        const crust = c.createLinearGradient(0, shore, 0, shore + side * 4.2);
+        crust.addColorStop(0, 'rgba(208,227,229,.12)');
+        crust.addColorStop(.25, 'rgba(216,232,228,.56)');
+        crust.addColorStop(.63, 'rgba(187,214,219,.23)');
+        crust.addColorStop(1, 'rgba(187,214,219,0)');
+        c.fillStyle = crust;
+        c.fillRect(x0, Math.min(shore, shore + side * 4.2), width, 4.2);
+    }
+    for (let i = 0; i < 430; i++) {
+        let x = x0 + rnd() * width, z = north + rnd() * (south - north);
+        const broad = i % 12 === 0, direction = rnd() < .5 ? -1 : 1;
+        c.beginPath();
+        c.moveTo(x, z);
+        for (let k = broad ? 6 : 3; k > 0; k--) {
+            x += .65 + rnd() * (broad ? 3.25 : 1.3);
+            z += direction * (rnd() - .25) * (broad ? 1.9 : .52);
+            c.lineTo(x, z);
+        }
+        c.lineWidth = broad ? .122 : .051;
+        c.strokeStyle = broad ? 'rgba(199,226,227,.69)' : i % 4 ? 'rgba(193,219,224,.33)' : 'rgba(32,64,76,.47)';
+        c.stroke();
+    }
+    for (let i = 0; i < 760; i++) {
+        const x = x0 + rnd() * width, edge = rnd() * 8;
+        const z = i % 2 ? north + edge : south - edge;
+        c.fillStyle = i % 4 ? 'rgba(201,221,226,.28)' : 'rgba(39,71,80,.28)';
+        c.fillRect(x, z, .15 + rnd() * 1.35, .055 + rnd() * .28);
+    }
+    c.restore();
+}
 function cityGroundAtlas() {
     const image = document.createElement('canvas');
     image.width = 2048;
@@ -49367,30 +52634,12 @@ function cityGroundAtlas() {
             c.fillStyle = grad;
             c.fillRect(b.x - b.w - 4, b.z - b.d - 4, b.w * 2 + 8, b.d * 2 + 8);
         }
-    const ice = c.createLinearGradient(0, world_expansion_layout_js_1.canal.north, 0, world_expansion_layout_js_1.canal.south);
-    ice.addColorStop(0, '#687a8b');
-    ice.addColorStop(.13, '#516a7c');
-    ice.addColorStop(.48, '#6e8d9d');
-    ice.addColorStop(.92, '#4e6878');
-    ice.addColorStop(1, '#748797');
-    c.fillStyle = ice;
-    c.fillRect(x0, world_expansion_layout_js_1.canal.north, x1 - x0, world_expansion_layout_js_1.canal.south - world_expansion_layout_js_1.canal.north);
+    paintCanalIce(c);
     c.save();
     c.beginPath();
-    c.rect(x0, world_expansion_layout_js_1.canal.north, x1 - x0, world_expansion_layout_js_1.canal.south - world_expansion_layout_js_1.canal.north);
+    c.rect(x0, z0, x1 - x0, world_expansion_layout_js_1.canal.north - z0);
+    c.rect(x0, world_expansion_layout_js_1.canal.south, x1 - x0, z1 - world_expansion_layout_js_1.canal.south);
     c.clip();
-    for (let k = 0; k < 530; k++) {
-        let x = x0 + rnd() * (x1 - x0), z = world_expansion_layout_js_1.canal.north + rnd() * (world_expansion_layout_js_1.canal.south - world_expansion_layout_js_1.canal.north);
-        for (let a = 0; a < 4; a++) {
-            const nx = x + 1.2 + rnd() * 2.3, nz = z + (rnd() - .5) * 2.3;
-            stroke(x, z, nx, nz, .045 + rnd() * .055, a % 3 ? '#9ab4c2' : '#506c82');
-            x = nx;
-            z = nz;
-        }
-    }
-    for (let i = 0; i < 1000; i++)
-        fill(x0 + rnd() * (x1 - x0), world_expansion_layout_js_1.canal.north + rnd() * 25, .12 + rnd() * 1.8, .07 + rnd() * .34, 'rgba(227,235,238,.24)');
-    c.restore();
     for (const [extra, col] of [[3.6, '#a9b3bd'], [2.8, '#838c96'], [0, '#36414e']]) {
         for (const r of world_expansion_layout_js_1.expansionRoads) {
             const w = r.width + extra;
@@ -49441,6 +52690,7 @@ function cityGroundAtlas() {
             fill(x - 10, z + j * 1.04, 3, .53, '#bac3be');
             fill(x + j * 1.04, z + 8.8, .53, 3, '#bac3be');
         }
+    c.restore();
     for (const x of [117.2, 120.6]) {
         fill(x - 1.45, -37, 2.9, 61, '#626b75');
         for (let z = -37; z < 23; z += 1.65)
@@ -49506,11 +52756,22 @@ function bridgeDeck(parent, x) {
         for (let i = start; i < start + 2 * (rows.length - 1); i += 2)
             idx.push(i, i + 2, i + 1, i + 1, i + 2, i + 3);
     }
-    const lanes = [[-7.15, -5.37, '#84929d'], [-5.37, -5.22, '#bfc4ba'], [-5.22, 5.22, '#414d59'], [5.22, 5.37, '#bfc4ba'], [5.37, 7.15, '#84929d']];
+    const port = x === 46;
+    const walk = port ? '#6f9295' : '#9a877e', edge = port ? '#b3d1cb' : '#d0a380';
+    const lanes = [[-7.15, -7.01, '#b2c0c7'], [-7.01, -5.37, walk], [-5.37, -5.22, edge], [-5.22, 5.22, '#3c4853'],
+        [5.22, 5.37, edge], [5.37, 7.01, walk], [7.01, 7.15, '#b2c0c7']];
     for (const [left, right, color] of lanes)
         strip(left, right, 54, 93, color);
     for (const [a, b] of [[54.8, 57.05], [62, 64.4], [68.4, 70.9], [74.4, 76.9], [80.6, 83.1], [87.6, 90.1]])
         strip(-.113, .113, a, b, '#d7ceae', .014);
+    for (const z of [63.12, 83.88]) {
+        strip(-7.01, 7.01, z - .095, z + .095, '#293844', .013);
+        strip(-7.01, 7.01, z + .095, z + .14, '#7f939b', .013);
+    }
+    for (let z = 62.25; z < 86; z += 1.2) {
+        strip(-6.76, -5.53, z, z + .045, '#4c5d65', .009);
+        strip(5.53, 6.76, z, z + .045, '#4c5d65', .009);
+    }
     const g = new THREE.BufferGeometry();
     g.setIndex(idx);
     g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
@@ -49704,6 +52965,7 @@ const region_layout_js_1 = require("./region-layout.js");
 const region_wayfinding_js_1 = require("./region-wayfinding.js");
 const region_architecture_js_1 = require("./region-architecture.js");
 const outer_woodland_view_js_1 = require("./outer-woodland-view.js");
+const { addCanalQuays, addCanalBridgeSpan, canalBridgeStyle } = require('./canal-landmarks.js');
 const snow = '#d3dbe1', steel = '#526572', rust = '#986f5f', brass = '#c4a779';
 const floorCount = (f) => f.kind === 'warehouse' ? 1 : f.kind === 'plant' ? 2 : Math.max(1, Math.round(f.h / 3.5));
 function frontage(f) {
@@ -49767,6 +53029,17 @@ function regularBuilding(f, n, b, walls, sign) {
                     b.box(x + u, h + 1.88, az - .18, .10, 1.49, .09, steel);
                 b.piece('box', x, h + 1.70, az + 3.55, w - .76, .19, 7.54, snow, 0, 0, .346);
             }
+            const roadFace = x + w / 2;
+            b.box(roadFace + .045, 1.50, z, .09, 3.0, d - .12, '#794f45');
+            b.box(roadFace + .095, 3.05, z, .13, .18, d - .08, '#ae765e');
+            b.box(roadFace + .055, h - .73, z, .095, .30, d - .09, '#b27c64');
+            for (let i = 0; i < 7; i++) {
+                const pz = z - d * .44 + i * d * .147;
+                b.box(roadFace + .075, h * .50, pz, .16, h - .38, .54, '#8b5a4c');
+                b.box(roadFace + .144, 3.33, pz, .25, .38, .76, '#a9846e');
+            }
+            b.box(roadFace + .09, 4.95, z + d * .24, .17, 1.81, 8.08, '#3b4850');
+            sign('ЛИТЕЙНАЯ № 3', 'ПРОХОДНАЯ · ЛИТЕЙНЫЙ ПРОЕЗД', '#f0d2a0', '#4c4142', roadFace + .183, 4.95, z + d * .24, 7.82, 1.59, Math.PI / 2);
         }
         const cx = x + w * .27, cz = z + d * .27;
         b.cyl(cx, h + 4.85, cz, 1.46, 9.7, '#8a6e68');
@@ -49825,7 +53098,40 @@ function regularBuilding(f, n, b, walls, sign) {
             }
         }
     }
+    if (f.name === 'РЕЧНОЙ ВОКЗАЛ')
+        riverStationFront(f, b, sign);
     b.cyl(x + w / 2 + .08, h / 2, z + d * .40, .12, h - .2, '#667781');
+}
+function riverStationFront(f, b, sign) {
+    const { x, z, w, d, h } = f;
+    const street = z + d * .5, quay = z - d * .5;
+    const enamel = '#356f73', trim = '#b78863', frame = '#304952';
+    b.box(x, 1.64, street + .075, 4.82, 3.28, .14, frame);
+    b.box(x, 3.53, street + .46, 5.19, .17, 1.12, enamel);
+    b.box(x, 3.63, street + .46, 5.24, .065, 1.17, snow);
+    b.lamp(x, 3.429, street + .54, 3.77, .043, .12, '#f4c28e');
+    for (const offset of [-1.68, -.56, .56, 1.68]) {
+        b.box(x + offset, 1.57, street + .15, 1.06, 2.63, .048, Math.abs(offset) < 1 ? '#719b9f' : '#a3b9b4');
+        b.box(x + offset, 2.55, street + .183, 1.06, .068, .045, frame);
+    }
+    for (const offset of [-.163, .163])
+        b.box(x + offset, 1.13, street + .197, .073, .29, .075, trim);
+    for (const side of [-1, 1]) {
+        b.box(x + side * 2.27, 1.65, street + .17, .144, 3.14, .15, enamel);
+        b.box(x + side * 2.43, 2.62, street + .20, .091, .36, .095, trim);
+    }
+    sign('ЗАЛ ОЖИДАНИЯ', 'АВТОБУС · ТАКСИ · КАССЫ', '#e9e2c9', frame, x, 3.07, street + .157, 3.86, .32);
+    b.box(x, 4.62, quay - .071, w - .34, .26, .15, enamel);
+    b.box(x, 4.45, quay - .081, w - .34, .058, .13, trim);
+    b.box(x, 5.76, quay - .081, 9.25, 1.58, .16, frame);
+    sign('РЕЧНОЙ ВОКЗАЛ', 'ЮЖНАЯ НАБЕРЕЖНАЯ', '#f4deaf', frame, x, 5.76, quay - .168, 9.02, 1.37, Math.PI);
+    b.box(x, h + .55, z, 9.9, .88, 3.22, enamel);
+    b.box(x, h + 1.03, z, 10.13, .10, 3.45, snow);
+    for (const side of [-1, 1]) {
+        b.box(x, h + .59, z + side * 1.637, 9.51, .49, .069, frame);
+        for (let cell = -4; cell <= 4; cell++)
+            b.box(x + cell * 1.02, h + .59, z + side * 1.676, .90, .34, .034, cell % 3 ? '#b6ad92' : '#7fa3a7');
+    }
 }
 function coolingTower(parent, b, f, sign) {
     const { x, z, h, w } = f, r = w / 2;
@@ -49906,6 +53212,7 @@ function riverfront(b, parent, sign) {
                 b.box(xx, .86, z, .13, 1.18, .13, steel);
         }
     }
+    addCanalQuays(b, world_expansion_layout_js_1.bankSegments);
     for (const x of world_expansion_layout_js_1.iceSlips) {
         for (const z of [world_expansion_layout_js_1.canal.north, world_expansion_layout_js_1.canal.south]) {
             const side = z === world_expansion_layout_js_1.canal.north ? 1 : -1;
@@ -49924,7 +53231,8 @@ function riverfront(b, parent, sign) {
     }
     sign('КАНАЛ № 2', 'ГЛУБИНА 4,2 М', '#d2dfde', '#435b67', -33, 1.25, 60.75, 2.65, .65, Math.PI);
     for (const [i, bridge] of world_expansion_layout_js_1.bridges.entries()) {
-        const { x, name } = bridge, patina = ['#957064', '#577e80', '#a0694b', '#547f88', '#875947', '#628995'][i] ?? steel;
+        const { x, name } = bridge, style = canalBridgeStyle(x);
+        const patina = style?.body ?? ['#957064', '#577e80', '#a0694b', '#547f88', '#875947', '#628995'][i] ?? steel;
         (0, world_expansion_floor_js_1.bridgeDeck)(parent, x);
         for (const side of [-1, 1]) {
             const sx = x + side * 6.85, runs = (0, world_expansion_layout_js_1.bridgeRailingRuns)(x);
@@ -49932,28 +53240,19 @@ function riverfront(b, parent, sign) {
                 const rz = [start, ...[63, 84].filter(z => z > start && z < end), end];
                 for (let k = 1; k < rz.length; k++) {
                     const a = rz[k - 1], d = rz[k], ya = (0, world_expansion_layout_js_1.bridgeHeight)(x, a), yd = (0, world_expansion_layout_js_1.bridgeHeight)(x, d);
-                    b.beam(sx, ya + .16, a, sx, yd + .16, d, .41, '#6f818b', true);
+                    b.beam(sx, ya + .16, a, sx, yd + .16, d, .41, style?.shadow ?? '#6f818b', true);
                     b.beam(sx, ya + 1.12, a, sx, yd + 1.12, d, .12, patina, true);
                     b.beam(sx, ya + .76, a, sx, yd + .76, d, .075, patina, true);
                 }
                 for (let z = start; z <= end; z += 3) {
                     const h = (0, world_expansion_layout_js_1.bridgeHeight)(x, z) ?? 0;
                     b.box(sx, h + .57, z, .14, 1.16, .14, patina);
-                    b.lamp(sx - side * .079, h + .49, z, .034, .125, .13, side > 0 ? '#deb16f' : '#c6d9d7');
+                    b.lamp(sx - side * .079, h + .49, z, .034, .125, .13, style?.lamp ?? (side > 0 ? '#deb16f' : '#c6d9d7'));
                 }
             }
-            b.box(sx, .60, 73.5, .48, .88, 21, steel);
-            if (i === 1) {
-                const heights = [2.08, 4.5, 5.24, 5.24, 4.5, 2.08];
-                for (let k = 0; k < 5; k++) {
-                    const z = 61.5 + 4.8 * k, end = z + 4.8;
-                    b.beam(sx, heights[k], z, sx, heights[k + 1], end, .25, patina, true);
-                    b.beam(sx, 1.5, z, sx, heights[k + 1], end, .165, '#759596', true);
-                    b.beam(sx, heights[k], z, sx, 1.5, z, .20, patina, true);
-                }
-                for (const z of [64.8, 82.2])
-                    b.lamp(sx, 3.10, z, .17, .23, .19, '#e6bd82');
-            }
+            b.box(sx, .60, 73.5, .48, .88, 21, style?.shadow ?? steel);
+            if (style)
+                addCanalBridgeSpan(b, x, side);
             else if (i === 4) {
                 for (const z of [59.3, 72.8, 86.4]) {
                     b.beam(sx, (0, world_expansion_layout_js_1.bridgeHeight)(x, z) + .26, z, sx, 6.41, z, .34, patina, true);
@@ -49989,20 +53288,20 @@ function riverfront(b, parent, sign) {
                 for (const z of [62, 73.5, 85])
                     b.lamp(sx, 2.32, z, .23, .13, .48, i === 2 ? '#dbb875' : '#b7ddd4');
             }
-            else {
-                for (const z of [63, 84]) {
-                    b.box(sx, .42, z, 1.19, 2.15, 1.49, '#758794');
-                    b.box(sx, 1.61, z, 1.40, .26, 1.70, snow);
-                }
-            }
         }
         if (i === 4)
             for (const z of [59.3, 72.8, 86.4])
                 b.beam(x - 6.85, 6.41, z, x + 6.85, 6.41, z, .26, patina, true);
         const xsign = x + 8.5;
         b.box(xsign, .85, 57, .11, 1.7, .13, steel);
-        b.box(xsign, 1.87, 57, 3.31, .94, .12, '#405864');
-        sign(name.toUpperCase(), 'ШЛЮЗОВОЙ КАНАЛ', '#c7e7dc', '#38525c', xsign, 1.88, 56.92, 3.19, .83, Math.PI);
+        b.box(xsign, 1.87, 57, 3.31, .94, .12, style?.body ?? '#405864');
+        sign(name.toUpperCase(), 'ШЛЮЗОВОЙ КАНАЛ', style?.lamp ?? '#c7e7dc', style?.shadow ?? '#38525c', xsign, 1.88, 56.92, 3.19, .83, Math.PI);
+        if (style) {
+            const sx = x - 6.85, z = 90.25;
+            const height = (0, world_expansion_layout_js_1.bridgeHeight)(x, z) + .94;
+            b.box(sx, height, z, .14, .45, 2.5, style.body);
+            sign(name.toUpperCase(), '', style.lamp, style.shadow, sx + .074, height, z, 2.42, .35, Math.PI / 2);
+        }
     }
 }
 function freightTerminal(b, sign) {
@@ -50110,7 +53409,7 @@ function addCityExpansion(parent, b, walls, sign) {
     });
     const cullSchool = require("./school-exterior.js").addSchoolExterior(parent);
     const cullArchitecture = (0, region_architecture_js_1.addRegionalArchitecture)(parent), cullWoodlands = (0, outer_woodland_view_js_1.addOuterWoodlands)(parent);
-    return (camera) => { cullArchitecture(camera); cullWoodlands(camera); cullSchool(camera); };
+    return (camera, quality, daylight) => { cullArchitecture(camera, quality, daylight); cullWoodlands(camera); cullSchool(camera); };
 }
 
 },
@@ -51453,7 +54752,7 @@ const { neighborhoodKiosk, plantShelf } = require('./world-life-neighbor-layout.
 const dispatch = { x: -99.5, z: 38.1 };
 const stops = [
     { x: 10.5, z: -38.25, name: 'Дежурный депо', role: 'dispatcher', style: 0, line: 'Семён наливает чай в крышку термоса и возвращается к пульту. На Портовой сегодня проверяют насосы до утра.' },
-    { x: 42, z: 21.45, name: 'Пост у «Спектра»', role: 'resident', style: 12, line: 'Дежурная устраивает кружку на подоконнике. В это время у задних ворот обычно разгружают последние коробки.' },
+    { x: 42, z: 21.45, name: 'Пост у «Спектра»', uniform: 'security', role: 'resident', style: 12, line: 'Дежурная устраивает кружку на подоконнике. В это время у задних ворот обычно разгружают последние коробки.' },
     { x: 137, z: 122.2, name: 'Портовая смена', role: 'mechanic', style: 0, line: 'Мастер зовёт напарника с эстакады. Термос оставляют на ночь рядом с журналом насосной.' }
 ];
 const plants = [
@@ -51537,7 +54836,7 @@ function deliveryPoint(scene, point, i) {
             return;
         const nearby = c.zone === 'street' && (active || served) && isNear(c, point, 32);
         if (nearby && !actor) {
-            actor = createPerson(point.role, point.style);
+            actor = createPerson(point.role, point.style, point.uniform);
             actor.root.position.set(.55, 0, -.71);
             actor.root.rotation.y = Math.PI;
             group.add(actor.root);
@@ -52088,7 +55387,7 @@ function greenhouse(parent) {
         crates.visible = dispatch;
         crates.scale.x = 1 - progress * .30;
         if (dispatch && !porter) {
-            porter = createPerson('resident', 8);
+            porter = createPerson('resident', 8, 'freight');
             van = createVehicle('van', '#899775');
             van.root.name = 'Фургон утренней развозки';
             van.root.rotation.y = Math.PI / 2;
@@ -52782,7 +56081,7 @@ exports.serviceStart = exports.departureTime + 5 + (platform - approachMetres - 
 const worksMetres = 92;
 const worksRail = railAt(worksMetres);
 exports.serviceCycle = 6 * (dwell + journey);
-exports.marketShelter = { x: 13.8, z: 22 };
+exports.marketShelter = { x: 13.8, z: 22, clearHeight: 2.725 };
 exports.tramStops = {
     depot: { x: 7.58, z: -36.50, title: 'Трамвайное депо', board: { x: 8.92, y: 2.08, z: -34.72 } },
     works: { x: worksRail.x + 3.5, z: worksRail.z + 3.1, title: 'Мастерские',
@@ -53658,15 +56957,36 @@ function facade(cols, rows, seed, routeFace = false, stairCol = -1) {
                         fill(13 + i * 7, 36 + rnd() * 4, 1.6, 2, 'rgba(227,193,144,.43)');
             }
             c.restore();
+            const replacement = (x * 11 + y * 3 + seed) % 7 === 0;
+            const timber = (x * 3 + y + seed) % 4 === 0;
             const mull = slim < .4 ? 29 : 34;
-            fill(mull, 17, 2.25, 31, lit ? '#6e695e' : '#485762');
-            fill(mull + .6, 18, .65, 28, 'rgba(196,198,181,.73)');
+            const frame = replacement ? '#b2b8ad' : timber ? '#82715a' : lit ? '#6e695e' : '#485762';
+            if (!replacement || x % 2) {
+                fill(mull, 17, replacement ? 3.1 : 2.25, 31, frame);
+                fill(mull + .6, 18, .65, 28, 'rgba(196,198,181,.73)');
+            }
+            for (const edge of [10, 52])
+                fill(edge, 17, replacement ? 2.1 : 1.1, 30, frame);
+            if (lit && (x + y * 3 + seed) % 6 === 0) {
+                const fog = c.createLinearGradient(0, 29, 0, 47);
+                fog.addColorStop(0, 'rgba(202,213,206,0)');
+                fog.addColorStop(1, 'rgba(202,213,206,.54)');
+                c.fillStyle = fog;
+                c.fillRect(12, 29, 39, 18);
+                for (let drop = 0; drop < 6; drop++)
+                    fill(13 + drop * 6.2, 42 - (drop % 3), .8, 2.6, 'rgba(240,233,211,.5)');
+            }
             if (amber > .51) {
                 fill(11, 27, 41, 1.4, lit ? '#7e7363' : '#3a4c5a');
                 fill(11, 27.9, 41, .45, 'rgba(173,183,176,.66)');
             }
             fill(8, 48, 47, 2.4, '#c5c7be');
             fill(8, 50.5, 47, 1.2, '#515e6d');
+            if ((x + seed + y * 5) % 3 === 0) {
+                const drift = 16 + (x * 3 + y) % 18;
+                fill(9, 47.5, drift, 1.4, '#d3dad8');
+                fill(10, 46.7, drift * .65, 1, '#dae1de');
+            }
             if (lit) {
                 const cast = c.createRadialGradient(31, 51, 1, 31, 51, 12);
                 cast.addColorStop(0, 'rgba(240,184,121,.13)');
@@ -54075,7 +57395,7 @@ function addTram(scene, b) {
     car.box(0, 5.33, 1.6, 1.36, .08, .13, '#53616c');
     car.flush();
     panels.flush();
-    let lastActive = false;
+    let lastActive = false, drivingBack = false;
     return {
         setCabin(inside) { exterior.visible = !inside; interior.group.visible = inside; },
         getPosition() { return vehicle.position; },
@@ -54089,7 +57409,9 @@ function addTram(scene, b) {
                 lastActive = active;
             }
             switchBlade.rotation.y = (Math.max(0, Math.min(1, seconds * 2.4)) - 1) * .12;
-            interior.update(pose.doors,pose.line);
+            if (pose.phase === 'returning' || pose.phase === 'finished') drivingBack = true;
+            else if (pose.phase === 'approaching') drivingBack = false;
+            interior.update(pose.doors,pose.line,seconds,drivingBack,pose.speed);
             direction(pose.phase === 'returning' || pose.phase === 'finished');
             for (const door of doors)
                 door.panel.position.z = door.z + pose.doors * door.sign * .40;
@@ -54223,6 +57545,28 @@ function createWorld(scene) {
         }
         b.box(x, h - .14, z, w + .26, .29, d + .26, '#54636e');
         b.box(x, h + .06, z, w + .28, .17, d + .28, snow);
+        if ([17,19,32].includes(id)) {
+            const ax=x-w*.19, az=z-d*.14, length=w*.38;
+            b.box(ax,h+.54,az,length,.91,2.91,'#80857c');
+            for(const sx of [-.26,.26]) {
+                b.box(ax+sx*length,h+.52,az+1.47,.72,.42,.032,'#525e5d');
+                for(const dy of [-.10,0,.10]) b.box(ax+sx*length,h+.52+dy,az+1.50,.63,.035,.034,'#8b8f82');
+            }
+            b.box(ax,h+1.03,az,length+.20,.105,3.13,id===17?'#81776a':'#818f8e');
+            for(let offset=-length*.45;offset<length*.5;offset+=1.16)
+                b.box(ax+offset,h+1.09,az,.035,.036,3.08,id===17?'#9e927b':'#b2bdb6');
+        }
+        for (const end of [-1, 1]) {
+            const ex = x + end * (w / 2 - .07);
+            b.box(ex, h + .19, z, .19, .22, d + .24, id % 3 === 0 ? '#858782' : '#667776');
+            b.box(ex, h + .32, z, .245, .047, d + .28, '#c3cac6');
+            b.box(ex - end * .16, h + .157, z, .16, .046, d + .06, '#8c9693');
+            for(const depth of [-1,1]) {
+                const corner=z+depth*(d*.5-.040);
+                b.box(x+end*w*.5,h*.5,corner,.073,h-.30,.090,'#747b77');
+                b.box(x+end*(w*.5-.043),h*.5,z+depth*d*.5,.060,h-.30,.049,'#b0b2a9');
+            }
+        }
         b.box(x + w * .18, h + .65, z, Math.min(w * .42, 7), 1.17, 3.3, '#777e82');
         b.box(x + w * .18, h + 1.28, z, Math.min(w * .42, 7) + .20, .16, 3.5, snow);
         b.box(x - w * .28, h + .38, z - 2, 1.3, .76, 1.4, '#50616d');
@@ -54234,15 +57578,22 @@ function createWorld(scene) {
         for (let n = 1; n < floors; n++) {
             const y = (n + .1) * (h - .5) / floors;
             for (const j of (id % 3 === 0 ? [-.26, .26] : [.24])) {
-                const bx = x + w * j, bz = z + d / 2 + .35;
+                const bay=w/frontCols, col=Math.floor((j+.5)*frontCols);
+                const bx=x-w*.5+(col+.5)*bay, bz=z+d/2+.35, span=Math.min(2.54,bay*.86);
                 if (courtyard && Math.abs(bx - stairX) < 1.24 + w / frontCols * .36)
                     continue;
-                b.box(bx, y, bz, 2.43, .20, .92, '#88939c');
-                b.box(bx, y + .53, bz + .38, 2.40, .77, .11, n % 3 === 0 ? '#697e89' : '#8d959a');
+                b.box(bx, y, bz, span, .20, .92, '#88939c');
+                b.box(bx, y + .53, bz + .38, span-.03, .77, .11, n % 3 === 0 ? '#697e89' : '#8d959a');
                 for (const k of [-1, 1])
-                    b.box(bx + k * 1.12, y + .52, bz, .11, .73, .75, '#7d8991');
-                b.box(bx, y + .95, bz + .38, 2.46, .07, .14, snow);
-                if ((n + id) % 3 === 1) {
+                    b.box(bx + k*(span*.5-.07), y + .52, bz, .11, .73, .75, '#7d8991');
+                b.box(bx, y + .95, bz + .38, span+.03, .07, .14, snow);
+                if(id===19 || id===32) {
+                    const storey=(h-.5)/floors;
+                    for(const edge of [-1,1])
+                        b.box(bx+edge*(span*.5+.13),y+storey*.5,bz+.10,.34,storey,.96,'#89908c');
+                    b.box(bx,y+storey-.02,bz+.09,span+.54,.18,.98,'#939b94');
+                    b.box(bx,y+1.65,bz-.296,span-.13,1.10,.08,'#667770');
+                } else if ((n + id) % 3 === 1) {
                     b.box(bx, y + 1.67, bz + .37, 2.26, 1.36, .055, '#91a2a1');
                     for (const v of [-1.12, -.35, .36, 1.12])
                         b.box(bx + v, y + 1.64, bz + .415, .051, 1.40, .075, '#ded8bd');
@@ -54271,11 +57622,32 @@ function createWorld(scene) {
                 b.box(cx, 2.21, front + .18, width * .92, .10, .24, '#626d71');
                 b.box(cx, .99, front + .21, width * .91, .11, .26, finish.sill);
                 b.box(cx, 1.58, front + .213, .044, 1.14, .026, '#869092');
+                if (id % 3 === 1 && i % 2 === 0) {
+                    for (let k = -2; k <= 2; k++)
+                        b.box(cx + k * width * .135, 1.59, front + .252, .028, 1.16, .029, '#525d5e');
+                    for (const dy of [-.37, .37])
+                        b.box(cx, 1.59 + dy, front + .269, width * .77, .031, .024, '#64706d');
+                }
             }
             b.box(x, 2.86, front + .108, w - .32, .15, .24, finish.stone);
             b.box(x, 2.75, front + .108, w - .36, .061, .22, '#535e62');
         }
         if (id === 23) {
+            const { frontWindows, houseUpper, houseEntry } = require('./house-layout.js');
+            for (const window of frontWindows) {
+                const x = houseEntry.x + window.x + .85, y = houseUpper + 1.89, glass = front + .085;
+                b.box(x,y,glass,window.w+.17,1.76,.12,'#68766f');
+                b.box(x,y,glass+.079,window.w,1.60,.032,'#719095');
+                windows.place('apartment-seven',()=>world_textures_js_1.occupiedPane('amber'),x,y,glass+.106,window.w,1.60,0);
+                for (const side of [-1,1]) {
+                    const cx = x+side*(window.w*.5-.12);
+                    b.box(cx,y,glass+.118,.24,1.59,.026,'#ab9d85');
+                    for (const offset of [-.069,.033])
+                        b.box(cx+offset,y,glass+.137,.024,1.58,.023,'#c2b499');
+                }
+                b.box(x,y,glass+.15,.057,1.61,.044,'#d8d1bd');
+                b.box(x,y+.45,glass+.15,window.w,.054,.043,'#d8d1bd');
+            }
             for (const side of [-1, 1]) {
                 const tileX = ex + side * 1.25;
                 b.box(tileX, 1.25, front + .094, .91, 2.50, .15, '#617581');
@@ -54342,6 +57714,9 @@ function createWorld(scene) {
     windowLayer.visible = false;
     for (const pane of windowLayer.children) {
         pane.material.transparent = true;
+        pane.material.polygonOffset = true;
+        pane.material.polygonOffsetFactor = -1;
+        pane.material.polygonOffsetUnits = -1;
         pane.material.depthWrite = false;
     }
     const entryLights = (0, winter_effects_js_1.streetEntranceLights)(district, litEntries);
@@ -54349,6 +57724,19 @@ function createWorld(scene) {
     b.box(-19.56, 6.18, 10, 4.35, .17, 7.16, snow);
     for (const sx of [-21.6, -17.5])
         b.box(sx, 2.23, 10, .85, 4.46, 7, '#727b86');
+    // Segmental vault above the walkable steps in the courtyard passage.
+    const archX = -19.55, archRadius = 1.68, spring = 2.94;
+    for (let i = 0; i < 16; i++) {
+        const angle = (i + .5) * Math.PI / 16;
+        const x = archX + archRadius * Math.cos(angle), y = spring + 1.17 * Math.sin(angle);
+        const tilt = Math.atan2(1.17 * Math.cos(angle), -archRadius * Math.sin(angle));
+        const width = Math.hypot(archRadius * Math.sin(angle), 1.17 * Math.cos(angle)) * Math.PI / 16;
+        b.piece('box', x, y, 10, width + .015, .19, 6.99, '#778086', 0, tilt);
+        if (y < 4.09)
+            b.box(x, (y + 4.13) / 2, 10, Math.max(.06, width * Math.abs(Math.cos(tilt))), 4.14 - y, 6.98, '#7e8587');
+        for (const z of [6.47, 13.53])
+            b.piece('box', x, y + .01, z, width - .012, .26, .105, i % 3 ? '#959794' : '#a2a09a', 0, tilt);
+    }
     for (let i = 0; i < world_layout_js_1.steps.count; i++) {
         const h = (i + 1) * world_layout_js_1.steps.rise, near = world_layout_js_1.steps.z1 + i * world_layout_js_1.steps.tread, far = world_layout_js_1.steps.z2 - i * world_layout_js_1.steps.tread;
         for (const [edge, side] of [[near, 1], [far, -1]]) {
@@ -54372,6 +57760,7 @@ function createWorld(scene) {
     }
     b.lamp(-19.56, 3.99, 10, 1.48, .09, .20, '#ffe2a4');
     sign('ДВОР 24', 'ПЕШЕХОДНЫЙ ПРОХОД', '#d6d5b3', '#445963', -19.58, 5.12, 13.53, 3.45, .92);
+    sign('К КАНАЛУ','ПРОХОД МЕЖДУ ДОМАМИ','#ded9bc','#576a64',-19.55,4.71,6.44,2.16,.39,Math.PI);
     bench(-28, 17.1);
     bench(-6, 17.2);
     bench(-16, -17, Math.PI);
@@ -54637,7 +58026,7 @@ function createWorld(scene) {
     b.box(sx, 1.25, sz - 1.1, 4.75, 2.31, .13, '#647984');
     for (const dx of [-2.46, 2.46])
         b.box(sx + dx, 1.38, sz, .13, 2.77, 2.27, '#708692');
-    b.box(sx, 2.82, sz, 5.37, .19, 2.58, '#71828a');
+    b.box(sx, world_street_js_1.stop.clearHeight + .095, sz, 5.37, .19, 2.58, '#71828a');
     b.box(sx, 2.95, sz, 5.41, .10, 2.61, snow);
     b.box(sx + .59, 2.28, sz - 1.0, 3.24, .87, .12, dark);
     sign('ТЕПЛО', 'ПОДОГРЕВ СИДЕНЬЯ', '#e9b88a', '#405157', sx - 1.66, 1.45, sz - .99, .83, .41);
@@ -54703,15 +58092,36 @@ function createWorld(scene) {
         };
     }
     labels.flush();
-    return { setTramCabin: tram.setCabin, setHouseDoor(open) { accessibleDoor.update(open); spill(open); }, cull(camera) { visibility.update(camera); cullRegion(camera); cullStreetDetail(camera); }, isBlocked: world_layout_js_1.isBlocked, groundHeight: world_layout_js_1.groundHeight, surfaceAt: world_layout_js_1.surfaceAt, signalGreen: world_layout_js_1.signalGreen, districtAt: world_layout_js_1.districtAt, obstacles: world_layout_js_1.obstacles, bounds: world_layout_js_1.bounds, getTramPosition: tram.getPosition, getStreetState: devices.state, getFixtureState: fixtureView.state,
+    let regionalDaylight = 1;
+    let stallholder, previousMarketTime;
+    const cornerStall = world_layout_js_1.buildings.booth3;
+    return { setTramCabin: tram.setCabin, setHouseDoor(open) { accessibleDoor.update(open); spill(open); }, cull(camera, quality) { visibility.update(camera); cullRegion(camera, quality, regionalDaylight); cullStreetDetail(camera); }, isBlocked: world_layout_js_1.isBlocked, groundHeight: world_layout_js_1.groundHeight, surfaceAt: world_layout_js_1.surfaceAt, signalGreen: world_layout_js_1.signalGreen, districtAt: world_layout_js_1.districtAt, obstacles: world_layout_js_1.obstacles, bounds: world_layout_js_1.bounds, getTramPosition: tram.getPosition, getStreetState: devices.state, getFixtureState: fixtureView.state,
         update(t, tramTime, subject, broken = fixtures_js_1.intact, power = 'normal', daylight = 0, calendar = districtCalendarMinutes(t), wet = .65) {
+            regionalDaylight = daylight;
             dawnTint.value = Math.max(0,1-Math.abs(calendar%1440/60-7.35)/1.3);
             const rail = tram.update(tramTime);
             poweredMarket.visible = power === 'normal' && marketOpen(calendar);
+            const atCounter = subject && marketOpen(calendar) && Math.hypot(subject.x-cornerStall.x,subject.z-cornerStall.z) < 27;
+            if (atCounter) {
+                if (!stallholder) {
+                    stallholder = require('./model-people.js').createPerson('resident',9);
+                    stallholder.root.name = 'Продавец у прилавка связи';
+                    stallholder.root.userData.dynamicScenery = true;
+                    stallholder.root.position.set(cornerStall.x-.63,0,cornerStall.z+cornerStall.d*.5+1.41);
+                    district.add(stallholder.root);
+                }
+                const scale = stallholder.root.scale.y, sweep = Math.sin(t*.92);
+                stallholder.update(Math.max(.001,Math.min(.1,t-(previousMarketTime??t-.016))),0,false,{
+                    workLean:.25, handRootTargets:[[-.18,1.385/scale,-.38/scale],[(.14+.09*sweep)/scale,1.385/scale,-.38/scale]],
+                    cold:true, wetness:wet, ground:world_layout_js_1.groundHeight
+                });
+            }
+            if (stallholder) stallholder.root.visible = !!atCounter;
+            previousMarketTime = t;
             spektrLight(daylight);
             blackoutProps(power, t);
             fixtureView.update(t, broken, subject, power, daylight, wet);
-            entryLights(daylight, power);
+            entryLights(daylight, power, wet);
             const dusk = THREE.MathUtils.smoothstep(1 - daylight, .18, .82);
             windowLayer.visible = dusk > .012;
             if (windowLayer.visible)

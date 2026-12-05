@@ -9,6 +9,7 @@ function rearEquipment(kind) {
     if (kind === 'towtruck' || kind === 'utility')
         return (_paint) => ({ root: new T.Group(), update(_dt, _time, _e) { } });
     const s = vehicle_cabin_js_1.specs[kind], van = kind === 'van', hatch = kind === 'hatch', pickup = kind === 'pickup', suv = kind === 'suv', x = s.w * .92, r = s.rear, h = s.belt;
+    const liftgate = hatch || kind === 'wagon';
     const deck = (0, vehicle_cabin_js_1.rearDeckStart)(kind), bin = new model_geometry_js_1.Batch(), lid = new model_geometry_js_1.Batch(), liner = new model_geometry_js_1.Batch(), otherDoor = new model_geometry_js_1.Batch();
     const depth = r - deck - .10;
     let hatchGlass;
@@ -18,7 +19,7 @@ function rearEquipment(kind) {
     if (van) {
         for (const side of [-1, 1]) {
             const panel = side * s.w * .881;
-            const back = r - .154, start = deck + .19, center = (start + back) * .5;
+            const back = r - .154, start = side > 0 ? 1.22 : deck + .19, center = (start + back) * .5;
             bin.box(panel, 1.583, center, .032, .937, back - start, '#947a58');
             for (let i = 0; i < 8; i++) {
                 const y = 1.15 + i * .116, off = side * (Math.abs(panel) - .025);
@@ -34,15 +35,32 @@ function rearEquipment(kind) {
             const b = side < 0 ? liner : otherDoor, dx = -side * x * .50;
             b.box(dx, .24, 0, x * .985, 1.09, .057, '#43575a');
             b.box(dx, .25, .034, x * .92, .995, .018, '#b6c0ae');
+            for (const dy of [-.10,.007,.32])
+                b.rod([dx-side*.37,dy,.048],[dx-side*.308,dy+.032,.048],.0028,'#818780',true);
             b.box(dx, .43, .047, x * .80, .44, .014, '#33474c');
             b.box(dx, .43, .056, x * .75, .40, .010, '#526c71');
+            for (const offset of [-.24,0,.24])
+                b.box(dx+offset,.43,.068,.014,.408,.016,'#3c4948');
+            for (const y of [.32,.53])
+                b.box(dx,y,.076,x*.75,.014,.014,'#435150');
             b.box(-side * x * .85, .10, .073, .078, .17, .050, '#26323a');
             for (const y of [-.12, .61])
                 b.box(-side * .063, y, .023, .12, .06, .079, '#39484d');
+            const lockX = -side * x * .79;
+            b.rod([lockX, -.21, .067], [lockX, .715, .067], .012, '#94978b');
+            for (const y of [-.18, .29, .68])
+                b.box(lockX, y, .074, .054, .042, .032, '#7d7464');
+            b.rod([lockX, .024, .085], [lockX + side * .15, .042, .085], .013, '#69716b', true);
+            for (const y of [-.12, .61])
+                b.box(-side * .066, y - .017, .068, .032, .025, .016, '#92745b');
+            for (const edge of [-.47, .47])
+                b.box(dx + x * edge, .24, .046, .017, 1.05, .011, '#384442');
+            for (const y of [-.281, .76])
+                b.box(dx, y, .046, x * .94, .015, .011, '#384442');
         }
     }
-    else if (hatch) {
-        const window = new model_geometry_js_1.Batch(), slopeZ = s.d + .145 - s.c, slopeY = h - s.roof;
+    else if (liftgate) {
+        const window = new model_geometry_js_1.Batch(), slopeZ = s.d + (hatch ? .145 : 0) - s.c, slopeY = h - s.roof;
         const top = (0, vehicle_cabin_js_1.roofWidth)(kind) * .98, bottom = s.w * .935;
         const point = (u, t) => [u * (top + (bottom - top) * t), slopeY * t, slopeZ * t];
         const band = (mesh, u0, u1, t0, t1, color) =>
@@ -63,7 +81,6 @@ function rearEquipment(kind) {
         hatchGlass.add(lines);
         lid.quad(point(-1, 1), point(1, 1), [s.w * .78, slopeY - .048, r - s.c], [-s.w * .78, slopeY - .048, r - s.c], '#ffffff', [0, 1, .1]);
         liner.box(0, -.008, .043, top * 1.78, .032, .105, '#43494a');
-        liner.rod(point(-.53, .78), point(.18, .76), .012, '#354144', true);
     }
     else if (pickup) {
         lid.box(0, .225, 0, s.w * 1.68, .439, .093, '#ffffff');
@@ -89,12 +106,39 @@ function rearEquipment(kind) {
             // Folded rear edge follows the boot hinge through its whole travel.
             lid.quad([-s.w * .72, -.06, len], [s.w * .72, -.06, len], [s.w * .72, -.108, len], [-s.w * .72, -.108, len], '#ffffff', [0, 0, 1]);
             liner.box(0, -.036, len * .90, s.w * 1.30, .026, .067, '#92a0a2');
+            liner.box(0, -.085, len + .006, .209, .037, .030, '#41494b');
+            liner.box(0, -.075, len + .024, .149, .014, .012, '#b5bdaf');
+            liner.add(model_geometry_js_1.tube, [.138, -.083, len + .012], [.024,.011,.024], '#9ba59c', [Math.PI / 2,0,0]);
+            (0,model_geometry_js_1.stencil)(liner,'ВЕКТОР',[.43,-.082,len+.006],.0063,'#afafa1',1);
+            for(const side of [-1,1])
+                liner.rod([side*.014,-.071,len+.005],[0,-.094,len+.009],.004,'#c6c3aa',true);
         }
+        for(const side of [-1,1])
+            liner.rod([side*s.w*.882,.001,.006],[side*s.w*.852,-.022,len*.81],.0065,'#4c5352',true);
         liner.box(0, -.046, len * .47, s.w * 1.55, .043, len * .87, '#39454b');
         liner.box(0, -.063, len * .86, .18, .034, .080, '#788382');
     }
     const tools = new model_geometry_js_1.Batch(), crate = new model_geometry_js_1.Batch(), device = new model_geometry_js_1.Batch();
+    for (const side of [-1,1]) {
+        const at=side*s.w*.71;
+        bin.add(model_geometry_js_1.tube,[at,van?1.081:.664,r-.108],[.044,.028,.044],'#303b39');
+    }
     tools.box(0, .083, 0, .54, .154, .285, '#a37444');
+    if (van) {
+        // Fasten stores in the service load next to the tool chest.
+        tools.box(.46, .17, -.11, .19, .32, .27, '#868873');
+        tools.box(.46, .344, -.14, .13, .035, .077, '#535e55');
+        tools.box(.46, .172, -.11, .199, .046, .276, '#605a47');
+        const spool = [-.48,.199,-.14];
+        tools.add(model_geometry_js_1.tube,spool,[.251,.19,.251],'#3c484a',[0,0,Math.PI/2]);
+        for (const side of [-1,1])
+            tools.add(model_geometry_js_1.tube,[spool[0]+side*.10,spool[1],spool[2]],[.34,.024,.34],'#9c805e',[0,0,Math.PI/2]);
+        for (let i=0;i<5;i++)
+            tools.add(model_geometry_js_1.ring,[spool[0]-.078+i*.036,spool[1],spool[2]],[.129,.129,.052],'#424d4b',[0,Math.PI/2,0]);
+        tools.box(0,.047,.24,.49,.075,.073,'#ae6247');
+        for (const x of [-.16,.16])
+            tools.box(x,.048,.24,.038,.081,.079,'#524b40');
+    }
     tools.rod([-.11, .205, 0], [.11, .205, 0], .018, '#37474a', true);
     for (const xx of [-.105, .105])
         tools.rod([xx, .159, 0], [xx, .205, 0], .018, '#37474a', true);
@@ -110,6 +154,15 @@ function rearEquipment(kind) {
     blades.rod([0, 0, 0], [.24, .053, 0], .009, '#313d40');
     blades.rod([.08, .054, 0], [.43, .054, 0], .012, '#242e35', true);
     const binM = bin.mesh(), lidM = lid.mesh(), linerM = liner.mesh(), otherM = otherDoor.mesh(), cargo = [tools.mesh(), crate.mesh(), device.mesh()], wiper = blades.mesh();
+    const frost = new model_geometry_js_1.Batch();
+    if (hatch || kind === 'wagon') {
+        for (let i = 0; i < 6; i++)
+            frost.box(.10 + i * .064, .061, .006, .053, .013 + .003 * (i % 3), .018, '#cfdbda');
+    }
+    const frozenBlade = hatch || kind === 'wagon' ? frost.mesh() : null;
+    const linkBatch = new model_geometry_js_1.Batch();
+    if (van) linkBatch.box(0,0,0,.025,.014,1,'#555c51');
+    const linkTemplate=van?linkBatch.mesh():null;
     return (paint) => {
         const root = new T.Group(), left = new T.Group(), right = new T.Group(), cargoRoot = new T.Group();
         left.name = van ? 'rear-left-door' : pickup ? 'tailgate' : 'boot-lid';
@@ -122,20 +175,57 @@ function rearEquipment(kind) {
         if (van)
             right.add(otherM.clone());
         left.position.set(van ? -x : suv ? x : 0, van ? h + .27 : pickup ? .746 : suv ? h - .185 : h, van || pickup ? r : suv ? r - .08 : deck);
-        if (hatch)
+        if (liftgate)
             left.position.set(0, s.roof, s.c);
         right.position.set(x, h + .27, r);
         const items = cargo.map(c => c.clone());
         cargoRoot.add(...items);
         cargoRoot.position.set(0, van ? 1.075 : pickup ? .78 : .657, van ? r - .50 : (deck + r) * .5);
-        root.add(binM.clone(), left, right, cargoRoot);
+        const binFloor = binM.clone();
+        binFloor.name='cargo-compartment-liner';
+        binFloor.visible=van||pickup||liftgate||suv;
+        root.add(binFloor, left, right, cargoRoot);
+        const limiters=[];
+        if(van) for (const side of [-1,1]) {
+            const link=linkTemplate.clone();
+            link.name='rear-door-check-strap';
+            link.visible=false;
+            root.add(link);
+            limiters.push({link,side});
+        }
         const wipers = [-.53, .13].map(px => { const pivot = new T.Group(); pivot.name = 'windscreen-wiper'; pivot.position.set(px, s.belt + .021, s.a - .024); pivot.rotation.x = Math.atan2(s.b - s.a, s.roof - s.belt); pivot.add(wiper.clone()); root.add(pivot); return pivot; });
-        let opening = 0;
-        return { root, update(dt, time, e) {
+        let rearWiper, bladeIce;
+        if (frozenBlade) {
+            const zBottom = s.d + (hatch ? .145 : 0), down = h - s.roof, run = zBottom - s.c;
+            const mount = new T.Group();
+            mount.position.set(-.22, down * .83 + .012, run * .83 + .024);
+            mount.rotation.x = Math.atan2(-run, -down);
+            rearWiper = wiper.clone();
+            rearWiper.name = 'rear-window-wiper';
+            rearWiper.scale.setScalar(1.22);
+            bladeIce = frozenBlade.clone();
+            bladeIce.name = 'rear-wiper-ice';
+            bladeIce.visible = false;
+            rearWiper.add(bladeIce);
+            mount.add(rearWiper);
+            left.add(mount);
+        }
+        let opening = 0, rearSweep = 0, ice = 0;
+        return { root, update(dt, time, e, snow = 0) {
                 opening += ((e?.boot ? 1 : 0) - opening) * (1 - Math.exp(-dt * 8));
+                binFloor.visible=van||pickup||liftgate||suv||opening>.018;
                 if (van) {
                     left.rotation.y = -opening * 1.66;
                     right.rotation.y = opening * 1.66;
+                    for (const {link,side} of limiters) {
+                        const yaw=side*opening*1.66, dx=-side*.25;
+                        const anchorX=side*(x-.07), anchorZ=r-.19;
+                        const tipX=side*x+dx*Math.cos(yaw)-.045*Math.sin(yaw), tipZ=r-dx*Math.sin(yaw)-.045*Math.cos(yaw);
+                        link.visible=opening>.04;
+                        link.position.set((anchorX+tipX)/2,h+.046,(anchorZ+tipZ)/2);
+                        link.rotation.y=Math.atan2(tipX-anchorX,tipZ-anchorZ);
+                        link.scale.z=Math.hypot(tipX-anchorX,tipZ-anchorZ);
+                    }
                 }
                 else if (suv)
                     left.rotation.y = opening * 1.25;
@@ -144,6 +234,16 @@ function rearEquipment(kind) {
                 items.forEach((m, i) => m.visible = e?.cargo === (i === 0 ? 'tools' : i === 1 ? 'crate' : 'calibrator'));
                 for (const m of wipers)
                     m.rotation.z = e?.wipers ? .02 + (1 - Math.cos(time * 5.6)) * .54 : .02;
+                if (rearWiper) {
+                    if (e?.wipers || rearSweep > 0) {
+                        rearSweep += dt * 3.6;
+                        if (rearSweep >= Math.PI * 2) rearSweep = e?.wipers ? rearSweep % (Math.PI * 2) : 0;
+                    }
+                    rearWiper.rotation.z = .04 + (1 - Math.cos(rearSweep)) * .92;
+                    ice = T.MathUtils.damp(ice, e?.wipers ? 0 : snow, e?.wipers ? 2.2 : .12, dt);
+                    bladeIce.visible = ice > .16;
+                    if (bladeIce.visible) bladeIce.scale.y = Math.min(1, ice * 2);
+                }
             } };
     };
 }

@@ -248,6 +248,20 @@ function createCampus(scene) {
         if(d.kind==='entry'){
             b.box(d.x,fy+1.20,d.z,alongX?w-.18:.10,2.41,alongX?.10:w-.18,'#759097');
             b.box(d.x,fy+1.22,d.z,alongX?.07:.14,2.42,alongX?.14:.07,'#4e6063');
+        } else if (room?.kind === 'room') {
+            // The leaf stays open against the jamb. The vision panel is an actual opening.
+            const edge = w / 2 - .054, reach = Math.min(1.0, w - .16);
+            const leaf = (at, y, span, height, depth, tint) =>
+                b.box(d.x + ux * edge + nx * roomSide * at, fy + y, d.z + uz * edge + nz * roomSide * at,
+                    alongX ? depth : span, height, alongX ? span : depth, tint);
+            leaf(reach / 2, .65, reach, 1.28, .057, wing.base);
+            leaf(reach / 2, 2.22, reach, .49, .057, wing.base);
+            for (const at of [reach * .09, reach * .91]) leaf(at, 1.63, reach * .18, .70, .057, wing.base);
+            leaf(reach / 2, 1.62, reach * .64, .032, .062, wing.ink);
+            leaf(reach * .85, 1.03, .13, .038, .135, '#7b8177');
+            for (const k of [-1, 1])
+                b.box(d.x + ux * k * w / 2 + tx * .085, fy + .66, d.z + uz * k * w / 2 + tz * .085,
+                    alongX ? .075 : .064, 1.30, alongX ? .064 : .075, wing.accent);
         }
     }
     function overhead(plan,x,z,text,sub,wing,axis='x',w=2.96){

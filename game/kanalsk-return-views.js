@@ -106,7 +106,7 @@ function alumni(v,i) {
         v.mesh(b=>{for(let n=0;n<3;n++)b.ball(Math.sin(n*2.09)*.09,.93+Math.cos(n*2.09)*.08,-1.07,.06,.12,.035,wood,[0,0,-n*2.09]);},'Модель судового винта'),
         v.mesh(b=>{b.ball(.61,.97,-1.08,.064,.098,.065,iron);b.rod([.61,1.06,-1.08],[.8,.91,-1.03],.006,cream);},'Отвес')];
     const signatures=m.map((_,n)=>v.sign(['НИНА','БОРИС','ОЛЕГ'][n],(n-1)*.56,.89,-.80,.32,.095));
-    const teacher=v.person(11,1.39,-1.96,-.40);
+    const teacher=v.person(11,1.39,-1.96,-.40,'resident','teacher');
     return a=>{const open=a.minutes>=1080&&a.minutes<1320;teacher.root.visible=open;
         m.forEach((p,n)=>{p.visible=open&&a.minutes>=1080+n*35;signatures[n].visible=p.visible&&Boolean((a.s.matched??0)&(1<<n));});};
 }

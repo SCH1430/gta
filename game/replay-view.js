@@ -290,7 +290,7 @@ function createReplayView(scene, events) {
             for (const p of f.people) {
                 let model = people.get(p.id);
                 if (!model) {
-                    model = (0, models_js_1.createPerson)(actorRole(p.role), (0, human_kits_js_1.streetWardrobe)(p.id, 0));
+                    model = (0, models_js_1.createPerson)(actorRole(p.role), (0, human_kits_js_1.streetWardrobe)(p.id, 0),human_kits_js_1.streetUniform(p.id));
                     people.set(p.id, model);
                     stage.add(model.root);
                 }

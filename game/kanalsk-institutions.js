@@ -94,7 +94,7 @@ const institutions=[
             choose(a,'Как закончить разговор?',['Где?','Спасибо'],1,{done:true,gesture:2},'Вы поблагодарили знакомого через стекло. Он узнал вас с занятия.');
         },
         build(v,i){if(!i)room(v,'ЗАНЯТИЯ РЖЯ');else{v.mesh(b=>{b.box(0,1.1,-2.1,3.1,1.2,.18,blue);for(const x of [-1.45,0,1.45]) b.box(x,1.87,-2.1,.065,.92,.18,iron);b.box(0,2.34,-2.1,3.1,.12,.19,white);},'Окна стоящего автобуса');}
-            const teacher=v.person(6,0,i?-2.21:-1.35,Math.PI);
+            const teacher=v.person(6,0,i?-2.21:-1.35,Math.PI,'resident','teacher');
             if(!i)v.person(12,1,-.2,-.57);
             return a=>{const waving=a.s.gesture===2;teacher.update(a.c.dt??0,0,false,{conversation:true,handTargets:[null,[.25,waving?.97+.1*Math.sin(a.elapsed*2):.80,-.27]],glance:.12});};}},
     {id:47,title:'Планетарий в старой водокачке',note:'Сравните февральский показ в куполе с ночным небом снаружи старой водокачки.',

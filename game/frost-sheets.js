@@ -75,7 +75,8 @@ function createFrostSheets(scene) {
         for (const { road, strips } of sheets) {
             const near = Math.hypot(road.x - camera.position.x, road.z - camera.position.z) < 137;
             for (const [i, strip] of strips.entries()) {
-                const strength = (i === 1 ? 1 - .94 * weather.clearedRoad : 1) * weather.roadIce * road.shade * .44;
+                const strength = (i === 1 ? 1 - .94 * weather.clearedRoad : 1) * weather.roadIce * road.shade * .44 *
+                    (0, weather_js_1.roadTreatmentFactor)(road, weather);
                 strip.visible = near && strength > .014;
                 strip.material.opacity = strength;
             }

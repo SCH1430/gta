@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.frozenRoads = exports.weatherNames = void 0;
 exports.daylightAt = daylightAt;
 exports.roadIceAt = roadIceAt;
+exports.roadTreatmentFactor = roadTreatmentFactor;
 exports.weatherAt = weatherAt;
 exports.footstepSurface = footstepSurface;
 exports.effectsQuality = effectsQuality;
@@ -26,11 +27,15 @@ function daylightAt(clock) {
     return smooth((hour - 6.05) / 1.45) * (1 - smooth((hour - 16.15) / 2.55));
 }
 exports.frozenRoads = [
-    { x: 44.45, z: 12.8, across: 2.25, along: 7.2, yaw: 0, shade: .82, name: 'Поворот под эстакадой' },
-    { x: 47.84, z: 71.8, across: 2.72, along: 12.5, yaw: 0, shade: 1, name: 'Портовый мост' },
-    { x: 132.1, z: 7.8, across: 3.29, along: 9.4, yaw: 0, shade: .76, name: 'Грузовой проезд' },
-    { x: -55.9, z: -118.7, across: 2.35, along: 12.7, yaw: Math.PI / 2, shade: .63, name: 'Северная магистраль' },
+    { x: 44.45, z: 12.8, across: 2.25, along: 7.2, yaw: 0, shade: .82, name: 'Поворот под эстакадой', treatment: 1 },
+    { x: 47.84, z: 71.8, across: 2.72, along: 12.5, yaw: 0, shade: 1, name: 'Портовый мост', treatment: 2 },
+    { x: 132.1, z: 7.8, across: 3.29, along: 9.4, yaw: 0, shade: .76, name: 'Грузовой проезд', treatment: 4 },
+    { x: -55.9, z: -118.7, across: 2.35, along: 12.7, yaw: Math.PI / 2, shade: .63, name: 'Северная магистраль', treatment: 8 },
 ];
+exports.roadTreatmentMask = exports.frozenRoads.reduce((mask, road) => mask | road.treatment, 0);
+function roadTreatmentFactor(road, weather) {
+    return (weather.roadTreatments & road.treatment) ? .18 : 1;
+}
 function roadIceAt(x, z, weather) {
     if (weather.roadIce < .015)
         return 0;
@@ -42,11 +47,11 @@ function roadIceAt(x, z, weather) {
         const across = (dx * co - dz * si) / sheet.across, along = (dx * si + dz * co) / sheet.along;
         const field = smooth((1 - across * across - along * along) / .41);
         const grit = 1 - weather.clearedRoad * .96 * smooth((.54 - Math.abs(across)) / .18);
-        strongest = Math.max(strongest, field * weather.roadIce * sheet.shade * grit);
+        strongest = Math.max(strongest, field * weather.roadIce * sheet.shade * grit * roadTreatmentFactor(sheet, weather));
     }
     return strongest;
 }
-function weatherAt(elapsed, clock) {
+function weatherAt(elapsed, clock, roadTreatments = 0) {
     const seconds = Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0;
     let time = seconds % weatherCycle;
     let index = 0;
@@ -75,7 +80,7 @@ function weatherAt(elapsed, clock) {
     return { id: t < .5 ? current.id : next.id, daylight, wind,
         snow, rain, wetSnow,
         mist: lerp(current.mist, next.mist, t) + flurry * .44 * (1 - melting), wet: lerp(current.wet, next.wet, t),
-        gustX: Math.cos(direction) * gust, gustZ: Math.sin(direction) * gust, temperature, roadIce, clearedRoad };
+        gustX: Math.cos(direction) * gust, gustZ: Math.sin(direction) * gust, temperature, roadIce, clearedRoad, roadTreatments };
 }
 function footstepSurface(surface, x, z, weather) {
     if (surface === 'snow' && z >= world_expansion_layout_js_1.canal.north + 2 && z <= world_expansion_layout_js_1.canal.south - 2 && Number.isFinite(x))

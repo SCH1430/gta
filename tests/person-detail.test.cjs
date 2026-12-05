@@ -4,6 +4,118 @@ const { createPerson, cabinAppearance } = require('../game/model-people.js');
 const { groundHeight, surfaceAt } = require('../game/world-layout.js');
 const { seatedJacketGeometry } = require('../game/human-cloth.js');
 
+test('UV wrap seams on the coat receive matching normals under a horizontal light',()=>{
+    const T=require('../engine/three.module.min.js'), light=new T.Vector3(1,.06,.20).normalize();
+    for(const role of ['hero','vendor','mechanic','resident']) {
+        const g=cabinAppearance(role).torso.geometry,{position,normal,uv}=g.attributes;
+        let pairs=0;
+        for(let i=1;i<position.count;i++) {
+            if(Math.abs(uv.getX(i)-1)>1e-6) continue;
+            let start=i-1;
+            while(start>=0 && uv.getX(start)>1e-6) start--;
+            if(start<0) continue;
+            const a=new T.Vector3().fromBufferAttribute(position,start),b=new T.Vector3().fromBufferAttribute(position,i);
+            if(a.distanceTo(b)>.00001) continue;
+            const n=a.fromBufferAttribute(normal,start).dot(light), m=b.fromBufferAttribute(normal,i).dot(light);
+            assert.ok(Math.abs(n-m)<.001,role+' seam');
+            pairs++;
+        }
+        assert.ok(pairs>=5,role+' inspected '+pairs+' seams');
+    }
+});
+
+test('turning beside the wall keeps both boots outside the solid and leaves a foot planted',()=>{
+    const {Box3}=require('../engine/three.module.min.js');
+    const wall=require('../game/world-layout.js').apartments.find(a=>a.id===19);
+    const plane=wall.x+wall.w/2;
+    const p=createPerson('hero');
+    p.root.position.set(plane+.39,0,wall.z);
+    for (let i=0;i<94;i++) {
+        p.root.rotation.y=Math.PI*2*i/93;
+        p.update(1/30,0,false,{ground:()=>0});
+        p.root.updateMatrixWorld(true);
+        assert.ok(p.getFootContacts().some(f=>f.planted));
+        for(const side of ['left','right']) {
+            const boot=p.root.getObjectByName(side+'-boot');
+            assert.ok(new Box3().setFromObject(boot,true).min.x>plane-.008);
+        }
+    }
+});
+
+test('the outer face of worn backpacks stays behind the jacket through moving and seated poses',()=>{
+    const T=require('../engine/three.module.min.js'), cast=new T.Raycaster();
+    for(const variant of [2,4,7]) {
+        const actor=createPerson('resident',variant), coat=actor.root.getObjectByName('winter-outerwear');
+        const bag=actor.root.getObjectByName('commuter-backpack');
+        for(const seated of [0,1]) {
+            actor.update(.1,seated?0:1.4,false,{seated,seatHeight:.43,ground:()=>0});
+            actor.root.updateMatrixWorld(true);
+            for(const x of [-.052,0,.052]) {
+                const origin=coat.localToWorld(new T.Vector3(x,.23,.70));
+                const ray=coat.localToWorld(new T.Vector3(x,.23,0)).sub(origin).normalize();
+                cast.set(origin,ray);
+                const front=cast.intersectObject(coat,false)[0], outer=cast.intersectObject(bag,false)[0];
+                assert.ok(front && outer && front.distance-outer.distance>.030,variant+' backpack');
+            }
+        }
+    }
+});
+
+test('the raised scarf covers the mouth and leaves expressive brows visible above its upper edge',()=>{
+    const T=require('../engine/three.module.min.js'), actor=createPerson('resident',1);
+    const face=actor.root.getObjectByName('anatomical-face'), scarf=face.getObjectByName('raised-winter-scarf');
+    const pose={cold:true,wind:1,snowfall:1,closeFace:true,ground:()=>0};
+    for(let i=0;i<24;i++) actor.update(.08,0,false,pose);
+    assert.ok(scarf.visible);
+    scarf.geometry.computeBoundingBox();
+    const top=scarf.position.y+scarf.geometry.boundingBox.max.y;
+    assert.ok(top>.095 && top<.149,'scarf height '+top);
+    const rest=face.geometry.attributes.position.array.slice();
+    for(let i=0;i<12;i++) actor.update(.08,0,false,{...pose,speech:1});
+    const live=face.geometry.attributes.position;
+    let moved=0;
+    for(let i=0;i<live.count;i++) {
+        if (live.getY(i)>top && live.getZ(i)<-.049 && Math.abs(live.getY(i)-rest[i*3+1])>.0005) moved++;
+    }
+    assert.ok(moved>=8,'exposed brow vertices '+moved);
+    assert.ok(new T.Box3().setFromObject(scarf).isEmpty()===false);
+});
+
+test('a small market crowd contains different haircuts and coat identities',()=>{
+    const {AmbientWalkers}=require('../game/population-walkers.js'), {streetWardrobe,residentCuts}=require('../game/human-kits.js');
+    const crowd=new AmbientWalkers(), actors=[];
+    const frame={x:30,z:25,yaw:0,radius:100,pedestrians:3,wanted:0,pressure:0,district:'Рынок «Спектр»'};
+    for(let i=0;i<8;i++) crowd.update({...frame,elapsed:i*2},actors,[],{},()=>false);
+    assert.equal(actors.length,3);
+    const variants=actors.map(a=>streetWardrobe(a.id,-1));
+    assert.equal(new Set(variants).size,3);
+    assert.ok(new Set(variants.map(v=>residentCuts[v])).size>=2);
+});
+
+test('all resident builds fit through the entrance and under the tram shelter, standing and seated', () => {
+    const { Box3 } = require('../engine/three.module.min.js');
+    const { houseEntry } = require('../game/house-layout.js');
+    const { marketShelter } = require('../game/world-railway.js');
+    const flat = () => 0;
+    for (let id = 0; id < 15; id++) {
+        const person = createPerson('resident', id);
+        const headTop = () => {
+            const head = person.root.getObjectByName('anatomical-face');
+            head.updateWorldMatrix(true,true);
+            return new Box3().setFromObject(head).max.y;
+        };
+        for (let i = 0; i < 8; i++) person.update(.1, 0, false, { ground: flat });
+        const height = headTop();
+        assert.ok(height > 1.50 && height < 1.98);
+        assert.ok(height + .15 < houseEntry.height && height + .28 < marketShelter.clearHeight);
+        const seat = .44;
+        for (let i = 0; i < 24; i++) person.update(.1, 0, false, { ground: flat, seated: 1, seatHeight: seat / person.root.scale.y });
+        const seated = headTop();
+        assert.ok(seated < height - .24 && seated > seat + .65, id + ' seated head ' + seated);
+        person.dispose?.();
+    }
+});
+
 test('hand geometry fits the cup and the handle, then switches back to the cached resting shape', () => {
     const person = createPerson('hero');
     const left = person.root.getObjectByName('left-elbow').getObjectByName('winter-glove');
@@ -52,4 +164,44 @@ test('street outerwear and loaded backpacks vary by wardrobe identity', () => {
     const pack = variant => createPerson('resident', variant).root.getObjectByName('commuter-backpack').geometry.boundingSphere.radius;
     const folded = pack(4), folder = pack(11), full = pack(7);
     assert.ok(folded < folder && folder < full);
+});
+
+test('an indoor outfit has its own near and distant models and stays free of falling snow', () => {
+    const worker = cabinAppearance('resident', 0, 'electric'), teacher = cabinAppearance('resident', 0, 'teacher');
+    assert.notEqual(worker.torso.geometry, teacher.torso.geometry);
+    assert.notEqual(worker.far, teacher.far);
+    assert.equal(cabinAppearance('resident', 0, 'teacher'), teacher);
+    assert.ok(worker.head.getObjectByName('headwear-shell'));
+    assert.equal(teacher.head.getObjectByName('headwear-shell'), undefined);
+    assert.ok(createPerson('resident', 9).root.getObjectByName('winter-plait'));
+    function coatPowder(role) {
+        const person = createPerson('resident', 0, role);
+        const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+        person.root.getObjectByName('winter-outerwear').material.onBeforeCompile(shader);
+        for (let i = 0; i < 30; i++) person.update(.10, 0, false, { cold: true, snowfall: .9 });
+        return shader.uniforms.coatSnow.value;
+    }
+    assert.ok(coatPowder('electric') > .25);
+    assert.equal(coatPowder('teacher'), 0);
+});
+
+test('a waiting passenger holds the flask with both hands and releases it when the task ends', () => {
+    const actor = createPerson('resident', 9), flask = actor.root.getObjectByName('carried-thermos');
+    const gloves = ['left-elbow','right-elbow'].map(name => actor.root.getObjectByName(name).getObjectByName('winter-glove'));
+    const before = gloves.map(hand => hand.geometry);
+    actor.update(.12, 0, false, { carry: 'thermos' });
+    assert.ok(flask.visible);
+    gloves.forEach((hand, i) => assert.notEqual(hand.geometry, before[i]));
+    actor.update(.12, 0);
+    assert.equal(flask.visible, false);
+    gloves.forEach((hand, i) => assert.equal(hand.geometry, before[i]));
+});
+
+test('a headlight only causes a squint while the eyes are in its beam and face the car', () => {
+    const { headlightGlare } = require('../game/character-performance.js');
+    const beam = { x: 0, ground: 0, z: 0, sin: 0, cos: 1, left: true, right: false };
+    const walker = { x: -.64, y: 0, z: -10, yaw: Math.PI };
+    assert.ok(headlightGlare(walker, [beam]) > 0);
+    assert.equal(headlightGlare({ ...walker, yaw: 0 }, [beam]), 0);
+    assert.equal(headlightGlare(walker, [{ ...beam, left: false }]), 0);
 });

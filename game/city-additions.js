@@ -84,7 +84,9 @@ function createCityAdditions(scene) {
             if(now-r.phaseAt>38){r.walkerZ=r.walkerGoal;r.signal=0}
         }
         ctx.sim.neighbourhoodSignal=r.signal;
-        view.actor('crosser',{x:38.43,z:r.walkerZ,yaw:r.walkerGoal<r.walkerZ?0:Math.PI,speed:r.signal===2&&enRoute?1.43:0},ctx);
+        const watching=!enRoute && (r.signal===1 || r.signal===2);
+        view.actor('crosser',{x:38.43,z:r.walkerZ,yaw:r.walkerGoal<r.walkerZ?0:Math.PI,speed:r.signal===2&&enRoute?1.43:0},ctx,
+            {glance:watching?.80*Math.sin(now*2.4):0});
     }
     function update(ctx){
         const m=ctx.minutes,now=ctx.sim.elapsed,dt=Math.max(0,ctx.dt||0),p=ctx.player;
@@ -133,7 +135,7 @@ function createCityAdditions(scene) {
             };
         }else ctx.sim.cityExtraGoals=null;
         const wet=ctx.weather?.wet>.48;
-        view.actor('bench',{x:wet?14.7:-6,z:wet?21.88:17.39,yaw:Math.PI,speed:0},ctx,wet?{}:{seated:1,seatHeight:.43});
+        view.actor('bench',{x:wet?14.7:-6,z:wet?21.88:17.39,yaw:Math.PI,speed:0},ctx,wet?{carry:'duffel'}:{seated:1,seatHeight:.43,carry:'duffel',bagBeside:true,driverSeatWeight:0});
         view.actor('driver',{x:-42.15,z:45.81,yaw:1.86,speed:0},ctx,{conversation:within(p,-43.2,45.3,7),nod:.36});
         if(m>=420&&m<1080)view.actor('foreman',{x:-41.78,z:44.6,yaw:.68,speed:0},ctx);
         else view.hideActor('foreman');

@@ -168,7 +168,7 @@ function greenhouse(parent) {
         crates.visible = dispatch;
         crates.scale.x = 1 - progress * .30;
         if (dispatch && !porter) {
-            porter = createPerson('resident', 8);
+            porter = createPerson('resident', 8, 'freight');
             van = createVehicle('van', '#899775');
             van.root.name = 'Фургон утренней развозки';
             van.root.rotation.y = Math.PI / 2;

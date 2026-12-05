@@ -26,6 +26,7 @@ const metres = (distance) => distance >= 1000 ? `${(distance / 1000).toFixed(1).
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const key = (name) => `<kbd data-key-name="${name}">${name}</kbd>`;
 const iconButton = (act, icon, label) => `<button type="button" class="k-icon-button" data-action="${act}" aria-label="${label}" title="${label}">${(0, ui_icons_js_1.ico)(icon)}</button>`;
+const toolbarButton = (act, icon, label, shortcut) => `<button type="button" class="k-toolbar-button" data-action="${act}" aria-label="${label}" title="${label}">${(0, ui_icons_js_1.ico)(icon, 17)}<span>${label}</span>${key(shortcut)}</button>`;
 const panelRow = (act, icon, title, after = '', value) => `<button type="button" class="k-panel-row" data-action="${act}"${value === undefined ? '' : ` data-value="${escape(value)}"`}>${(0, ui_icons_js_1.ico)(icon)}<span>${title}</span>${after || (0, ui_icons_js_1.ico)('chevron', 16)}</button>`;
 const touch = (act, icon, label, hold = false) => `<button type="button" aria-label="${label}" title="${label}" ${hold ? `data-hold="${act}"` : `data-action="${act}"`} class="k-touch k-${act}">${(0, ui_icons_js_1.ico)(icon, 23)}<span>${label}</span></button>`;
 const controlSelector = 'button,input,select,textarea,summary,[tabindex="0"]';
@@ -47,14 +48,18 @@ function createUI(host, onAction) {
             node.textContent = value;
     };
     root.innerHTML = `<div class="k-look" tabindex="0" role="group" aria-label="Игровое поле"></div><div class="k-top-shade"></div><div class="k-bottom-shade"></div>
-    <header class="k-brand"><span class="k-emblem">${ui_icons_js_1.logo}</span><span class="k-title">КОНТУР<span>–77</span></span><time class="k-clock" aria-label="Игровое время" hidden></time></header>
+    <header class="k-brand">
+      <span class="k-emblem">${ui_icons_js_1.logo}</span>
+      <div class="k-brand-copy"><span class="k-title" aria-label="Контур-77">КОНТУР<span>77</span></span>
+      <div class="k-shift-weather"><span class="k-weather" hidden></span><time class="k-clock" aria-label="Игровое время и температура" hidden></time></div></div>
+    </header>
     <button class="k-mission" type="button" data-action="phone" title="Открыть журнал смены">
       <span class="k-mission-top"><span class="k-mission-kind">Заказ</span><span class="k-step">1 / 3</span></span>
       <strong class="k-mission-title">Последний рейс</strong>
       <span class="k-objective"><span class="k-diamond" aria-hidden="true"></span><span class="k-objective-text">Заберите реле у Инны</span><span class="k-objective-distance" title="До цели по прямой" hidden></span></span>
     </button>
     <aside class="k-right-rail">
-      <div class="k-tools"><div class="k-wallet" aria-label="Баланс"><span class="k-money">0 ₽</span></div>${iconButton('phone', 'phone', 'Телефон · J')}${iconButton('pause', 'pause', 'Пауза · Esc')}</div>
+      <div class="k-tools"><div class="k-wallet" aria-label="Баланс"><span class="k-money">0 ₽</span></div>${toolbarButton('phone', 'phone', 'Журнал', 'J')}${toolbarButton('district-book', 'notebook', 'Блокнот', 'P')}${toolbarButton('pause', 'pause', 'Пауза', 'ESC')}</div>
       <div class="k-wanted" hidden>
         ${(0, ui_icons_js_1.ico)('warn', 16)}<span class="k-wanted-text" role="status"></span>
         <span class="k-alert-level" role="img" aria-label="Уровень розыска"><i></i><i></i><i></i></span>
@@ -62,7 +67,10 @@ function createUI(host, onAction) {
       </div>
     </aside>
     <div class="k-nav">
-      <button type="button" data-action="map" class="k-mapcard" aria-label="Открыть карту района"><div class="k-map-frame">${(0, ui_map_js_1.mapTemplate)()}<i class="k-north">С</i><span class="k-map-key">${key('M')}</span></div></button>
+      <button type="button" data-action="map" class="k-mapcard" aria-label="Открыть карту района">
+        <div class="k-map-caption">${(0, ui_icons_js_1.ico)('map', 13)}<span>Карта</span><span class="k-map-key">${key('M')}</span></div>
+        <div class="k-map-frame">${(0, ui_map_js_1.mapTemplate)()}<i class="k-north">С</i></div>
+      </button>
       <div class="k-map-place">${(0, ui_icons_js_1.ico)('mapPin', 13)}<span></span><small class="k-nav-distance" hidden></small></div>
     </div>
     <div class="k-offline" role="status" hidden><i></i><span></span><div class="k-offline-line"><b></b></div></div>
@@ -127,6 +135,7 @@ function createUI(host, onAction) {
     const modal = q('.k-modal'), dialog = q('.k-dialog'), dialogContent = q('.k-dialog-scroll'), mapMini = q('.k-map-frame').querySelector('svg'), kStick = q('.k-stick'), knob = q('.k-stick-knob'), gasLabel = q('.k-gas span'), look = q('.k-look');
     const mission = q('.k-mission'), missionTitle = q('.k-mission-title'), missionKind = q('.k-mission-kind'), missionObjective = q('.k-objective-text'), missionDistance = q('.k-objective-distance'), hintButton = q('.k-interact'), wp = q('.k-waypoint'), toast = q('.k-toast'), off = q('.k-offline');
     const mapCard = q('.k-mapcard'), navDistance = q('.k-nav-distance'), wanted = q('.k-wanted'), wantedText = q('.k-wanted-text'), wantedLevel = q('.k-alert-level'), wantedProgress = q('.k-alert-progress'), driveStatus = q('.k-drive-status'), place = q('.k-map-place span'), wallet = q('.k-money'), clock = q('.k-clock'), speed = q('.k-speed'), gear = q('.k-gear'), lamps = q('.k-lamps'), vehicle = q('.k-vehicle-name'), conditionMeter = q('.k-condition'), condition = q('.k-condition i'), step = q('.k-step');
+    const weather = q('.k-weather');
     const input = { moveX: 0, moveY: 0, steer: 0, gas: 0, brake: 0, handbrake: false, run: false, rear: false, analog: false };
     function cancelHold() {
         if (tapHold) {
@@ -429,11 +438,13 @@ function createUI(host, onAction) {
             const paper = active || done ? shiftBook.documentSheet(i, name, reward, done, escape) : '';
             return `<section class="k-order ${active ? 'active' : done ? 'done' : ''}"><div><small>${done ? 'Исполнено' : active ? 'Текущий заказ' : 'В очереди'} · ${escape(order.caller)}</small><strong>${escape(name)}</strong>${active ? '<p>'+escape(campaignOrder.goal)+'</p>' : ''}${paper}</div></section>`;
         }).join('');
-        return `<div class="k-handset-bar"><time>${escape(view.clock ?? '')}</time><b>${money(view.money)}</b></div>
-            <h3>Звонки и сообщения</h3><div class="k-handset-log">${messages || '<p>Новых сообщений пока нет.</p>'}</div>
-            <h3>Заказы смены</h3><div class="k-orders">${records}</div>
-            ${idx < 3 ? panelRow('map','map','Адрес текущего заказа') + panelRow('restart','checkpoint','С контрольной точки') : ''}
-            <details class="k-book-models"><summary>Справочник и службы</summary><div class="k-list k-phone-services">${panelLinks()}</div></details>`;
+        return `<div class="k-handset-bar"><time>${escape(view.clock ?? '')}</time><b aria-label="Баланс">${money(view.money)}</b></div>
+            <div class="k-shift-journal">
+                <section><h3>Заказы смены</h3><div class="k-orders">${records}</div>
+                ${idx < 3 ? `<div class="k-list">${panelRow('map','map','Адрес текущего заказа')}${panelRow('restart','checkpoint','С контрольной точки')}</div>` : ''}</section>
+                <section><h3>Звонки и сообщения</h3><div class="k-handset-log">${messages || '<p>Новых сообщений пока нет.</p>'}</div>
+                <details class="k-book-models"><summary>Справочник и службы</summary><div class="k-list k-phone-services">${panelLinks()}</div></details></section>
+            </div>`;
     }
     function focusPanel(previous) {
         const controls = [...dialogContent.querySelectorAll(controlSelector)].filter(canFocus);
@@ -447,20 +458,22 @@ function createUI(host, onAction) {
             return;
         const focused = keepFocus && dialogContent.contains(document.activeElement) ? document.activeElement : null;
         const info = {
-            pause: ['КОНТУР-77 · ВЕРСИЯ 3.3', 'Пауза'],
+            pause: ['', 'Пауза'],
             layout: ['УПРАВЛЕНИЕ', 'Расстановка кнопок'], alternatives: ['РЯДОМ', 'Выбор действия'],
             laptop:['УПРАВЛЕНИЕ','Ноутбук и клавиши'], settings: ['СИСТЕМА', 'Настройки'],
             map: ['ГОРОДСКОЙ АТЛАС', view.inside ? (view.interiorId && view.interiorId !== 'house' ? (view.interiorPlan?.name ?? view.district) : 'План дома № 23') : 'Карта города'],
-            phone: ['ТЕЛЕФОН', 'Журнал смены'],
+            phone: ['', 'Журнал смены'],
             garage: ['КАНАЛЬНЫЕ ГАРАЖИ', 'Мастерская'],
         };
         dialog.classList.toggle('k-atlas', panel === 'map');
+        dialog.dataset.panel = panel;
         const registeredTitle = externalPanels.get(panel)?.title;
         const title = info[panel] ?? [panel==='district-choice' || panel==='district-book' ? 'КАНАЛЬНАЯ' : 'ТЕЛЕФОН',
             typeof registeredTitle === 'function' ? registeredTitle() : registeredTitle ?? 'Меню'];
         root.classList.toggle('k-layout-mode', panel === 'layout');
         root.classList.toggle('k-driving', panel === 'layout' ? editMode === 'car' : view.driving);
         q('.k-dialog-section').textContent = title[0];
+        q('.k-dialog-section').hidden = !title[0];
         q('#k-dialog-title').textContent = title[1];
         const indexScroll = dialogContent.querySelector('.k-atlas-index')?.scrollTop ?? 0;
         const workshopScroll = panel === 'garage' ? dialogContent.scrollTop : 0;
@@ -1040,6 +1053,8 @@ function createUI(host, onAction) {
         kStick.setAttribute('aria-label', view.driving ? 'Джойстик руления' : 'Джойстик движения');
         root.classList.toggle('k-driving', panel === 'layout' ? editMode === 'car' : view.driving);
         setText(wallet, money(view.money));
+        weather.hidden = !view.weatherLabel;
+        setText(weather, view.weatherLabel ?? '');
         clock.hidden = !view.clock;
         if (view.clock)
             setText(clock, view.clock);

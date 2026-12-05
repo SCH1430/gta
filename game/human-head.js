@@ -25,6 +25,9 @@ function makeHairMaterial(color, id, cut, variant) {
     const portrait = (0, human_complexion_js_1.complexion)(id).map.image;
     const dye = (0, human_complexion_js_1.skinTint)(variant).clone().convertLinearToSRGB();
     const natural = variant === 0;
+    const age = (0, human_head_shapes_js_1.facialAge)(id, variant);
+    const thinning = T.MathUtils.smoothstep(age,.61,.94) * (cut === 'part' || cut === 'crop' || cut === 'buzz' ? .70 : .26);
+    const scalp = [198*dye.r,151*dye.g,132*dye.b];
     const roots = [new T.Color('#322821'), new T.Color('#47372c'), new T.Color('#9b948a'), new T.Color('#352720')][id].convertLinearToSRGB();
     const short = cut === 'buzz' || cut === 'fade';
     const contrast = short ? .58 : id === 2 ? .83 : 1;
@@ -47,11 +50,13 @@ function makeHairMaterial(color, id, cut, variant) {
             const offset = 4 * (iy * portrait.width + ix);
             const shell = T.MathUtils.smoothstep(t, .014, extent);
             const tintStrength = natural ? 0 : T.MathUtils.smoothstep(py, rim - .003, rim + .028);
+            const parting = gauss((theta + .37 - .16*t) / (.09 + .22*t));
+            const bare = thinning * T.MathUtils.smoothstep(t,.28,.91) * (.25 + .75*parting) * (.52 + .48*grain);
             for (let c = 0; c < 3; c++) {
                 const channel = channels[c], raw = portrait.data[offset + c];
                 const matched = raw * T.MathUtils.lerp(dye[channel], ratios[c], tintStrength);
                 const groom = 255 * base[channel] * strand * nape + (5 - c) * shift;
-                pixels[at + c] = Math.min(255, T.MathUtils.lerp(matched, groom, shell));
+                pixels[at + c] = Math.min(255, T.MathUtils.lerp(matched, T.MathUtils.lerp(groom,scalp[c],bare), shell));
             }
             pixels[at + 3] = Math.round(255 * T.MathUtils.clamp(v - edge - .7 * grain, 0, 1));
         }
@@ -66,7 +71,7 @@ const hairlines = [[0, .220], [.23, .221], [.48, .222], [.66, .217], [.83, .207]
     [1.10, .189], [1.18, .167], [1.24, .155], [1.29, .166], [1.37, .174], [1.51, .178],
     [1.63, .176], [1.75, .171], [1.86, .162], [1.96, .148], [2.07, .128], [2.26, .116], [2.64, .108], [pi, .103]];
 const roleCuts = ['wave', 'knot', 'part', 'tail'];
-const residentCuts = ['crop', 'bob', 'curl', 'knot', 'buzz', 'tail', 'part', 'slick', 'curl', 'knot', 'buzz', 'bob', 'fade', 'slick', 'part', 'curl'];
+const { residentCuts } = require('./human-kits.js');
 const styles = {
     fade: { height: .009, rim: .005, crest: -.01, sweep: .23, wave: .0013 },
     part: { height: .016, rim: .007, crest: -.48, sweep: .66, wave: .0017 },
@@ -107,7 +112,9 @@ function hairline(id, variant, a) {
     return rim;
 }
 function hairForm(id, variant, a, t, hat) {
-    const cut = haircut(id, variant), style = styles[cut], rim = hairline(id, variant, a);
+    const cut = haircut(id, variant), style = styles[cut];
+    const coatClearance = .029+.021*T.MathUtils.smoothstep(Math.abs(a),1.38,2.55);
+    const rim = Math.max(hairline(id,variant,a),coatClearance);
     const y = rim + (.269 - rim) * Math.sin(t * pi * .5), p = (0, human_head_shapes_js_1.skull)(id, a, y, variant);
     const sideFade = (cut === 'wave' || cut === 'fade' || cut === 'buzz' || cut === 'crop') ? gauss((Math.abs(a) - 1.62) / 1.01) : 0;
     const crest = Math.sin(pi * t) ** .72;
@@ -142,13 +149,14 @@ function looseLocks(id, variant, cut, hat, color) {
     const b = new human_head_shapes_js_1.Surface(), ink = new T.Color(), base = new T.Color(color);
     const old = (0, human_head_shapes_js_1.facialAge)(id, variant), longer = cut === 'curl' || cut === 'bob';
     const across = cut === 'wave' || cut === 'crop' || cut === 'part' ? -.22 : .13;
-    const starts = hat && hat !== 'earband' ? [1.10, 1.32, 1.89] : [.32, .66, 1.06, 1.39, 2.00];
+    const starts = hat === 'knit' ? [.37,.63,1.10,1.32,1.89] : hat && hat !== 'earband' ? [1.10, 1.32, 1.89] : [.32, .66, 1.06, 1.39, 2.00];
     const sides = variant ? 4 : 6, rows = variant ? 4 : 5;
     for (const side of [-1, 1]) {
         for (let n = 0; n < starts.length; n++) {
             const theta = side * starts[n] + across * (n < 2 ? 1 : .28);
-            const y0 = hairline(id, variant, theta) + .023 + (n % 2) * .006;
-            const reach = (longer ? .032 : .020) + (n % 3) * .0035, bend = side * (.21 - .044 * n);
+            const fringe = hat === 'knit' && n < 2;
+            const y0 = fringe ? .201 : hairline(id, variant, theta) + .023 + (n % 2) * .006;
+            const reach = (fringe ? .025 : longer ? .032 : .020) + (n % 3) * .0035, bend = side * (.21 - .044 * n);
             const curl = cut === 'curl' ? .055 : .014;
             for (let row = 0; row <= rows; row++) {
                 const t = row / rows, a = theta + bend * t + curl * Math.sin(1.3 * Math.PI * t), y = y0 - reach * t;
@@ -216,11 +224,13 @@ function facialHair(id, variant, color) {
         }
     }
     if (full > .55) {
-        const n = 16;
+        const n = 16, shape = (variant || id) % 3;
         for (let j = 0; j <= 4; j++) {
             for (let i = 0; i <= n; i++) {
-                const theta = (i / n * 2 - 1) * .48, t = j / 4, arch = 1 - Math.abs(theta) / .51;
-                const y = .105 + .006 * arch + .002 * Math.sin(theta * 14) + t * (.0057 + .0015 * arch);
+                const extent = [.48, .57, .39][shape];
+                const theta = (i / n * 2 - 1) * extent, t = j / 4, arch = 1 - Math.abs(theta) / extent;
+                const tip = shape === 1 ? -.004 * (1 - arch) ** 2 : shape === 2 ? .0025 * (1 - arch) : 0;
+                const y = .105 + .006 * arch + tip + .002 * Math.sin(theta * 14) + t * (.0041 + (.0018 + shape * .0008) * arch);
                 const p = (0, human_head_shapes_js_1.skull)(id, theta, y, variant);
                 const thick = .0007 + full * .0022 * arch * Math.sin(t * Math.PI);
                 ink.copy(base).lerp(silverHair, .19 * old).multiplyScalar(.86 + .15 * arch);
@@ -234,8 +244,28 @@ function facialHair(id, variant, color) {
     result.name = full > .50 ? 'sculpted-beard-and-moustache' : 'textured-stubble';
     return result;
 }
-function hairSurface(role, id, variant, color) {
-    const b = new human_head_shapes_js_1.Surface(), cut = haircut(id, variant), hat = (0, human_headwear_js_1.wearableHeadwear)(role, variant)?.cut;
+function plait(color) {
+    const surface = new human_head_shapes_js_1.Surface(), ink = new T.Color(color), shade = new T.Color();
+    // Three interwoven strands taper to a bound end above the coat collar.
+    for (let strand = 0; strand < 3; strand++) {
+        for (let row = 0; row <= 20; row++) {
+            const t = row / 20, a = t * Math.PI * 5 + strand * 2 * Math.PI / 3;
+            const r = .009 - .0045 * t, x = Math.sin(a) * r + .026 * t;
+            const z = .102 + .022 * Math.sin(Math.PI * t) + Math.cos(a) * r * .64;
+            for (let col = 0; col <= 6; col++) {
+                const turn = col * Math.PI / 3;
+                shade.copy(ink).multiplyScalar(.84 + .23 * (.5 + .5 * Math.cos(turn + a)));
+                const k = surface.vertex(x + r * Math.cos(turn), .177 - .116 * t, z + r * Math.sin(turn), col / 6, t, shade);
+                if (row && col) surface.quad(k - 8, k - 1, k, k - 7, true);
+            }
+        }
+    }
+    const braid = new T.Mesh(surface.build(), lockMaterial);
+    braid.name = 'winter-plait';
+    return braid;
+}
+function hairSurface(role, id, variant, color, indoor, kit) {
+    const b = new human_head_shapes_js_1.Surface(), cut = haircut(id, variant), hat = indoor ? undefined : (0, human_headwear_js_1.wearableHeadwear)(role, variant, kit)?.cut;
     const covered = hat && hat !== 'earband', lead = role !== 'resident', rows = covered ? 8 : lead ? 15 : 10, cols = covered ? 42 : lead ? 68 : 46;
     for (let j = 0; j <= rows; j++)
         for (let i = 0; i <= cols; i++) {
@@ -249,7 +279,9 @@ function hairSurface(role, id, variant, color) {
     const locks = looseLocks(id, variant, cut, hat, color);
     if (locks)
         hair.add(locks);
-    if (cut === 'knot' || cut === 'tail') {
+    if (role === 'resident' && variant === 10) {
+        hair.add(plait(color));
+    } else if (cut === 'knot' || cut === 'tail') {
         const pinned = cut === 'knot', knot = new human_head_shapes_js_1.Surface(), cols = 20, rows = 14;
         for (let j = 0; j <= rows; j++)
             for (let i = 0; i <= cols; i++) {
@@ -335,7 +367,8 @@ function neckSurface(id, variant) {
             const fold = fit.old * Math.max(0, f) * (.003 * gauss((y - .010) / .012) + .0015 * gauss((y - .039) / .009));
             const shape = 1 - T.MathUtils.smoothstep(Math.abs(y - .016), .063, .091);
             const x = s * (w + tendon) * T.MathUtils.lerp(1, fit.width, shape), z = c - f * (d * T.MathUtils.lerp(1, fit.depth, shape) + tendon + larynx + fold);
-            const shade = 1 - fit.old * Math.max(0, f) * .14 * gauss((y - .024) / .008);
+            const collarShade = .12 * (1 - T.MathUtils.smoothstep(y,-.05,.014)) * (.88 - .12*f);
+            const shade = 1 - collarShade - fit.old * Math.max(0, f) * .14 * gauss((y - .024) / .008);
             ink.setRGB(shade, shade * (1 - .02 * fit.old), shade);
             const k = b.vertex(x, y + .0034 * Math.max(0, -f) * gauss((y - .054) / .036), z, i / n, (.11 - y) / .15, ink);
             if (i && j)
@@ -347,24 +380,39 @@ function neckSurface(id, variant) {
     neck.name = 'cervical-muscles';
     return neck;
 }
-function humanHead(role, variant = 0, skin = '#be8f76', hair) {
+function humanHead(role, variant = 0, skin = '#be8f76', hair, indoor = false, kit) {
     const id = (0, human_head_shapes_js_1.identity)(role, variant), v = (0, human_head_shapes_js_1.faceVariant)(role, variant);
     const tone = role === 'courier' ? '#483b34' : role === 'resident' && hair ? hair : ['#322821', '#47372c', '#9b948a', '#38251e'][id];
-    const key = [role, v, skin, tone].join('/');
+    const key = [role, v, skin, tone, indoor, kit].join('/');
     let template = templates.get(key);
     if (!template) {
         const material = (0, human_complexion_js_1.complexion)(id, false, v, true).clone();
         material.vertexColors = true;
-        const head = new T.Mesh((0, human_head_shapes_js_1.facialGeometry)(id, v, role === 'resident' ? 'street' : 'close'), material);
+        const geometry = (0, human_head_shapes_js_1.facialGeometry)(id, v, role === 'resident' ? 'street' : 'close');
+        if (!indoor) {
+            const positions = geometry.getAttribute('position'), colors = geometry.getAttribute('color');
+            const visor = (0, human_headwear_js_1.wearableHeadwear)(role, v, kit)?.cut;
+            if (colors) for (let i = 0; i < colors.count; i++) {
+                const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+                if (z > -.045) continue;
+                const cheek = gauss((Math.abs(x) - .049) / .024) * gauss((y - .121) / .018);
+                const nose = gauss(x / .016) * gauss((y - .121) / .013);
+                const lips = gauss(x / .023) * gauss((y - .096) / .0065);
+                const flush = .12 * cheek + .16 * nose + (role === 'mechanic' || role === 'courier' ? .17 * lips : 0);
+                const shade = visor ? 1 - .12 * gauss((y - .19) / .019) * gauss(x / .078) : 1;
+                colors.setXYZ(i, shade * colors.getX(i) * (1 + flush * .38), shade * colors.getY(i) * (1 - flush), shade * colors.getZ(i) * (1 - flush * .75));
+            }
+        }
+        const head = new T.Mesh(geometry, material);
         head.name = 'anatomical-face';
         head.userData.faceStructure = id;
         const size = (0, human_head_shapes_js_1.headScale)(role, v);
         head.scale.set(size.x, size.y, size.z);
-        head.add(neckSurface(id, v), earSurface(id, v), hairSurface(role, id, v, tone));
+        head.add(neckSurface(id, v), earSurface(id, v), hairSurface(role, id, v, tone, indoor, kit));
         const beard = facialHair(id, v, tone);
         if (beard)
             head.add(beard);
-        const accessories = (0, human_headwear_js_1.workAccessories)(role, id, v);
+        const accessories = (0, human_headwear_js_1.workAccessories)(role, id, v, indoor, kit);
         if (accessories)
             head.add(accessories);
         template = head;

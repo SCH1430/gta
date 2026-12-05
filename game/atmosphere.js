@@ -176,23 +176,46 @@ function rainMap() {
     map.needsUpdate = true;
     return map;
 }
+function winterSky(texture) {
+    const { image } = texture;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.min(image.width, 1024);
+    canvas.height = Math.max(1, Math.round(image.height * canvas.width / image.width));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return texture;
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const grade = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    grade.addColorStop(0, '#6784ad');
+    grade.addColorStop(.32, '#9bb9d1');
+    grade.addColorStop(.49, '#e6d5d1');
+    grade.addColorStop(.62, '#9fb6c2');
+    grade.addColorStop(1, '#708896');
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = grade;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const backdrop = new THREE.CanvasTexture(canvas);
+    backdrop.name = 'Канальск · зимнее небо';
+    backdrop.mapping = THREE.EquirectangularReflectionMapping;
+    backdrop.colorSpace = THREE.SRGBColorSpace;
+    return backdrop;
+}
 function createAtmosphere(scene) {
-    scene.background = new THREE.Color(0x767b7b);
-    const fog = new THREE.Fog(0x626769, 55, 244);
+    scene.background = new THREE.Color(0x6e879c);
+    const fog = new THREE.Fog(0x597388, 55, 244);
     scene.fog = fog;
     new THREE.TextureLoader().load((0, local_assets_js_1.assetUrl)('sky/november.webp'), t => {
         t.mapping = THREE.EquirectangularReflectionMapping;
         t.colorSpace = THREE.SRGBColorSpace;
-        scene.background = t;
+        scene.background = winterSky(t);
         scene.environment = t;
         scene.environmentIntensity = .73;
     });
-    const skyLight = new THREE.HemisphereLight(0xc6dbff, 0x646575, 1.34);
+    const skyLight = new THREE.HemisphereLight(0xc6e0ff, 0x656678, 1.34);
     scene.add(skyLight);
     const key = new THREE.DirectionalLight(0xe0e8ff, 1.47);
     key.position.set(64, 39, -28);
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0xffb97f, .76);
+    const rim = new THREE.DirectionalLight(0xffc18f, .76);
     rim.position.set(-55, 18, 64);
     scene.add(rim);
     const updateWeather = (0, winter_effects_js_1.streetWeather)(scene);
@@ -230,9 +253,10 @@ function createAtmosphere(scene) {
     drops.frustumCulled = false;
     drops.visible = false;
     scene.add(drops);
-    const nightFog = new THREE.Color(0x626769), dayFog = new THREE.Color(0xbac0bd), rainFog = new THREE.Color(0x909693);
-    const coldSky = new THREE.Color(0xd6dfe4), dawnSky = new THREE.Color(0xf9d5aa);
-    const dawnFog = new THREE.Color(0xd3c8b8), { marketOpen } = require('./market-hours.js');
+    const nightFog = new THREE.Color(0x40596f), dayFog = new THREE.Color(0xbacbd2), rainFog = new THREE.Color(0x8797a5);
+    const coldSky = new THREE.Color(0xd2e5ff), dawnSky = new THREE.Color(0xf9d5ba);
+    const dawnFog = new THREE.Color(0xd3bbb6), duskFog = new THREE.Color(0x8b95ae);
+    const { marketOpen } = require('./market-hours.js');
     return function update(dt, hero, driven, cars, people, elapsed, camera, broken = fixtures_js_1.intact, quality = 2, isPatrolActive, options = {}) {
         const conditions = options.weather ?? (0, weather_js_1.weatherAt)(elapsed);
         const tier = (0, weather_js_1.effectsQuality)(quality, (options.wanted ?? 0) > 0, !!options.fast);
@@ -245,7 +269,8 @@ function createAtmosphere(scene) {
         const calendar = options.clock ?? (1065 + elapsed / 2);
         const hour = (calendar % 1440) / 60;
         const dawn = Math.max(0, 1 - Math.abs(hour - 7.35) / 1.3);
-        fog.color.lerp(dawnFog, dawn * .56);
+        const dusk = Math.max(0, 1 - Math.abs(hour - 17.65) / 1.45);
+        fog.color.lerp(dawnFog, dawn * .56).lerp(duskFog, dusk * .57);
         key.color.copy(coldSky).lerp(dawnSky, dawn);
         key.position.set(64 + 17 * dawn, 39 - 24 * dawn, -28);
         const canalAir = 1 - THREE.MathUtils.smoothstep(Math.abs(hero.z - 74), 12, 91);

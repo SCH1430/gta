@@ -542,15 +542,36 @@ function facade(cols, rows, seed, routeFace = false, stairCol = -1) {
                         fill(13 + i * 7, 36 + rnd() * 4, 1.6, 2, 'rgba(227,193,144,.43)');
             }
             c.restore();
+            const replacement = (x * 11 + y * 3 + seed) % 7 === 0;
+            const timber = (x * 3 + y + seed) % 4 === 0;
             const mull = slim < .4 ? 29 : 34;
-            fill(mull, 17, 2.25, 31, lit ? '#6e695e' : '#485762');
-            fill(mull + .6, 18, .65, 28, 'rgba(196,198,181,.73)');
+            const frame = replacement ? '#b2b8ad' : timber ? '#82715a' : lit ? '#6e695e' : '#485762';
+            if (!replacement || x % 2) {
+                fill(mull, 17, replacement ? 3.1 : 2.25, 31, frame);
+                fill(mull + .6, 18, .65, 28, 'rgba(196,198,181,.73)');
+            }
+            for (const edge of [10, 52])
+                fill(edge, 17, replacement ? 2.1 : 1.1, 30, frame);
+            if (lit && (x + y * 3 + seed) % 6 === 0) {
+                const fog = c.createLinearGradient(0, 29, 0, 47);
+                fog.addColorStop(0, 'rgba(202,213,206,0)');
+                fog.addColorStop(1, 'rgba(202,213,206,.54)');
+                c.fillStyle = fog;
+                c.fillRect(12, 29, 39, 18);
+                for (let drop = 0; drop < 6; drop++)
+                    fill(13 + drop * 6.2, 42 - (drop % 3), .8, 2.6, 'rgba(240,233,211,.5)');
+            }
             if (amber > .51) {
                 fill(11, 27, 41, 1.4, lit ? '#7e7363' : '#3a4c5a');
                 fill(11, 27.9, 41, .45, 'rgba(173,183,176,.66)');
             }
             fill(8, 48, 47, 2.4, '#c5c7be');
             fill(8, 50.5, 47, 1.2, '#515e6d');
+            if ((x + seed + y * 5) % 3 === 0) {
+                const drift = 16 + (x * 3 + y) % 18;
+                fill(9, 47.5, drift, 1.4, '#d3dad8');
+                fill(10, 46.7, drift * .65, 1, '#dae1de');
+            }
             if (lit) {
                 const cast = c.createRadialGradient(31, 51, 1, 31, 51, 12);
                 cast.addColorStop(0, 'rgba(240,184,121,.13)');

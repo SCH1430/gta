@@ -3,8 +3,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.clothV = clothV;
 exports.wovenMaterial = wovenMaterial;
 const T = require("../engine/three.module.min.js");
-const width = 256, height = 512, band = 56;
-const bands = { outerwear: 0, sleeves: 1, trousers: 2, wool: 3, quilted: 4, leather: 5, boot: 6, waxed: 7, knit: 8 };
+const width = 256, height = 576, band = 56;
+const bands = { outerwear: 0, sleeves: 1, trousers: 2, wool: 3, quilted: 4, leather: 5, boot: 6, waxed: 7, knit: 8, fleece: 9 };
 function clothV(pattern, y) {
     if (!pattern)
         return .995;
@@ -31,6 +31,7 @@ function materialGrain(page, x, y, angle) {
         case bands.quilted: return 1.2 * cross + 2.2 * Math.cos(y * .83 + .55 * Math.cos(angle * 2));
         case bands.waxed: return 1.4 * twill + 2.2 * Math.cos(angle * 21 - y * .42) * Math.sin(y * 1.1);
         case bands.knit: return 8.0 * Math.sin(x * Math.PI / 4) + 2.6 * Math.sin(y * Math.PI / 2) * Math.sin(x * Math.PI / 4);
+        case bands.fleece: return 4.1 * Math.sin(x*1.77+Math.cos(y*1.21)) * Math.cos(y*1.93+Math.sin(x*.65)) + 1.6 * Math.sin(angle*17+y*.91);
         case bands.leather:
         case bands.boot: return 1.7 * Math.sin(x * .91 + Math.sin(y * .78)) * Math.sin(y * .91 + Math.cos(x * .56));
         default: return 1.6 * cross + 1.1 * twill;
@@ -98,13 +99,13 @@ function wovenMaterial() {
             const weave = materialGrain(page, x, row, a);
             const faded = 4.2 * Math.sin(a * 3 + .3) * Math.sin(v * 19) + 3 * Math.sin(a * 11 + 8 * v);
             const pleat = page === bands.quilted ? 8 * Math.sin(v * 49 + .9 * Math.sin(a * 2)) ** 7 : 0;
-            const n = page > bands.knit ? 250 : T.MathUtils.clamp(Math.round(241 + light[i] + faded + weave + pleat + ((grain >>> 6) % 7 - 3)), 150, 255);
+            const n = page > bands.fleece ? 250 : T.MathUtils.clamp(Math.round(241 + light[i] + faded + weave + pleat + ((grain >>> 6) % 7 - 3)), 150, 255);
             const offset = i * 4;
             albedo[offset] = n;
             albedo[offset + 1] = n;
             albedo[offset + 2] = n;
             albedo[offset + 3] = 255;
-            if (page <= bands.knit)
+            if (page <= bands.fleece)
                 relief[i] = light[i] * .60 + weave * .85 + pleat * .55;
         }
     for (let y = 0; y < height; y++)

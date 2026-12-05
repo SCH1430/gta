@@ -84,7 +84,7 @@ const leak=scene(13,'Утечка под асфальтом','Послушайт
         b.box(-.56,.15,-.96,.34,.24,.23,dark);b.rod([-.50,.23,-.96],[.02,.05,-1],.011,brass);});
     const work=v.mesh(b=>{b.box(0,.025,-1,2.0,.044,.82,'#625c52');for(const x of [-1.14,1.14]){b.box(x,.64,-1,.09,1.28,.09,orange);b.box(x,.06,-1,.41,.12,.39,dark);}
         b.rod([-1.15,1.03,-1],[1.15,1.03,-1],.025,orange);});
-    const crew=worker(v,11,1.45,-1.67);
+    const crew=worker(v,11,1.45,-1.67,-.65,'electric');
     return a=>{work.visible=a.s.call===i&&a.day>a.s.day;crew.root.visible=work.visible;if(work.visible)animatePerson(crew,a);};
 });
 

@@ -156,7 +156,7 @@ function createCityStoryVisuals(scene) {
             const height = (0, world_layout_js_1.groundHeight)(suspect.x, suspect.z), dt = f.dt ?? 0;
             if (suspect.foot) {
                 if (!runner) {
-                    runner = (0, model_people_js_1.createPerson)('resident', 9);
+                    runner = (0, model_people_js_1.createPerson)('resident', 9,'nightCourier');
                     group.add(runner.root);
                 }
                 const speed = previousSubject && dt > 0 ? Math.min(3.1, Math.hypot(previousSubject.x - suspect.x, previousSubject.z - suspect.z) / dt) : 0;

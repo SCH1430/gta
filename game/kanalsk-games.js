@@ -29,7 +29,7 @@ const sled = entry(61,'Финские сани','Петля Северного �
         choices(a,'Судья держит сани за спинку. Ваш лучший круг: '+(a.s.best!==undefined?a.s.best+' с':'пока пусто')+'. Кто начинает?', ['Толкаю я','Толкает напарник'],k=>go(a,1,{driver:k,leg:1,start:a.elapsed},'Старт! Ведите сани к красному флажку.'));
     },(v,i)=>{
         flag(v,-.85,-.65,i?red:green); if(i)return;
-        const rig=sledMesh(v),rider=v.person(6,0,-1,0);
+        const rig=sledMesh(v),rider=v.person(6,0,-1,0,'resident','arena');
         return a=>{
             const moving=!!a.s.leg, p=a.c.player, end=a.s.leg===2;
             const x=moving?p.x-v.root.position.x:-.2, z=moving?p.z-v.root.position.z:-1.05;

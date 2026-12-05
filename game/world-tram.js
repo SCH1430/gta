@@ -143,7 +143,7 @@ function addTram(scene, b) {
     car.box(0, 5.33, 1.6, 1.36, .08, .13, '#53616c');
     car.flush();
     panels.flush();
-    let lastActive = false;
+    let lastActive = false, drivingBack = false;
     return {
         setCabin(inside) { exterior.visible = !inside; interior.group.visible = inside; },
         getPosition() { return vehicle.position; },
@@ -157,7 +157,9 @@ function addTram(scene, b) {
                 lastActive = active;
             }
             switchBlade.rotation.y = (Math.max(0, Math.min(1, seconds * 2.4)) - 1) * .12;
-            interior.update(pose.doors,pose.line);
+            if (pose.phase === 'returning' || pose.phase === 'finished') drivingBack = true;
+            else if (pose.phase === 'approaching') drivingBack = false;
+            interior.update(pose.doors,pose.line,seconds,drivingBack,pose.speed);
             direction(pose.phase === 'returning' || pose.phase === 'finished');
             for (const door of doors)
                 door.panel.position.z = door.z + pose.doors * door.sign * .40;

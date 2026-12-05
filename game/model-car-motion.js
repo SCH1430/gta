@@ -108,6 +108,7 @@ function makeVehicleMotion(kind, root, shell, wheels, doors, bumpers) {
     const pitch = new Spring(), roll = new Spring(), lift = new Spring();
     const windowPanes = doors.map(d => d.getObjectByName('side-window'));
     const mirrors = doors.map(d => d.getObjectByName('folding-mirror'));
+    const doorStraps = doors.map(d => d.getObjectByName('door-check-strap'));
     const moveBumpers = bumperMotion(s, bumpers);
     const scars = [];
     let prevSpeed, distance = 0, accel = 0;
@@ -186,6 +187,17 @@ function makeVehicleMotion(kind, root, shell, wheels, doors, bumpers) {
             const side = i === 0 ? -1 : 1;
             const opening = visual.doorSide === side ? visual.doorOpen : side === 1 ? visual.systems?.mobilityDoor : 0;
             d.rotation.y = (0, vehicle_cabin_js_1.doorAngle)(side, opening ?? 0);
+            const strap = doorStraps[i];
+            strap.visible = Math.abs(d.rotation.y) > .055;
+            if (strap.visible) {
+                const sn=Math.sin(d.rotation.y), cs=Math.cos(d.rotation.y);
+                const fixedX=-side*.15*cs-.015*sn, fixedZ=-side*.15*sn+.015*cs;
+                const attachX=-side*.14, attachZ=.20;
+                strap.position.x=(attachX+fixedX)/2;
+                strap.position.z=(attachZ+fixedZ)/2;
+                strap.rotation.y=Math.atan2(attachX-fixedX,attachZ-fixedZ);
+                strap.scale.set(.025,.012,Math.hypot(attachX-fixedX,attachZ-fixedZ));
+            }
         });
         for (const pane of windowPanes)
             if (pane) {

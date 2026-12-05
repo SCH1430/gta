@@ -8,8 +8,9 @@ const deliveries = require("./district-deliveries.js");
 const venues = require("./district-venues.js");
 const winterShifts = require('./winter-shifts.js');
 const kanalsk = require('./kanalsk-walks.js');
+const iceWatch = require('./ice-watch.js');
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
-const destinationGuides = [...outskirts.guides, ...deliveries.guides, ...venues.guides, ...winterShifts.guides];
+const destinationGuides = [...outskirts.guides, ...deliveries.guides, ...venues.guides, ...winterShifts.guides, ...iceWatch.guides];
 const baseGuides = [
     ['Канальные гаражи', -40, 42, 'Машины, инструмент и мастерская'],
     ['Поворот у «Спектра»', 38.35, 36.35, 'Кнопка пешеходного перехода'],
@@ -64,6 +65,7 @@ exports.createDistrictPlay = function(scene, ui, context, persist) {
         deliveries: deliveries.createDistrictDeliveries(scene),
         venues: venues.createDistrictVenues(scene),
         winter: winterShifts.createWinterShifts(scene),
+        iceWatch: iceWatch.createIceWatch(scene),
         walks: kanalsk.createWalks(scene),
         world: worldLife
     };
@@ -155,6 +157,8 @@ exports.createDistrictPlay = function(scene, ui, context, persist) {
         return {notes:notes.slice(),parking,...Object.fromEntries(Object.entries(modules).map(([key,mod])=>[key,mod.save?.()]))};
     }, destinations: atlasGuides.map(p => ({ label:p[0], x:p[1], z:p[2], area:nav.districtAt(p[1],p[2]), approach:approaches.get(p), walk:kanalsk.guides.includes(p) })),
     get lookout() { return worldLife.lookout; },
+    iceTreatments: modules.iceWatch.treatments,
+    previewIce: modules.iceWatch.preview,
     radio() {
         const c = ctx();
         return Object.values(modules).flatMap(mod => mod.radio?.(c) ?? []);

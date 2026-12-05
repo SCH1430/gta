@@ -76,7 +76,7 @@ exports.serviceStart = exports.departureTime + 5 + (platform - approachMetres - 
 const worksMetres = 92;
 const worksRail = railAt(worksMetres);
 exports.serviceCycle = 6 * (dwell + journey);
-exports.marketShelter = { x: 13.8, z: 22 };
+exports.marketShelter = { x: 13.8, z: 22, clearHeight: 2.725 };
 exports.tramStops = {
     depot: { x: 7.58, z: -36.50, title: 'Трамвайное депо', board: { x: 8.92, y: 2.08, z: -34.72 } },
     works: { x: worksRail.x + 3.5, z: worksRail.z + 3.1, title: 'Мастерские',

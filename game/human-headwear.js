@@ -23,7 +23,10 @@ const hats = {
 };
 const serviceCap = { cut: 'flat', main: '#58656f', trim: '#35454f', badge: '#c0a787' };
 const messengerCap = { cut: 'knit', main: '#745c3e', trim: '#534431', badge: '#daba7a' };
-function wearableHeadwear(role, variant) {
+const sportCap = { cut:'knit', slim:true, main:'#445969', trim:'#394b63', badge:'#afbfbb' };
+const uniformHats = { electric: hats[5], freight: hats[10], guard: serviceCap, station: hats[0], post: hats[4], sport: sportCap };
+function wearableHeadwear(role, variant, kit) {
+    if (uniformHats[kit]) return uniformHats[kit];
     return role === 'dispatcher' ? serviceCap : role === 'courier' ? messengerCap : role === 'resident' ? hats[variant - 1] : undefined;
 }
 const threads = new Map();
@@ -53,9 +56,9 @@ function addCrown(surface, hat, id, variant, detail) {
     const n = detail ? 36 : 12;
     const main = new T.Color(hat.main), trim = new T.Color(hat.trim), shade = new T.Color();
     const knitted = hat.cut === 'knit', flare = hat.cut === 'earflap', rail = hat.cut === 'rail', shell = hat.cut === 'shell';
-    const width = flare ? .106 : rail ? .098 : shell ? .095 : .090;
+    const width = flare ? .106 : rail ? .098 : shell ? .095 : hat.slim ? .085 : .090;
     const from = flare ? .171 : rail ? .177 : shell ? .177 : knitted ? .179 : .204;
-    const peak = flare ? .298 : rail ? .279 : shell ? .286 : knitted ? .288 : .279;
+    const peak = flare ? .298 : rail ? .279 : shell ? .286 : hat.slim ? .276 : knitted ? .288 : .279;
     const profile = [
         { y: from - .002, w: width - .012, d: .097, z: .010, lower: flare ? .052 : 0, front: .012, color: hat.trim },
         { y: from + .007, w: width - .005, d: .106, z: .009, lower: flare ? .046 : 0, front: .010, color: hat.trim },
@@ -141,8 +144,8 @@ function addInsignia(surface, hat) {
     if (hat.cut === 'rail' || hat.cut === 'shell')
         square(x - .006, x + .006, y - .0012, y + .0016, -.1141, hat.main);
 }
-function headwearGeometry(role, id, variant, detail = true) {
-    const hat = wearableHeadwear(role, variant);
+function headwearGeometry(role, id, variant, detail = true, kit) {
+    const hat = wearableHeadwear(role, variant, kit);
     if (!hat)
         return;
     const surface = new human_head_shapes_js_1.Surface();
@@ -222,11 +225,11 @@ function spectacles(id, variant, design, name) {
     frames.add(rims, lenses);
     return frames;
 }
-function workAccessories(role, id, variant) {
-    const hat = wearableHeadwear(role, variant);
+function workAccessories(role, id, variant, indoor, kit) {
+    const hat = !indoor && wearableHeadwear(role, variant, kit);
     const residentGlasses = role === 'resident' ? glassesByVariant[variant] : undefined;
     if (hat) {
-        const geometry = headwearGeometry(role, id, variant);
+        const geometry = headwearGeometry(role, id, variant, true, kit);
         const material = hat.cut === 'shell' ? new T.MeshLambertMaterial({ vertexColors: true }) : threadTrim(undefined, hat.cut === 'earflap');
         const cap = new T.Mesh(geometry, material);
         cap.name = 'headwear-' + hat.cut;

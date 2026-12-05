@@ -32,8 +32,50 @@ function createRoofSnow() {
     const {snowRoofAt}=require('./camera-volume.js'), {roofWidth}=require('./vehicle-cabin.js');
     const geometry=snowCapGeometry(), material=new T.MeshLambertMaterial({color:'#d5dfe1'});
     const surface=new Map(), visible=new Map();
+    const hoodSnow = new WeakMap();
+    // Sample the pressed hood itself: each model has a different crown and opening pivot.
+    function bonnetCap(panel, spec) {
+        let shape = hoodSnow.get(panel.geometry);
+        if (!shape) {
+            const local = new T.Mesh(panel.geometry, panel.material);
+            const ray = new T.Raycaster(), down = new T.Vector3(0, -1, 0);
+            const positions = [], melt = [], indices = [];
+            const rows = 7, cols = 11, length = spec.a - spec.front;
+            for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+                const u = i / (cols - 1), v = j / (rows - 1);
+                const x = (u - .5) * spec.w * 1.30;
+                const z = spec.front + length * (.19 + .76 * v) + Math.cos(i * 1.4) * .014;
+                ray.set(new T.Vector3(x, spec.roof + 1, z), down);
+                const hit = ray.intersectObject(local, false)[0];
+                const y = hit?.point.y ?? spec.belt - .30;
+                const edge = Math.min(u, 1-u, v, 1-v);
+                // Narrow brush passes leave broken parallel streaks on the driver's side.
+                const layer = x < 0 && i % 3 === 1 ? .003 : .019 + .009 * Math.sin(i * 2.13 + j);
+                const depth = edge <= 0 || !hit ? -.005 : layer;
+                positions.push(x, y - .012, z);
+                melt.push(0, .012 + depth, 0);
+                const k = j * cols + i;
+                if (j && i) indices.push(k-cols-1,k-1,k,k-cols-1,k,k-cols);
+            }
+            shape = new T.BufferGeometry();
+            shape.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+            shape.setIndex(indices);
+            shape.computeVertexNormals();
+            shape.morphTargetsRelative = true;
+            shape.morphAttributes.position = [new T.Float32BufferAttribute(melt, 3)];
+            hoodSnow.set(panel.geometry, shape);
+        }
+        const cap = new T.Mesh(shape,material);
+        cap.name = 'Талый снег на капоте';
+        panel.add(cap);
+        return cap;
+    }
+    function detach(record) {
+        record.cap.removeFromParent();
+        record.bonnet?.removeFromParent();
+    }
     function clear(){
-        for(const record of visible.values()) record.cap.removeFromParent();
+        for(const record of visible.values()) detach(record);
         visible.clear();surface.clear();
     }
     function restore(raw) {
@@ -62,37 +104,45 @@ function createRoofSnow() {
                 surface.set(car.id,item);
             }
             item.stopped=standing ? item.stopped+dt : 0;
+            const warm = !standing || car.auto || c.sim.driven === car.id;
+            item.heat = T.MathUtils.damp(item.heat ?? 0, warm ? 1 : 0, warm ? .08 : .012, dt);
             const pickup=exposed ? .011*snow*freeze : 0;
             const melt=.0019*Math.max(0,temperature-.1)+(outdoors ? rain*.007 : 0);
             const shedding=.0016*Math.max(0,speed-.7)+.0011*Math.max(0,speed-9);
             item.cover=T.MathUtils.clamp(item.cover+(pickup-melt-shedding)*dt,0,1);
             const distance=(car.x-c.player.x)**2+(car.z-c.player.z)**2;
             if(c.zone==='street' && distance<36**2 && item.cover>.025)
-                candidates.push({car,spec,distance,cover:item.cover});
+                candidates.push({car,spec,distance,cover:item.cover,heat:item.heat});
         }
         for(const id of surface.keys()) if(!active.has(id))surface.delete(id);
         candidates.sort((a,b)=>a.distance-b.distance);
         const shown=new Set();
-        for(const {car,spec,cover} of candidates) {
+        for(const {car,spec,cover,heat} of candidates) {
             if(shown.size>=8)break;
             const model=c.cars?.get(car.id)?.model?.root;
             if(!model?.parent) continue;
             let record=visible.get(car.id);
             if(record?.model!==model) {
-                record?.cap.removeFromParent();
+                if (record) detach(record);
                 const body=model.getObjectByName('sprung-chassis');
                 if(!body)continue;
                 const cap=new T.Mesh(geometry,material);
                 cap.name='Снег на крыше';body.add(cap);
-                visible.set(car.id,record={cap,model});
+                const panel = body.getObjectByName('hood-panel-skin');
+                visible.set(car.id,record={cap,model,bonnet:panel && bonnetCap(panel,spec)});
             }
             const cap=record.cap;
             const spread=Math.sqrt(cover), radius=.13+.86*spread;
             cap.position.set(0,spec.roof+.051-.024*spread,(spec.b+spec.c)*.5);
             cap.scale.set(roofWidth(car.kind)*.91*radius,.012+.065*cover,(spec.c-spec.b)*.46*radius);
+            if (record.bonnet) {
+                const depth = Math.sqrt(cover) * (1 - heat * .95);
+                record.bonnet.visible = depth > .28;
+                record.bonnet.morphTargetInfluences[0] = depth;
+            }
             shown.add(car.id);
         }
-        for(const [id,record] of visible) if(!shown.has(id)){record.cap.removeFromParent();visible.delete(id);}
+        for(const [id,record] of visible) if(!shown.has(id)){detach(record);visible.delete(id);}
     }
     return {update,restore,save:()=>Array.from(surface,([id,v])=>[id,v.cover]),
         justParked:id=>{const item=surface.get(id);return item && item.cover>.09 && item.stopped>0 && item.stopped<120;}};

@@ -50,10 +50,28 @@ function sortingWindow(scene) {
     window.box(.72, 1.25, .37, .56, .25, .19, '#928c67');
     window.box(.28, 1.15, .44, .30, .023, .16, '#efe0b3');
     window.lamp(0, 2.36, .55, 1.86, .031, .080, '#ffe5aa');
+    for (const x of [-.85,-.49]) {
+        window.box(x,1.135,.42,.31,.094,.23,'#667e78');
+        for (let i=0;i<4;i++)
+            window.box(x+.025*Math.sin(i),1.19+i*.008,.421,.225,.009,.151,
+                i%2 ? '#d4c6a8' : '#ded8c5',i*.045);
+    }
     window.flush();
     open.visible = false;
     group.add(open);
-    return { shutter, open };
+    let clerk;
+    const localGround = () => 0;
+    return { shutter, open, sort(near,elapsed,dt) {
+        if (!near) { if (clerk) clerk.root.visible=false; return; }
+        if (!clerk) {
+            clerk = require('./model-people.js').createPerson('resident', 1, 'post');
+            clerk.root.position.set(-.69,0,.84);
+            open.add(clerk.root);
+        }
+        clerk.root.visible=true;
+        const reach = Math.sin(elapsed*2.2);
+        clerk.update(dt,0,false,{ground:localGround,handTargets:[[-.14+.07*reach,.22,-.35],[.14+.06*reach,.21,-.34]]});
+    } };
 }
 
 function cafeBoard(scene) {
@@ -98,9 +116,11 @@ function createDistrictDeliveryView(scene) {
     scene.add(beacon);
     beacon.visible = false;
     return {
-        post(open, delivered) {
+        post(open, delivered, context) {
             post.shutter.visible = !open;
             post.open.visible = open;
+            const near = open && context?.zone === 'street' && Math.hypot(context.player.x-143.48,context.player.z+18.2)<23;
+            post.sort(near, context?.sim.elapsed ?? 0, context?.dt ?? 0);
             cafe.pending.visible = !delivered;
             cafe.delivered.visible = delivered;
         },

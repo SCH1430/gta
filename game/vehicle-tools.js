@@ -13,6 +13,10 @@ const titles = vehicle_cabin_js_1.vehicleNames;
 const goods = { empty: 'Пусто', tools: 'Инструменты', crate: 'Высокий ящик', calibrator: 'Калибратор' };
 function button(id, label) { return '<button type="button" class="k-panel-row" data-action="motor-' + id + '"><span>' + label + '</span></button>'; }
 const moving = (car) => Math.abs(car.speed) > .4 || Math.hypot(car.vx, car.vz) > .6;
+function besideCargoDoor(sim,car) {
+    if (car.kind !== 'van' || sim.activeCar() || sim.home?.inside || moving(car)) return false;
+    return distance(sim.hero,(0,collision_js_1.toWorld)(car,1.48,.56)) < 1.15;
+}
 function canInspectHood(sim, c) {
     return !!c && !sim.transition && !sim.home?.inside && c.id !== sim.driven && !c.carriedBy && !moving(c) &&
         distance(c, world_layout_js_1.places.garage) < 10 && distance(c, sim.hero) < 5.6;
@@ -59,6 +63,10 @@ function vehiclePanel(sim) {
     if (s.leftMirror || s.rightMirror)
         html += button('mirrors', 'Развернуть сложенные зеркала');
     if (garage) {
+        if (c.kind==='taxi')
+            html += button('taxi-sign',s.taxiSign===false ? 'Поставить шашки на крышу' : 'Снять шашки с крыши');
+        if (c.kind !== 'van' && (s.fuel ?? 76) < 99.5)
+            html += button('refuel', 'Заправить бак · ' + Math.ceil((100 - (s.fuel ?? 76)) * 2) + ' ₽');
         if (canInspectHood(sim, c))
             html += button('hood', s.hood ? 'Закрыть капот' : 'Поднять капот');
         if (!s.leftLamp)
@@ -77,11 +85,14 @@ function vehiclePanel(sim) {
     }
     if (!service) {
         html += '<p>Грузовой отсек · ' + goods[s.cargo] + ' · ' + s.load + ' кг</p>';
-        if (nearBoot && !moving(c)) {
-            html += jammed ? '<p>Замок повреждён · нужно выправить заднюю панель в гараже.</p>' : button('boot', tailgate ? (s.boot ? 'Поднять задний борт' : 'Опустить задний борт') : (s.boot ? 'Закрыть багажник' : 'Открыть багажник'));
-            if (s.boot && s.cargo === 'empty' && cargoDepot(c))
+        const sideAccess=besideCargoDoor(sim,c);
+        if ((nearBoot || sideAccess) && !moving(c)) {
+            if (nearBoot) html += jammed ? '<p>Замок повреждён · нужно выправить заднюю панель в гараже.</p>' : button('boot', tailgate ? (s.boot ? 'Поднять задний борт' : 'Опустить задний борт') : (s.boot ? 'Закрыть багажник' : 'Открыть багажник'));
+            if (sideAccess) html += button('side-cargo',s.sideCargo ? 'Закрыть сдвижную дверь' : 'Открыть сдвижную дверь');
+            const open=(nearBoot && s.boot) || (sideAccess && s.sideCargo);
+            if (open && s.cargo === 'empty' && cargoDepot(c))
                 html += button('tools', 'Загрузить инструменты · 70 кг') + button('crate', 'Загрузить высокий ящик · 320 кг');
-            if (s.boot && s.cargo !== 'empty' && s.cargo !== 'calibrator')
+            if (open && s.cargo !== 'empty' && s.cargo !== 'calibrator')
                 html += button('unload', 'Выгрузить груз');
         }
         else
@@ -118,6 +129,11 @@ function vehicleAction(sim, id) {
         s.hood = !s.hood;
         return { ...done(s.hood ? 'Капот поднят' : 'Капот закрыт'), inspectHood: true };
     }
+    if (key === 'side-cargo') {
+        if (!besideCargoDoor(sim,c)) return done('Подойдите к правому борту припаркованного фургона');
+        s.sideCargo=!s.sideCargo;
+        return done(s.sideCargo ? 'Сдвижная дверь открыта' : 'Сдвижная дверь закрыта');
+    }
     if (key === 'manoeuvre' && active) {
         s.manoeuvre = !s.manoeuvre;
         return done(s.manoeuvre ? 'Точный ход включён' : 'Обычный привод');
@@ -151,6 +167,18 @@ function vehicleAction(sim, id) {
     if (key === 'unload-car')
         return done(pool.towing.unload(sim, c) ? 'Лебёдка спускает машину' : 'Освободите место за платформой');
     if (distance(c, world_layout_js_1.places.garage) < 10) {
+        if (key==='taxi-sign' && c.kind==='taxi') {
+            s.taxiSign=s.taxiSign===false;
+            return done(s.taxiSign?'Фонарь такси установлен':'Фонарь такси снят');
+        }
+        if (key === 'refuel' && c.kind !== 'van') {
+            const missing = 100 - (s.fuel ?? 76), fee = Math.ceil(missing * 2);
+            if (missing < .5) return done('Бак полон');
+            if (sim.money < fee) return done('Недостаточно рублей');
+            sim.money -= fee;
+            s.fuel = 100;
+            return done('Бак заправлен');
+        }
         if (isFitting(key)) {
             const p = fittings[key];
             if (s[p.field])
@@ -236,7 +264,9 @@ function vehicleAction(sim, id) {
             s.rightLamp = true;
         return done('Работа выполнена · −' + fee + ' ₽');
     }
-    if (active || !pool.rearNear(c, sim.hero))
+    const sideAccess=besideCargoDoor(sim,c) && s.sideCargo;
+    const rearAccess=pool.rearNear(c,sim.hero);
+    if (active || (!rearAccess && (key==='boot' || !sideAccess)))
         return done('Встаньте у заднего бампера');
     if (key === 'boot' && ((s.dents.rearLeft ?? 0) > .55 || (s.dents.rearRight ?? 0) > .55))
         return done('Задняя панель помята. Замок зажат');
@@ -244,7 +274,7 @@ function vehicleAction(sim, id) {
         s.boot = !s.boot;
         return done(c.kind === 'pickup' ? (s.boot ? 'Задний борт опущен' : 'Задний борт поднят') : (s.boot ? 'Багажник открыт' : 'Багажник закрыт'));
     }
-    if (!s.boot)
+    if (!(rearAccess && s.boot) && !sideAccess)
         return done('Сначала откройте багажник');
     if (key === 'unload' && s.cargo !== 'calibrator') {
         s.cargo = 'empty';

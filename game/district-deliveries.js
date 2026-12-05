@@ -225,7 +225,7 @@ function createDistrictDeliveries(scene) {
             announce(c, 'Почтальон вывесил новый график завтраков у кафе «Горячий лёд».');
             c.persist?.();
         }
-        view?.post(atNight(c), sorted?.delivered ?? false);
+        view?.post(atNight(c), sorted?.delivered ?? false, c);
         let van = vanById(c);
         if (trip) {
             const route = routes[trip.route];

@@ -14,7 +14,7 @@ const boarding = require("./vehicle-boarding.js");
 const world_railway_js_1 = require("./world-railway.js");
 const models_js_1 = require("./models.js");
 const human_kits_js_1 = require("./human-kits.js");
-const { streetPerformancePose } = require("./character-performance.js");
+const { streetPerformancePose, headlightGlare } = require("./character-performance.js");
 const { courtyardShelter } = require("./world-life-discoveries.js");
 const sim_js_1 = require("./sim.js");
 const ui_js_1 = require("./ui.js");
@@ -168,10 +168,11 @@ async function start(boot, listen) {
             if (extraDays) garage.advanceWait(extraDays * 1440);
             return true;
         },
-        weather:conditions ?? (0, weather_js_1.weatherAt)(sim.elapsed, clockMinutes()),
+        weather:conditions ?? sim.roadWeather(calendarMinutes()),
         scene, camera, renderer, ui, world, follow, guidePhoto, snapshotAt, hero, people, cars, audio, garage, jobs, parcels, zone:sim.home.zone, indoorScene:house?.scene, interiorScene:house?.scene
     }), () => persist());
     districtPlay.restore(saved?.districtPlay);
+    sim.iceTreatments = districtPlay.iceTreatments;
     ui.update({ districtDestinations: districtPlay.destinations });
     audio.onDialogueResume = text => ui.notify(text);
     audio.onDistrictBulletin = text => {
@@ -340,6 +341,7 @@ async function start(boot, listen) {
     }
     function swapWorld(next, yaw = next.player.yaw) {
         sim = next;
+        sim.iceTreatments = districtPlay.iceTreatments;
         lastPopulationRevision = -1;
         applyPopulationSettings();
         prunePopulationModels();
@@ -374,7 +376,7 @@ async function start(boot, listen) {
             if (id === 'shift-tune') { radioChannel = (radioChannel + 1) % callsigns.length; radioAnswer = ''; }
             else {
                 const rail = (0, world_railway_js_1.linePose)(sim.tramTime);
-                const weather = (0, weather_js_1.weatherAt)(sim.elapsed,clockMinutes());
+                const weather = sim.roadWeather(calendarMinutes());
                 const bulletins = districtPlay.radio();
                 radioAnswer = radioChannel === 0 ? (rail.visible ? 'Вагон на линии. ' + sim.tramRider.stopName(sim.tramTime) : 'Вагон сейчас в депо.') :
                     radioChannel === 1 ? (bulletins.find(b => b.subtitle)?.subtitle || 'Текущий участок · ' + sim.district()) :
@@ -815,7 +817,9 @@ async function start(boot, listen) {
                 if (clip)
                     audio.voice(clip, speaker, scene);
                 if (person && clip && !(0, dialogue_js_1.dialogueDelivery)(clip, scene).phone && !sim.home.inside && !sim.driven && (position?.distance ?? Infinity) < 3.2)
-                    portrait = { id: person.id, until: sim.elapsed + 2 };
+                    portrait = { id: person.id, until: sim.elapsed + 2,
+                        denial:/(?:^|\s)(?:нет|нельзя|не могу)(?=[\s,.!?]|$)/i.test(event.text),
+                        pointing:/(?:слева|справа|прямо|за углом|вон там)/i.test(event.text) };
             }
             else if (event.type === 'reward') {
                 const car = ladoga();
@@ -869,7 +873,7 @@ async function start(boot, listen) {
         const active = sim.activeCar(), stop = availableTourStop(), campaignObjective = sim.objective();
         const objective = stop ? { title: outer_tour_js_1.tourTitle, goal: stop.action, reward: outer_tour_js_1.tourReward } : jobs.current() ?? campaignObjective, opts = actions();
         const minutes = clockMinutes(), time = [Math.floor(minutes / 60), minutes % 60].map(x => String(x).padStart(2, '0')).join(':');
-        const conditions = (0, weather_js_1.weatherAt)(sim.elapsed, minutes), air = Math.round(conditions.temperature);
+        const conditions = sim.roadWeather(calendarMinutes()), air = Math.round(conditions.temperature);
         const clock = time + ' · ' + (air < 0 ? '−' + Math.abs(air) : air > 0 ? '+' + air : '0') + ' °C';
         const serviceCar = sim.garageCar(), displayCar = active ?? serviceCar;
         const pursuitInfo = sim.pursuitStatus;
@@ -877,6 +881,7 @@ async function start(boot, listen) {
         const description = pursuitInfo.vehicle;
         if (!mainSession && journal.order(sim.mission, calendarMinutes()) && audioStarted) phoneSignal();
         ui.update({ shiftMessages: journal.messages, campaignPay, campaignStage:sim.stage, tramTime: sim.tramRider.onboard ? sim.tramTime : null,
+            weatherLabel: weather_js_1.weatherNames[conditions.id],
             pursuitVehicle: description ? { name: vehicle_cabin_js_1.vehicleNames[description.kind], color: description.color, abandoned: description.abandoned } : undefined, pursuitOnFoot: pursuitInfo.onFoot, campaignObjective, sidePanel: stop ? 'outer-tour' : undefined, sideStage: stop ? { step: tour.stage + 1, total: tour.total } : jobs.active ? { step: jobs.active.stage + 1, total: (0, story_catalog_js_1.districtJob)(jobs.active.id).steps.length } : undefined, archiveMap: sim.home.archiveMap, actions: opts, clock, interiorId: sim.home.zone, interiorPlan: sim.home.inside ? (0, interior_layout_js_1.interiorAtlas)(sim.home.zone) : undefined, cockpit: !!active && sim.motorPool.cockpit, inside: sim.home.inside, x: sim.player.x, z: sim.player.z, heading: sim.player.yaw, driving: !!active, money: sim.money, wanted: sim.wanted, missionIndex: sim.mission,
             missionTitle: objective.title, objective: objective.goal, reward: objective.reward, hint: opts[0]?.label, target: targetPoint(), district: sim.district(),
             search: sim.search, pursuit: pursuitInfo, population: sim.home.inside ? null : sim.populationStatus, lastContact: pursuitInfo.lastSeen, police: sim.wanted ? [...sim.cars.filter(patrolLight), ...sim.footPatrols] : [], atGarage: sim.atGarage(), speed: active?.speed ?? 0,
@@ -901,7 +906,7 @@ async function start(boot, listen) {
     new ResizeObserver(resize).observe(canvas);
     resize();
     let contextLost = false;
-    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); contextLost = true; persist(); boot.hidden = false; boot.textContent = 'Видеопамять освобождена. Возвращаем изображение…'; });
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); contextLost = true; persist(); boot.hidden = false; boot.querySelector('#boot-status').textContent = 'Видеопамять освобождена. Возвращаем изображение…'; });
     canvas.addEventListener('webglcontextrestored', () => { location.reload(); });
     let hidden = document.hidden, lastPersist = performance.now(), lastHud = -1000, stabilize = 2;
     const frameClock = new graphics_quality_js_1.FrameClock(lastPersist);
@@ -922,7 +927,7 @@ async function start(boot, listen) {
     }
     let soundedAtTurn = false;
     function updateAudio(dt, paused) {
-        const c = sim.activeCar(), player = sim.player, conditions = (0, weather_js_1.weatherAt)(sim.elapsed, clockMinutes());
+        const c = sim.activeCar(), player = sim.player, conditions = sim.roadWeather(calendarMinutes());
         if (!paused)
             townNews.update(sim);
         const direction = soundBearing(), anchor = sim.home.inside ? sim.hero : player;
@@ -1046,7 +1051,7 @@ async function start(boot, listen) {
             visibility = sample.visibility;
             world.update(trial.seconds, -1, sample.focus, sim.brokenFixtures, 'normal', conditions.daylight);
             weather(ms / 1000, sample.focus, true, sample.cars, [], trial.seconds, c, sim.brokenFixtures, graphics.quality, car => car.police, { weather: conditions, wanted: 3, fast: true, clock });
-            world.cull(c);
+            world.cull(c, graphics.quality);
             renderer.render(scene, c);
         }
         else if (indoor) {
@@ -1057,7 +1062,7 @@ async function start(boot, listen) {
             const focus = { x: c.position.x, z: c.position.z };
             const daylight = (0, weather_js_1.daylightAt)(trial.mode==='quarter' ? 21*60 : clockMinutes());
             world.update(trial.seconds, trial.seconds, focus, sim.brokenFixtures, jobs.blackoutPhase, daylight);
-            world.cull(c);
+            world.cull(c, graphics.quality);
             renderer.render(scene, c);
         }
         const drawMs = performance.now() - drawStart;
@@ -1111,7 +1116,8 @@ async function start(boot, listen) {
         if (!replay)
             return;
         const { frame, camera: shot, cars: vehicles, focus } = replay;
-        const conditions = (0, weather_js_1.weatherAt)(frame.time, frame.clock);
+        const conditions = (0, weather_js_1.weatherAt)(frame.time, frame.clock, frame.roadTreatments);
+        districtPlay.previewIce(conditions, focus);
         world.setTramCabin(false);
         world.update(frame.time, frame.tram, focus, sim.brokenFixtures, frame.power, conditions.daylight, frame.calendar ?? frame.clock);
         motorWorld.updateCrashDebris(replay.crashes, frame.time, focus);
@@ -1119,7 +1125,7 @@ async function start(boot, listen) {
         recordedFreight.restore(frame.freight);
         freightView.update(recordedFreight, frame.time, focus);
         weather(dt, focus, !!frame.driven, vehicles, [], frame.time, shot, sim.brokenFixtures, graphics.quality, car => frame.cars.some(c => c.id === car.id && c.active), { weather: conditions, wanted: frame.wanted, fast: Math.abs(focus.speed) > 11, clock: frame.calendar ?? frame.clock, blackout: frame.power });
-        world.cull(shot);
+        world.cull(shot, graphics.quality);
         renderer.render(scene, shot);
         replayView.afterDraw();
     }
@@ -1187,7 +1193,7 @@ async function start(boot, listen) {
             threshold.style.opacity = String(fade);
         world.setHouseDoor(sim.home.open);
         world.setTramCabin(sim.tramRider.onboard);
-        const floor = inside ? indoorFloor : heroFloor, conditions = (0, weather_js_1.weatherAt)(sim.elapsed, clockMinutes());
+        const floor = inside ? indoorFloor : heroFloor, conditions = sim.roadWeather(calendarMinutes());
         districtPlay.update(dt, conditions);
         const opening = !mainSession && journal.walk(sim, calendarMinutes());
         if (opening) {
@@ -1211,6 +1217,14 @@ async function start(boot, listen) {
         const carried = storyBlock() || jobs.carryFinale;
         const speaker = outside && portrait && sim.elapsed <= portrait.until ? sim.people.find(n => n.id === portrait.id) : undefined;
         const listening = speaker ? Math.atan2(p.x - speaker.x, p.z - speaker.z) - p.yaw : 0;
+        const beams = [];
+        if (!inside && conditions.daylight < .80) {
+            for (const c of sim.cars) {
+                if (!c.lights || (c.x - p.x) ** 2 + (c.z - p.z) ** 2 > 36 ** 2) continue;
+                beams.push({ x: c.x, z: c.z, ground: c.y, sin: Math.sin(c.yaw), cos: Math.cos(c.yaw),
+                    left: c.systems?.leftLamp ?? true, right: c.systems?.rightLamp ?? true });
+            }
+        }
         hero.root.visible = (!car || !!transfer) && !sim.tramRider.onboard && !lookout;
         hero.root.position.set(p.x, p.y, p.z);
         hero.root.rotation.y = p.yaw;
@@ -1219,8 +1233,9 @@ async function start(boot, listen) {
             const airborne = (!inside && !transfer && p.vault == null && sim.jumpVelocity !== 0)
                 || p.y > floor(p.x, p.z) + .07;
             hero.update(dt, p.speed, airborne, {
-                ...sim.streetPose, conversation: !!speaker, glance: speaker ? Math.atan2(Math.sin(listening), Math.cos(listening)) : 0,
-                ground: floor, pushDoor: sim.home.grip, coat: sim.home.coat, carry: carried ? 'block' : parcels.held ? 'crate' : jobs.carryNightTape || sim.mission === 2 && sim.stage > 0 ? 'tape' : undefined, wetness: inside ? 0 : .52, vault: p.vault, vaultHand: p.vaultHand, squeeze: p.squeeze, duck: p.duck,
+                ...sim.streetPose, snowfall: inside ? 0 : conditions.snow, wind: inside ? 0 : Math.hypot(conditions.gustX, conditions.gustZ),
+                glare: headlightGlare(p, beams), cold: !inside && conditions.temperature < 2, ice:inside?0:weather_js_1.roadIceAt(p.x,p.z,conditions), conversation: !!speaker, glance: speaker ? Math.atan2(Math.sin(listening), Math.cos(listening)) : 0,
+                ground: floor, pushDoor: sim.home.grip, coat: sim.home.coat, carry: carried ? 'block' : parcels.held ? 'crate' : jobs.carryNightTape || sim.mission === 2 && sim.stage > 0 ? 'tape' : undefined, wetness: inside ? 0 : conditions.wet, vault: p.vault, vaultHand: p.vaultHand, squeeze: p.squeeze, duck: p.duck,
                 hasBlock: carried, handoff: sim.handoff, handoffRole: exchange, handTarget: sim.handoffPoint ?? undefined,
                 ...boarding.actorPose(transitionCar, transfer, floor),
                 neighbourhood: !transfer && !exchange && !car ? sim.neighbourhoodPose : undefined
@@ -1274,7 +1289,7 @@ async function start(boot, listen) {
                 const door = transferring ? transfer : undefined, pursuitDoor = sim.patrolDoorFor(c.id);
                 model.update(Math.min(.14, poseDt), c.speed, c.steer, c.lights, c.braking, 1 - c.health / 100, {
                     doorSide: door?.side ?? pursuitDoor?.side, doorOpen: door?.doorOpen ?? pursuitDoor?.open, occupied: occupied && !door, hasBlock: carried && occupied,
-                    cameraDistance: camera.position.distanceTo(model.root.position),
+                    cameraDistance: camera.position.distanceTo(model.root.position), cameraPosition:camera.position, snowfall: conditions.snow, wetness: conditions.wet, daylight: conditions.daylight,
                     npcDriver: !door && c.id !== sim.driven && (c.auto || c.police && Math.abs(c.speed) > .2),
                     scrapes: c.scrapes, systems: c.systems, impactLean: sim.impactLean(c), coat: sim.home.coat, patrolActive: patrolLight(c), patrolClock: sim.elapsed, indicator: trafficLight(c),
                     cockpit: sim.motorPool.cockpit && c.id === sim.driven, groundHeight: (x, z) => c.carriedBy ? c.y : sim.motorPool.road(x, z, sim)
@@ -1307,7 +1322,7 @@ async function start(boot, listen) {
                 if (!model) {
                     const role = npc.role === 'walker' ? 'resident' : npc.role;
                     const slot = npc.id.startsWith('ambient-walker-') ? Number(npc.id.slice('ambient-walker-'.length)) : variants.get(npc.id) ?? 0;
-                    model = (0, models_js_1.createPerson)(role, (0, human_kits_js_1.streetWardrobe)(npc.id, Number.isFinite(slot) ? slot : 0));
+                    model = (0, models_js_1.createPerson)(role, (0, human_kits_js_1.streetWardrobe)(npc.id, Number.isFinite(slot) ? slot : 0), human_kits_js_1.streetUniform(npc.id));
                     people.set(npc.id, model);
                     const neck = model.root.getObjectByName('neck');
                     if (neck)
@@ -1332,19 +1347,36 @@ async function start(boot, listen) {
                     continue;
                 peoplePoseAt.set(npc.id, sim.elapsed);
                 const speech = audio.mouth(npc.id), closeFace = speaker?.id === npc.id || range < 6 ** 2 && (participating || speech > 0);
+                let servicing;
+                if (npc.role === 'mechanic' && npc.speed < .12 && !participating && !speech && range < 28**2) {
+                    for (const parked of sim.cars) {
+                        if (!parked.systems?.hood || Math.abs(parked.speed) > .2) continue;
+                        const spec = vehicle_cabin_js_1.specs[parked.kind], local = collision_js_1.toLocal(parked,npc);
+                        if (Math.abs(local.x) > spec.w+.24 || local.z > spec.front+.12 || local.z < spec.front-.68) continue;
+                        const nose = collision_js_1.toWorld(parked,Math.max(-spec.w*.72,Math.min(spec.w*.72,local.x)),spec.front+.09);
+                        const distance=Math.hypot(nose.x-npc.x,nose.z-npc.z), scale=model.root.scale.y;
+                        model.root.rotation.y = Math.atan2(npc.x-nose.x,npc.z-nose.z);
+                        servicing={workLean:.39,handRootTargets:[[-.16,(spec.belt-.10)/scale,-distance/scale],[.14,(spec.belt-.07)/scale,-distance/scale]]};
+                        break;
+                    }
+                }
                 model.update(poseDt, npc.speed, false, {
+                    ...servicing,
                     ...streetPerformancePose(npc, conditions, sim.cityLife.witnesses[npc.id], sim.elapsed),
+                    denial:speaker?.id===npc.id && portrait?.denial, pointing:speaker?.id===npc.id && portrait?.pointing,
+                    lateShift:npc.role!=='walker' && (frame.clock>=20*60 || frame.clock<5*60) && !riding,
+                    glare: !riding && range < 20 ** 2 ? headlightGlare(npc, beams) : 0,
                     passing: npc.speed > .15 && range < 16 ** 2 ? (0, pedestrian_controller_js_1.passingAngle)(npc, sim.people) : 0,
                     anticipation: !car && !lookout && range < 4.2 ** 2,
                     railNear: npc.role === 'dispatcher' && rail.visible && Math.hypot(rail.x - npc.x, rail.z - npc.z) < 19,
-                    conversation: participating || speaker?.id === npc.id, speech, closeFace, speechShape: closeFace ? audio.mouthShape(npc.id) : 0, wetness: .48, carry: npc.purchase ? 'parcel' : npc.id === 'pass-12' ? 'cup' : undefined, ground: npc.onboard ? () => npc.y : undefined, nod: sim.elapsed < (npc.lookUntil ?? 0) ? 1 : 0, glance: npc.lookYaw, reaction: npc.reaction, handoff: participating ? sim.handoff : -1, handoffRole: participating ? exchange : null,
+                    conversation: participating || speaker?.id === npc.id, speech, closeFace, speechShape: closeFace ? audio.mouthShape(npc.id) : 0, wetness: npc.onboard ? 0 : conditions.wet, carry: npc.purchase ? 'shopping' : npc.id === 'pass-12' ? 'cup' : npc.id === 'pass-07' ? 'thermos' : undefined, ground: npc.onboard ? () => npc.y : undefined, nod: sim.elapsed < (npc.lookUntil ?? 0) ? 1 : 0, glance: npc.lookYaw, reaction: npc.reaction, handoff: participating ? sim.handoff : -1, handoffRole: participating ? exchange : null,
                     handTarget: participating ? sim.handoffPoint ?? undefined : undefined, hasBlock: carried
                 });
                 if (!npc.onboard && model.footfall && (npc.x - p.x) ** 2 + (npc.z - p.z) ** 2 < 26 ** 2)
                     tracks.footprint(model.footfall, sim.elapsed);
             }
         if (inside)
-            house.update(dt, sim.home.open, sim.home, sim.cars, sim.mission, sim.elapsed, sim.tramTime, jobs.effects);
+            house.update(dt, sim.home.open, sim.home, sim.cars, sim.mission, sim.elapsed, sim.tramTime, {...jobs.effects,daylight:conditions.daylight});
         if (outside) {
             explore.update(sim.elapsed, sim.home, focus, sim.tramTime, sim.cars, sim.cityTraffic, sim.cityCalendarMinutes, sim.stage === 0 && (sim.mission === 0 || sim.mission === 2));
             const shutter = garage.shutter === undefined ? sim.cityLife.shutter : Number(garage.shutter);
@@ -1443,15 +1475,15 @@ async function start(boot, listen) {
         const portraitCar = garage.ladoga.pendingPhoto && outside ? ladoga() : undefined;
         const albumShot = portraitCar && Math.hypot(portraitCar.x - focus.x, portraitCar.z - focus.z) < 28 ? albumCamera.frame(portraitCar, sim.cars, camera.aspect) : null;
         if (albumShot) {
-            world.cull(albumShot);
+            world.cull(albumShot, graphics.quality);
             renderer.render(scene, albumShot);
             if (garage.ladoga.captureFrame(canvas))
                 persist();
         }
         if (outside)
-            world.cull(camera);
+            world.cull(camera, graphics.quality);
         if (!inside && !sim.tramRider.onboard)
-            recorder.capture({ time: sim.elapsed, clock: calendarMinutes(), tram: sim.tramTime, wanted: sim.wanted,
+            recorder.capture({ time: sim.elapsed, clock: calendarMinutes(), tram: sim.tramTime, wanted: sim.wanted, roadTreatments: conditions.roadTreatments,
                 power: jobs.blackoutPhase, freight: sim.cargoRail.poses.length ? sim.cargoRail.save() : undefined, hero: sim.hero, driven: sim.driven, transfer: sim.transition, cars: sim.cars, people: sim.people, props: sim.motorPool.props, patrol: patrolLight, signal: trafficLight, impacts: replayImpacts, impactLean: c => sim.impactLean(c) });
         replayImpacts.length = 0;
         const drawStart = performance.now();

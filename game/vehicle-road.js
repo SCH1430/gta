@@ -29,16 +29,16 @@ exports.donorDoorSides = ['leftSide', 'rightSide'];
 const isLacquer = (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 exports.isLacquer = isLacquer;
 const fresh = () => ({ leftLamp: true, rightLamp: true, leftMirror: false, rightMirror: false, manoeuvre: false, wipers: false, boot: false, cargo: 'empty', load: 0, high: false, wet: 0, glassWet: 0, tyre: 0, shock: 0, charge: 82, plugged: false,
-    dents: {}, punctures: 0, tyreWear: 0, winterTyres: false, underbody: false, auxLights: false,
-    reinforcedSuspension: false, dirt: 0, windowsOpen: false, plough: false, hood: false, bedDrop: 0, bedMoving: false, towedMass: 0 });
+    fuel: 76, taxiSign:true, dents: {}, punctures: 0, tyreWear: 0, winterTyres: false, underbody: false, auxLights: false,
+    reinforcedSuspension: false, dirt: 0, windowsOpen: false, plough: false, hood: false, sideCargo: false, bedDrop: 0, bedMoving: false, towedMass: 0 });
 function equipment(c) { return c.systems ??= fresh(); }
 function restoreEquipment(c) {
     const raw = c.systems, clean = fresh();
     if (raw) {
-        for (const k of ['leftLamp', 'rightLamp', 'leftMirror', 'rightMirror', 'manoeuvre', 'wipers', 'boot', 'high', 'plugged', 'winterTyres', 'underbody', 'auxLights', 'reinforcedSuspension', 'windowsOpen', 'plough', 'hood'])
+        for (const k of ['leftLamp', 'rightLamp', 'leftMirror', 'rightMirror', 'manoeuvre', 'wipers', 'boot', 'high', 'plugged', 'winterTyres', 'underbody', 'auxLights', 'reinforcedSuspension', 'windowsOpen', 'plough', 'hood', 'sideCargo','taxiSign'])
             if (typeof raw[k] === 'boolean')
                 clean[k] = raw[k];
-        for (const [k, lo, hi] of [['wet', 0, 1], ['glassWet', 0, 1], ['load', 0, 1400], ['tyre', -1, 1], ['shock', 0, 30], ['charge', 0, 100], ['tyreWear', 0, 1], ['dirt', 0, 1]])
+        for (const [k, lo, hi] of [['wet', 0, 1], ['glassWet', 0, 1], ['load', 0, 1400], ['tyre', -1, 1], ['shock', 0, 30], ['charge', 0, 100], ['fuel', 0, 100], ['tyreWear', 0, 1], ['dirt', 0, 1]])
             if (Number.isFinite(raw[k]))
                 clean[k] = Math.max(lo, Math.min(hi, raw[k]));
         if (!Number.isFinite(raw.glassWet))
@@ -177,7 +177,7 @@ function recordImpact(c, mark, severity, normalSpeed, direction) {
     }
 }
 const clearance = {
-    hatch: .154, sedan: .141, van: .218, suv: .278, pickup: .245, coupe: .086, taxi: .161, wagon: .193, towtruck: .219, utility: .258
+    hatch: .154, sedan: .141, patrol: .141, van: .218, suv: .278, pickup: .245, coupe: .086, taxi: .161, wagon: .193, towtruck: .219, utility: .258
 };
 function underbodyContact(c, height) {
     if (Math.abs(c.speed) < 2)
@@ -196,6 +196,8 @@ function updateSurfaceWear(c, dt) {
     const s = equipment(c), speed = Math.abs(c.speed);
     if (speed < .4)
         return;
+    if (c.kind !== 'van')
+        s.fuel = Math.max(0, (s.fuel ?? 76) - dt * speed * .00035 * (1 + (s.load ?? 0) / 2400));
     const surface = (0, world_layout_js_1.surfaceAt)(c.x, c.z), dust = surface === 'snow' ? .012 : surface === 'metal' ? .003 : .007;
     s.dirt = Math.min(1, s.dirt + dt * speed * (dust + (.001 * s.wet)) * .17);
     s.tyreWear = Math.min(1, s.tyreWear + speed * dt * (.000014 + Math.abs(c.steer) * .00001));

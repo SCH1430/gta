@@ -48,15 +48,30 @@ function addSeat(body, kind, side, z, y, series) {
     const bolster = sport ? .074 : .038;
     body.ball(x, y - .080, z, width, .082, .249, shell);
     body.ball(x, y - .042, z - .022, width * .74, .051, .219, main);
-    body.ball(x, y + .175, z + .202, width * .96, .229, .098, shell, [-.132, 0, 0]);
-    body.ball(x, y + .173, z + .123, width * .67, .190, .041, main, [-.132, 0, 0]);
+    const rake=kind==='van'?-.047:-.132;
+    body.ball(x, y + .175, z + .202, width * .96, .229, .098, shell, [rake, 0, 0]);
+    body.ball(x, y + .173, z + .123, width * .67, .190, .041, main, [rake, 0, 0]);
     for (const s of [-1, 1]) {
+        for(const dz of [-.144,-.100]) {
+            body.rod([x+s*.143,y-.001,z+dz],[x+s*.156,y-.016,z+dz+.043],.0035,stitch,true);
+            body.rod([x+s*.156,y-.016,z+dz+.043],[x+s*.169,y-.023,z+dz+.064],.003,stitch,true);
+        }
         body.rod([x + s * .174, y - .008, z - .185], [x + s * .176, y + (sport ? .035 : -.006), z + .156], bolster, main);
         body.rod([x + s * .153, y + .044, z + .088], [x + s * .185, y + .344, z + .157], bolster * .83, main);
         body.rod([x + s * .171, y + .022, z + .066], [x + s * .176, y + .339, z + .129], .003, stitch);
         body.rod([x + s * .069, y + .329, z + .236], [x + s * .069, y + height, z + .236], .010, '#8a9697');
     }
     body.ball(x, y + height, z + .221, .133, .078, .068, main, [-.12, 0, 0]);
+    const driver = side < 0 && z === carCabin(kind).seatZ;
+    if (driver && (kind === 'taxi' || kind === 'hatch')) {
+        const color = kind === 'taxi' ? '#85827b' : '#80877f';
+        for (let row = 0; row < 4; row++) {
+            const yy = y + .102 + row * .036, zz = z + .076 + row * .005;
+            const spread = kind === 'taxi' ? .115 : .043;
+            body.rod([x - .075, yy, zz], [x - .075 + spread, yy + .010, zz - .006],
+                .005, color, true);
+        }
+    }
     const seams = fabric ? 7 : 3;
     for (let i = 0; i < seams; i++) {
         const t = i / (seams - 1), tip = Math.abs(t - .5) * .020, yy = y + .069 + .213 * t, zz = z + .080 + .035 * t + tip;
@@ -87,9 +102,69 @@ function dashboard(kind, series) {
     const digital = layout === 'digital';
     const charge = layout === 'charge';
     const work = layout === 'service' || layout === 'plough';
-    body.box(0, y - .089, z - .119, s.w * 1.72, .129, .327, '#344045');
+    const dashFinish = kind === 'hatch' && !series ? '#51544d' : kind === 'taxi' ? '#625a4f' : kind === 'coupe' ? '#303538' : '#344045';
+    body.box(0, y - .089, z - .119, s.w * 1.72, .129, .327, dashFinish);
     body.box(0, y - .151, z + .006, s.w * 1.58, .057, .032, '#4e5a5d');
     body.box(0, y - .198, z + .102, .279, .201, .196, '#293237');
+    const gloveX = c.seatX * .90;
+    const footwell = c.seatY - .25, pedalsZ = c.seatZ - .53;
+    body.rod([0,s.roof-.041,s.b+.04],[0,s.roof-.146,s.b+.114],.012,'#3d494d',true);
+    body.box(0,s.roof-.163,s.b+.116,.239,.082,.051,'#2f3739',[.12,0,0]);
+    body.box(0,s.roof-.162,s.b+.145,.213,.063,.012,'#9faeae',[.12,0,0]);
+    const tunnelY = footwell+.093, leverZ = c.seatZ-.29, electric = kind === 'van';
+    body.box(0,tunnelY,c.seatZ-.14,.194,.139,.68,'#434c4b');
+    if (!electric) {
+        for (let rib=0;rib<4;rib++) {
+            const width=.098-rib*.017;
+            body.box(.012,tunnelY+.073+rib*.010,leverZ,width,.014,width*1.13,'#343b3b');
+        }
+        body.rod([.012,tunnelY+.105,leverZ],[.019,tunnelY+.247,leverZ+.047],.010,'#8b928b',true);
+        body.ball(.019,tunnelY+.253,leverZ+.047,.031,.033,.030,'#4b514e');
+    } else {
+        body.box(.012,tunnelY+.077,leverZ,.077,.039,.12,'#6d7871');
+        stencil(lights,'Д',[.012,tunnelY+.089,leverZ+.063],.0045,tint);
+    }
+    body.rod([-.078,tunnelY+.077,c.seatZ+.15],[-.078,tunnelY+.144,c.seatZ-.048],.017,'#434a46',true);
+    body.box(-.078,tunnelY+.144,c.seatZ-.045,.037,.033,.121,'#58615a',[-.3,0,0]);
+    for (const side of [-1, 1]) {
+        const footX = side * c.seatX;
+        body.box(footX,footwell,pedalsZ + .064,.46,.022,.57,'#353b3a');
+        for (let groove = -3; groove <= 3; groove++)
+            body.box(footX+groove*.055,footwell+.015,pedalsZ+.063,.018,.011,.45,'#4b5350');
+        if (kind === 'van' || kind === 'hatch') {
+            for (const offset of [-.11,.056])
+                body.box(footX+offset,footwell+.022,pedalsZ+.173,.013,.004,.086,'#86877a');
+        }
+        body.box(footX,s.roof-.068,s.b+.12,.32,.026,.123,'#aaa99a',[-.19,0,0]);
+    }
+    for (const [dx,width] of [[-.081,.105],[.073,.065]]) {
+        const px = -c.seatX + dx;
+        body.rod([px,footwell+.137,pedalsZ-.10],[px,footwell+.078,pedalsZ-.035],.010,'#636a65');
+        body.box(px,footwell+.079,pedalsZ-.024,width,.105,.020,'#353e40',[-.41,0,0]);
+        for (let i=-1;i<=1;i++) body.box(px,footwell+.080+i*.024,pedalsZ-.010-i*.009,width*.76,.007,.007,'#777c73');
+    }
+    body.box(0,s.roof-.042,(s.b+s.c)*.5,.16,.036,.088,'#787e77');
+    body.box(0,s.roof-.063,(s.b+s.c)*.5,.125,.015,.062,'#cfcead');
+    if (kind==='taxi') {
+        body.box(.269,y+.031,z+.008,.21,.10,.092,'#353837');
+        body.box(.269,y+.038,z+.058,.17,.054,.010,'#293e3e');
+        stencil(lights,'077',[.269,y+.041,z+.065],.005,'#cad798');
+    }
+    body.box(gloveX, y - .138, z + .048, .40, .093, .026, '#272e30');
+    body.box(gloveX, y - .138, z + .065, .383, .081, .018, '#505956');
+    body.box(gloveX, y - .121, z + .078, .091, .018, .017, '#88918a');
+    const railX = s.w * .74;
+    for (const end of [-1, 1])
+        body.box(railX, s.roof - .076, c.seatZ + end * .083, .046, .074, .043, '#828982');
+    body.rod([railX, s.roof - .104, c.seatZ - .084], [railX, s.roof - .104, c.seatZ + .084],
+        .017, '#acafa1', true);
+    if (kind === 'van' || kind === 'utility' || kind === 'towtruck') {
+        const bottleX = c.seatX - .26, floor = c.seatY - .21;
+        body.add(tube, [bottleX, floor, c.seatZ + .10], [.11, .28, .11], '#a7483b');
+        body.add(tube, [bottleX, floor, c.seatZ + .10], [.115, .036, .115], '#4d524d');
+        body.box(bottleX, floor + .151, c.seatZ + .10, .076, .036, .042, '#b5ac8f');
+        body.rod([bottleX, floor + .15, c.seatZ + .11], [bottleX + .064, floor + .018, c.seatZ + .11], .009, '#343b38');
+    }
     for (const side of [-1, 1]) {
         const ax = side * s.w * .687;
         body.box(ax, y - .092, z + .039, .117, .059, .016, '#263138');
@@ -115,10 +190,27 @@ function dashboard(kind, series) {
             stencil(lights, 'ЗАРЯД', [px + .053, y + .029, z + .051], .0041, tint);
             stencil(lights, '%', [px + .063, y - .020, z + .057], .0067, tint);
         } else {
-            meter(body, lights, x + .084, y, z + .029, layout === 'classic' ? .073 : .061, accent, work ? 'Т' : 'В');
+            meter(body, lights, x + .084, y, z + .029, layout === 'classic' ? .073 : .061, accent, work ? 'Т' : '1000');
         }
     }
     const consoleZ = z + .066;
+    body.box(.043,y-.056,z+.058,.267,.054,.026,'#283536');
+    for (const px of [-.019,.107])
+        for (let i=0;i<3;i++)
+            body.box(px,y-.073+i*.015,z+.074,.105,.003,.008,'#737c74');
+    for (const [px,button] of [[-.093,'hazard'],[.187,'demist']]) {
+        body.box(px,y-.056,z+.075,.033,.034,.018,button==='hazard'?'#934f46':'#53615c');
+        if (button==='hazard') {
+            for (const sign of [-1,1])
+                body.rod([px,y-.047,z+.087],[px+sign*.009,y-.062,z+.087],.0015,'#dfbca4',true);
+            body.box(px,y-.062,z+.087,.018,.003,.003,'#dfbca4');
+            if (kind==='taxi' || kind==='hatch' && !series)
+                body.box(px+.005,y-.062,z+.090,.006,.004,.002,'#975f51');
+        } else {
+            for (const off of [-.007,0,.007]) body.box(px+off,y-.055,z+.087,.002,.014,.003,'#b8b8a4');
+            if (kind==='van') body.box(px,y-.053,z+.090,.009,.006,.003,'#686d61');
+        }
+    }
     body.box(.091, y - .124, consoleZ, work ? .289 : .219, .097, .032, '#252f32');
     if (work) {
         for (let i = 0; i < 3; i++) {
@@ -144,6 +236,17 @@ function dashboard(kind, series) {
     if (work || kind === 'van' || kind === 'taxi') {
         body.box(.30, y - .18, consoleZ + .055, .21, .072, .105, '#333a39');
         body.box(.29, y - .17, consoleZ + .11, .08, .019, .003, '#acb39b');
+        body.box(.30, y - .225, consoleZ + .04, .229, .018, .095, '#555c58');
+        for (const side of [-1,1])
+            body.box(.30 + side*.111, y-.195, consoleZ+.043,.012,.065,.092,'#59635e');
+        body.box(.46,y-.185,consoleZ+.044,.053,.071,.038,'#373e3b');
+        body.box(.46,y-.170,consoleZ+.072,.064,.085,.040,'#4a504d');
+        for (const dy of [-.018,0,.018])
+            body.box(.46,y-.164+dy,consoleZ+.094,.043,.005,.004,'#242e2d');
+        for (let i=0;i<10;i++) {
+            const cord=t=>[.46-t*.12,y-.220-.066*Math.sin(t*Math.PI),consoleZ+.07+.009*Math.sin(t*Math.PI*5)];
+            body.rod(cord(i/10),cord((i+1)/10),.0034,'#303533',true);
+        }
         for (let i = 0; i < 4; i++) body.box(.35, y - .198 + i * .012, consoleZ + .11, .046, .003, .004, '#131916');
         body.add(tube, [.14, c.seatY + .05, c.seatZ - .15], [.080, .22, .080], '#677c69');
         body.add(tube, [.14, c.seatY + .173, c.seatZ - .15], [.078, .035, .078], '#c2bca4');
@@ -153,6 +256,17 @@ function dashboard(kind, series) {
     arrow.add(tube, [0, 0, .003], [.013, .006, .013], '#aab1a4', [Math.PI / 2, 0, 0]);
     const needle = arrow.mesh(lit);
     needle.position.set(dialX, y, z + .052);
+    let fuelNeedle;
+    if (kind !== 'van') {
+        const gaugeX = x + .200;
+        body.box(gaugeX, y-.045, z+.04, .066, .036, .015, '#303937');
+        for (let i = 0; i < 5; i++)
+            lights.box(gaugeX + (i-2)*.012, y-.043, z+.052, .0024, i%2 ? .007 : .012, .003, i ? tint : '#d7755e');
+        fuelNeedle = needle.clone();
+        fuelNeedle.name = 'fuel-gauge-needle';
+        fuelNeedle.position.set(gaugeX,y-.060,z+.054);
+        fuelNeedle.scale.setScalar(.46);
+    }
     const marks = digital || charge ? ['0','1','2','3','4','5','6','7','8','9'].map(digit => {
         const b = new Batch();
         stencil(b, digit, [0, 0, 0], .008, tint);
@@ -169,9 +283,18 @@ function dashboard(kind, series) {
         const root = new T.Group();
         root.name = 'instrument-panel';
         root.add(board.clone(), symbols.clone());
+        const fuel = fuelNeedle?.clone();
+        if (fuel) root.add(fuel);
         const needleMesh = needle.clone(), digitalGroups = [];
         if (!digital)
             root.add(needleMesh);
+        const revNeedle=!work && !digital && !charge ? needle.clone() : null;
+        if (revNeedle) {
+            revNeedle.name='engine-revolutions';
+            revNeedle.position.x=x+.084;
+            revNeedle.scale.setScalar(.81);
+            root.add(revNeedle);
+        }
         const digitsY = y - .020, digitsZ = z + .056;
         if (digital || charge) {
             for (let i = 0; i < 3; i++) {
@@ -186,8 +309,15 @@ function dashboard(kind, series) {
             root.add(status);
         let previous;
         return { root, update(speed, systems) {
+            if (fuel)
+                fuel.rotation.z = 1.06 - 2.12 * T.MathUtils.clamp((systems?.fuel ?? 76) / 100, 0, 1);
             if (!digital)
                 needleMesh.rotation.z = 2.27 - T.MathUtils.clamp(Math.abs(speed) * .0375, 0, 1) * 4.54;
+            if (revNeedle) {
+                const velocity=Math.abs(speed), gear=Math.min(4,Math.floor(velocity/6));
+                const revs=.8+velocity/(1+gear*.64)*.30;
+                revNeedle.rotation.z=2.27-T.MathUtils.clamp(revs/7,0,1)*4.54;
+            }
             if (status)
                 status.visible = layout === 'plough' ? !!systems?.plough : !!systems?.bedMoving || !!systems?.bedDrop;
             if (digitalGroups.length) {
@@ -257,6 +387,18 @@ function beltTemplates(kind) {
 }
 
 function partition(kind) {
+    if (kind==='van') {
+        const s=specs.van, cage=new Batch(), z=s.d+.019, w=s.w*.86;
+        const root=new T.Group();
+        root.name='cargo-cab-divider';
+        cage.box(0,1.02,z,w*2,.72,.045,'#64716b');
+        // A small mesh opening lets the driver see the load in the rear-view mirror.
+        for(let x=-w;x<=w+.002;x+=w/6) cage.rod([x,1.38,z],[x,2.04,z],.009,'#475752',true);
+        for(let y=1.38;y<2.06;y+=.11) cage.rod([-w,y,z],[w,y,z],.008,'#57645d',true);
+        for(const side of [-1,1]) cage.box(side*w,1.41,z,.055,1.31,.061,'#839086');
+        root.add(cage.mesh());
+        return root;
+    }
     if (kind !== 'patrol')
         return null;
     const s = specs[kind], c = carCabin(kind), cage = new Batch(), transparent = new Batch();

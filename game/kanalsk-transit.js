@@ -161,7 +161,7 @@ const milkTrip=scene(26,'Попутный молоковоз','У холодил
 },(v,i)=>{
     const van=part(v,1.90,0,-3.1,'Грузовой молоковоз с бидонами',b=>{truck(b,0,0,'milk');
         for(const x of [-.44,.44])for(const z of [.34,1.01,1.67]){b.rod([x,.91,z],[x,1.52,z],.22,'#aeb7b1');b.rod([x,1.52,z],[x,1.62,z],.14,steel);}});
-    const driver=worker(v,9,.54,-2.91);
+    const driver=worker(v,9,.54,-2.91,-.65,'station');
     return a=>{const dep=i?840:450;van.visible=driver.root.visible=a.minutes>=dep-7&&a.minutes<dep+25;if(van.visible)animatePerson(driver,a);};
 });
 

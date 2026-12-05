@@ -52,38 +52,54 @@ function counterLight(parent) {
     };
 }
 exports.addSpektrFrontage = function (b, light, sign, powered) {
-    const front = stalls[0].z + stalls[0].d * .5, lip = front + 1.80, steel = '#435b5a';
-    b.piece('box', roof.x, 2.81, roof.z, roof.w, .17, roof.d, '#617b70', 0, 0, .12);
-    b.piece('box', roof.x, 2.916, roof.z, roof.w - .08, .052, roof.d - .12, '#b2c1b7', 0, 0, .12);
-    b.box(roof.x, 2.64, lip, roof.w, .36, .16, '#325957');
-    b.box(roof.x, 2.80, lip + .085, roof.w, .052, .045, '#a0afa2');
-    for (let lx = -roof.w * .5 + .24; lx < roof.w * .5; lx += .55) {
-        b.piece('box', roof.x + lx, 2.946, roof.z, .24, .025, roof.d - .16, '#8b5c4f', 0, 0, .12);
-        b.box(roof.x + lx, 2.64, lip + .084, .24, .34, .014, '#a36a56');
+    const front = stalls[0].z + stalls[0].d * .5, lip = front + 1.80;
+    const steel = '#304d55', enamel = '#196b6e', copper = '#ac6648', ivory = '#ece0bc';
+    b.piece('box', roof.x, 2.81, roof.z, roof.w, .17, roof.d, enamel, 0, 0, .12);
+    b.piece('box', roof.x, 2.916, roof.z, roof.w - .08, .052, roof.d - .12, '#b7c9c8', 0, 0, .12);
+    for (let lx = -roof.w * .5 + .24; lx < roof.w * .5; lx += .58)
+        b.piece('box', roof.x + lx, 2.949, roof.z, .038, .036, roof.d - .13, '#5d8a87', 0, 0, .12);
+    b.box(roof.x, 2.64, lip, roof.w, .36, .16, steel);
+    b.box(roof.x, 2.789, lip + .086, roof.w, .061, .043, ivory);
+    b.box(roof.x, 2.479, lip + .093, roof.w, .05, .054, copper);
+    for (const side of [-1, 1]) {
+        const end = roof.x + side * (roof.w / 2 - .13);
+        b.box(end, 2.638, lip + .087, .18, .29, .058, ivory);
+        b.box(end, 2.638, lip + .119, .11, .15, .024, copper);
     }
     for (const [i, s] of stalls.entries()) {
         b.box(s.x, 2.53, lip - .29, s.w * .80, .09, .23, steel);
         light.lamp(s.x, 2.477, lip - .29, s.w * .76, .043, .14, '#ffe0af');
-        sign('0' + (i + 1), '', '#e5d3a0', '#325957', s.x - s.w * .39, 2.625, lip + .086, .49, .235);
-        for (const side of [-1, 1])
+        light.lamp(s.x, 2.5, lip + .124, s.w * .73, .029, .028, '#ffc084');
+        b.box(s.x, 2.643, lip + .085, s.w * .8, .244, .023, enamel);
+        sign(i === 0 ? 'РАДИОДЕТАЛИ' : 'МАСТЕРСКАЯ', '', ivory, enamel, s.x, 2.644, lip + .101, 2.3, .22);
+        for (const side of [-1, 1]) {
             b.beam(s.x + side * s.w * .41, 2.16, front + .12, s.x + side * s.w * .41, 2.62, lip - .22, .072, steel, true);
+            b.box(s.x + side * s.w * .37, 2.643, lip + .104, .063, .179, .025, copper);
+        }
     }
     const signY = (blade.bottom + blade.top) * .5, signH = blade.top - blade.bottom;
     const westWall = stalls[0].x - stalls[0].w * .5;
-    b.box(westWall - .03, 1.56, stalls[0].z, .08, 2.19, 2.66, '#39605e');
-    b.box(westWall - .085, 1.66, stalls[0].z, .052, 1.09, 1.81, '#354a4b');
+    b.box(westWall - .03, 1.56, stalls[0].z, .08, 2.19, 2.66, enamel);
+    b.box(westWall - .085, 1.66, stalls[0].z, .052, 1.09, 1.81, steel);
     for (const y of [1.30, 1.53, 1.76, 1.99])
-        b.box(westWall - .124, y, stalls[0].z, .073, .086, 1.64, '#829389');
+        b.box(westWall - .124, y, stalls[0].z, .073, .086, 1.64, '#6c9992');
     b.box(westWall, 3.025, front - .14, .15, .78, .30, steel);
-    b.box(blade.x, signY, blade.z, blade.w, signH, blade.d, '#314440');
-    b.box(blade.x, blade.top - .035, blade.z, blade.w + .09, .07, blade.d + .08, '#b2b7a2');
+    b.box(blade.x, signY, blade.z, blade.w, signH, blade.d, steel);
+    b.box(blade.x, blade.top - .035, blade.z, blade.w + .09, .07, blade.d + .08, '#bcc7bb');
     b.box(blade.x + .32, 3.35, front - .14, .78, .13, .16, steel);
     b.box(blade.x, 3.69, front - .14, .14, 1.99, .17, steel);
     b.box(blade.x, 4.62, front + 1.00, .14, .12, 2.42, steel);
     b.beam(blade.x, 3.80, front - .14, blade.x, 4.59, front + .89, .09, steel, true);
-    for (const side of [-1, 1])
-        sign('СПЕКТР', '', '#e1eed9', '#26514d', blade.x + side * (blade.w * .5 + .005), signY, blade.z, blade.d - .13, signH - .19, side * Math.PI / 2);
-    b.box(blade.x, signY, blade.z + blade.d * .5 + .012, blade.w + .012, signH - .12, .04, '#8b8777');
+    for (const side of [-1, 1]) {
+        const x = blade.x + side * (blade.w * .5 + .008);
+        sign('СПЕКТР', 'РАДИОРЯДЫ', ivory, '#25454e', x, signY, blade.z, blade.d - .23, signH - .24, side * Math.PI / 2);
+        for (const y of [blade.bottom + .073, blade.top - .10]) {
+            b.box(x + side * .016, y, blade.z, .045, .058, blade.d - .13, copper);
+            light.lamp(x + side * .043, y, blade.z, .018, .027, blade.d - .22, '#ffc48a');
+        }
+    }
+    b.box(blade.x, signY, blade.z + blade.d * .5 + .012, blade.w + .012, signH - .12, .04, copper);
+    light.lamp(blade.x, signY, blade.z + blade.d * .5 + .036, .068, signH - .25, .028, '#ffc48a');
     // One open component bin and two cable reels on the western counter.
     const x = stalls[0].x - stalls[0].w * .255, z = front + .66;
     b.box(x, 1.44, z, 1.56, .17, .60, '#626e62');

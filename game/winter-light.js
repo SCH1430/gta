@@ -3,8 +3,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.winterBudget = exports.winterBudgets = void 0;
 exports.patrolFlash = patrolFlash;
 const lamps = {
-    crossing: ['#f2eee8','#ded8cc'], port: ['#f0ede4','#d5d9d0'], works: ['#efc286','#d59861'],
-    market: ['#ffe3b6','#f4c390'], yard: ['#f4d4a2','#dcab7c'], avenue: ['#ffe2a0','#ffa95c']
+    crossing: ['#edf2f3','#d5e2e5'], port: ['#c6ebff','#9acada'], works: ['#ffc184','#df9658'],
+    market: ['#ffdec1','#f4bb90'], yard: ['#e0e8dd','#b6c9c7'], avenue: ['#ffe2a0','#ffa95c']
 };
 function lampFamily(f) {
     if(f.crosswalk) return 'crossing';

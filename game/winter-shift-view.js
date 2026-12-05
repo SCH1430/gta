@@ -56,15 +56,27 @@ function createWinterShiftView(scene) {
         group.add(body);
         return body;
     }
-    function walker(group, variant, job = 'resident') {
-        let actor;
+    function walker(group, variant, job = 'resident', uniform) {
+        let actor, tester;
+        const floor=(x,z)=>groundHeight(group.position.x+x,group.position.z+z)-group.position.y;
         return (c, visible, x, z, angle, walking, posture = {}) => {
             if (!visible) { if (actor) actor.root.visible = false; return; }
-            if (!actor) { actor = createPerson(job, variant); group.add(actor.root); }
+            if (!actor) {
+                actor = createPerson(job, variant, uniform);
+                group.add(actor.root);
+                if (uniform==='electric') {
+                    const elbow=actor.root.getObjectByName('right-elbow');
+                    tester=paint(elbow,b=>{
+                        b.box(0,-.259,-.041,.030,.069,.031,'#a87948');
+                        b.box(0,-.258,-.098,.009,.011,.094,'#989b89');
+                    });
+                }
+            }
+            if(tester) tester.visible=!!posture.handRootTargets;
             actor.root.visible = true;
             actor.root.position.set(x,groundHeight(group.position.x+x,group.position.z+z)-group.position.y,z);
             actor.root.rotation.y = angle;
-            actor.update(c.dt,walking ? .85 : 0,false,posture);
+            actor.update(c.dt,walking ? .85 : 0,false,{ground:floor,...posture});
         };
     }
     function board(group, w = 1.75) {
@@ -76,14 +88,28 @@ function createWinterShiftView(scene) {
     }
     exhibit('Расписание у проходной ТЭЦ',-55,-117,g => {
         const hours = board(g);
+        paint(g,b=>{
+            b.box(-2.3,.66,1.36,.137,1.32,.14,'#667167');
+            b.box(-2.3,1.35,1.37,.46,.55,.24,'#748078');
+            b.box(-2.3,1.34,1.50,.37,.45,.024,'#58635b');
+            for(let i=0;i<3;i++) {
+                b.box(-2.42+i*.12,1.41,1.522,.068,.123,.029,'#a6a190');
+                b.box(-2.42+i*.12,1.366,1.546,.031,.047,.023,'#51594e');
+            }
+        });
         const van = vehicle(g,'van','#beaa83',1,-2.9,Math.PI/2);
-        const workers = [walker(g,4),walker(g,15),walker(g,8)];
+        const workers = [walker(g,4,'resident','electric'), walker(g,15,'resident','freight'), walker(g,8,'resident','railDriver')];
         return (c,s) => {
             hours('ДО ПРОХОДНОЙ', s.weekend ? 'СБ–ВС   07:00 · 15:00 · 23:00' : 'ПН–ПТ   07:00 · 09:00 · 15:00 · 17:00 · 23:00');
             const phase = s.shuttlePhase;
             van.visible = phase !== null;
             if (van.visible) van.position.x = -1 + (phase < 0 ? -Math.min(phase+5,5)+5 : Math.max(0,phase-3)*3);
-            workers.forEach((p,i) => p(c,phase !== null && phase < 4, -2.3+i*.6, 1.9 - 2.4*clamp(((phase??0)+2-i)/3),0,phase >= -2 && phase < 2));
+            workers.forEach((p,i) => {
+                const service=i===0 && phase!==null && phase < -2;
+                const pose=service ? { workLean:.23,handRootTargets:[[-.15,1.37,-.36],[.06+.045*Math.sin(c.minutes),1.36,-.34]] } : {};
+                const advance=clamp(((phase??0)+2-i)/3);
+                p(c,phase!==null && phase<4,-2.3+i*.6+(i===0?.49*Math.min(1,advance*4):0),1.9-2.4*advance,0,phase>=-2&&phase<2,pose);
+            });
         };
     });
     exhibit('Хлебный фургон у дома № 19',35.8,55.55,g => {
@@ -108,7 +134,7 @@ function createWinterShiftView(scene) {
         const snow = paint(g,b => b.box(0,.035,1.7,2.1,.07,3.2,'#d8d9cf'));
         const bank = paint(g,b => b.ball(1.48,.21,1.8,.91,.56,3.3,'#bfc2ba'));
         const car = vehicle(g,'wagon','#858985',-2.3,1.6,0);
-        const worker = walker(g,6,'mechanic');
+        const worker = walker(g,6,'resident','cleaner');
         return (c,s) => {
             car.visible = !s.ownerMoved;
             snow.scale.x = 1 - .96*s.cleared;
@@ -124,7 +150,7 @@ function createWinterShiftView(scene) {
             }
             for(let i=0;i<12;i++) b.box(-1.25+i*.227,.74,0,.23,.088,.025,i%2?'#d4cdb2':'#a85648');
         });
-        const porter = walker(g,6), passer = walker(g,10);
+        const porter = walker(g,6,'resident','road'), passer = walker(g,10);
         return (c,s) => {
             barrier.visible = s.thaw;
             porter(c,s.thaw,-1.8, .48,1.5,false);

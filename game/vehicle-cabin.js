@@ -8,14 +8,16 @@ exports.doorPullLocal = doorPullLocal;
 exports.doorHandleWorld = doorHandleWorld;
 exports.ladogaSeries = ladogaSeries;
 exports.vehicleNames = { hatch: 'Ладога 04', sedan: 'Вектор С', van: 'Ток-6', suv: 'Тайга 8', pickup: 'Буревестник', coupe: 'Искра GT', taxi: 'Маяк 21', wagon: 'Волна 12', towtruck: 'Строп Э4', utility: 'Буран 62' };
-function ladogaSeries(id) {
+function vehicleIdentity(id) {
     if (typeof id !== 'string' || !id)
         return 0;
     let hash = 2166136261;
     for (let i = 0; i < id.length; i++)
         hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
-    return Number((hash >>> 0) % 3 === 0);
+    return hash >>> 0;
 }
+exports.vehicleIdentity = vehicleIdentity;
+function ladogaSeries(id) { return id ? Number(vehicleIdentity(id) % 3 === 0) : 0; }
 exports.extraFleet = [
     ['fleet-mayak', 'taxi', -44, 20, Math.PI / 2, '#ddb450'],
     ['fleet-volna', 'wagon', 84, 39, Math.PI, '#8b9391'],
@@ -37,12 +39,12 @@ exports.specs = {
 };
 const seatGeometry = {
     hatch: { latchZ: .35, seatZ: -.11, seatY: .64, sillY: .39 },
-    sedan: { latchZ: .37, seatZ: -.11, seatY: .64, sillY: .39 },
-    patrol: { latchZ: .37, seatZ: -.11, seatY: .64, sillY: .39 },
+    sedan: { latchZ: .37, seatZ: -.11, seatY: .60, sillY: .39 },
+    patrol: { latchZ: .37, seatZ: -.11, seatY: .60, sillY: .39 },
     van: { latchZ: -.36, seatZ: -.87, seatY: .81, sillY: .44 },
     suv: { latchZ: .29, seatZ: -.15, seatY: .92, sillY: .53 },
     pickup: { latchZ: .36, seatZ: -.26, seatY: .82, sillY: .50 },
-    coupe: { latchZ: .63, seatZ: -.13, seatY: .51, sillY: .35 },
+    coupe: { latchZ: .63, seatZ: -.13, seatY: .45, sillY: .35 },
     taxi: { latchZ: .35, seatZ: -.13, seatY: .67, sillY: .39 },
     wagon: { latchZ: .22, seatZ: -.16, seatY: .72, sillY: .40 },
     towtruck: { latchZ: -.93, seatZ: -1.78, seatY: 1.01, sillY: .60 },
@@ -52,6 +54,10 @@ const highCab = (kind) => kind === 'van' || kind === 'suv' || kind === 'pickup' 
 exports.highCab = highCab;
 const roofWidth = (kind) => exports.specs[kind].w * ((0, exports.highCab)(kind) ? kind === 'pickup' ? .83 : .87 : kind === 'wagon' ? .86 : .79);
 exports.roofWidth = roofWidth;
+exports.windshieldPoint = (kind,u,t) => {
+    const s=exports.specs[kind], lower=s.w*.94, width=lower+(roofWidth(kind)-lower)*t;
+    return [u*width,s.belt+(s.roof-s.belt)*t,s.a+(s.b-s.a)*t-.039*(1-u*u)*Math.sin(t*Math.PI)];
+};
 function rearDeckStart(kind) {
     const s = exports.specs[kind];
     return kind === 'van' ? -.255 : kind === 'pickup' ? .53 : kind === 'towtruck' ? -.78 : kind === 'utility' ? -.13 : kind === 'suv' ? 1.76 : kind === 'wagon' ? 2.17 : Math.max(s.rw - .11, 1.1);
@@ -91,7 +97,7 @@ function doorPullLocal(kind, side) {
 }
 function doorHandleWorld(kind, car, side, open, inside = false) {
     const c = (0, exports.carCabin)(kind), a = doorAngle(side, open), hingeX = side * (c.halfWidth - exports.doorHingeInset);
-    const handle = inside ? doorPullLocal(kind, side) : { x: side * (c.halfWidth + .039), y: c.handleY + .010, z: c.handleZ - .006 };
+    const handle = inside ? doorPullLocal(kind, side) : { x: side * (c.halfWidth + outsidePull(kind,ladogaSeries(car.id))), y: c.handleY + .010, z: c.handleZ - .006 };
     const gripX = handle.x - hingeX, gripZ = handle.z - c.hingeZ;
     const x = hingeX + Math.cos(a) * gripX + Math.sin(a) * gripZ;
     const z = c.hingeZ - Math.sin(a) * gripX + Math.cos(a) * gripZ;
@@ -101,3 +107,5 @@ function doorHandleWorld(kind, car, side, open, inside = false) {
         z: car.z - Math.sin(car.yaw) * x + Math.cos(car.yaw) * z
     };
 }
+function outsidePull(kind,series) {return kind==='coupe'||(kind==='hatch'&&series) ? .033 : .051;}
+exports.outsidePull=outsidePull;

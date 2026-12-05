@@ -106,7 +106,8 @@ function createVenueView(scene) {
         if (!target || !position) return;
         let model = actors.get(id);
         if (!model) {
-            model = createPerson(id === 'dispatcher' ? 'dispatcher' : 'resident', style);
+            const uniform = id === 'dispatcher' ? 'station' : id === 'leader' || id.startsWith('musician-') ? 'musician' : undefined;
+            model = createPerson(id === 'dispatcher' ? 'dispatcher' : 'resident', style, uniform);
             target.add(model.root);
             actors.set(id, model);
         }
@@ -133,7 +134,7 @@ function createVenueView(scene) {
             person('dispatcher', c.indoorScene, river.dispatcher, c, 3, { ground: indoors, nod: .15 });
             if (station.open) river.passengers.forEach((p, i) => {
                 const position = passengerPosition(p, station.routes[i], c.sim.elapsed, i, true);
-                person('waiting-' + i, c.indoorScene, position, c, p.style, { ground: indoors });
+                person('waiting-' + i, c.indoorScene, position, c, p.style, { ground: indoors, carry:['shopping','duffel',undefined][i] });
             });
         }
         if (c.zone === 'street' && scene && distance(c.player, river.door) < 85) {
@@ -141,7 +142,7 @@ function createVenueView(scene) {
             river.passengers.forEach((p, i) => {
                 const position = passengerPosition(p, station.routes[i], c.sim.elapsed, i, false);
                 if (position) position.y = groundHeight(position.x, position.z);
-                person('walking-' + i, scene, position, c, p.style, { ground: groundHeight });
+                person('walking-' + i, scene, position, c, p.style, { ground: groundHeight, carry:['shopping','duffel',undefined][i] });
             });
         }
         if (c.zone !== metal.door.zone || !c.indoorScene || !rehearsal) return;
@@ -149,7 +150,8 @@ function createVenueView(scene) {
         stands.forEach((stand, i) => stand.visible = placed[i]);
         person('leader', c.indoorScene, metal.leader, c, 12, { ground: indoors, conversation: true });
         metal.players.forEach((p, i) => {
-            const model = person('musician-' + i, c.indoorScene, { ...p, y: .412 }, c, 17 + i, { ground: () => .412, nod: .24 + Math.sin(c.sim.elapsed * 4.9 + i) * .16 });
+            const model = person('musician-' + i, c.indoorScene, { ...p, y: .412 }, c, 17 + i, { ground: () => .412, nod: .24 + Math.sin(c.sim.elapsed * 4.9 + i) * .16,
+                handTargets: i === 0 ? [[-.23, .23, -.32], [.23 + .023 * Math.sin(c.sim.elapsed * 3.2), .22, -.32]] : [[-.29, .31, -.30], [-.24, -.04, -.32]] });
             model.instrument ??= instrument(model, i === 0 ? 'accordion' : 'bass');
             if (i === 0) model.instrument.scale.x = .98 + .10 * Math.sin(c.sim.elapsed * 3.2);
         });

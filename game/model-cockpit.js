@@ -46,17 +46,34 @@ function buildSteering(kind) {
     rim.rod([0, -.016, 0], [0, -.150, 0], .013, '#56696e', true);
     rim.box(0, 0, 0, .083, .058, .041, '#35414a');
     rim.box(0, .008, .022, .042, .009, .004, '#c6c0a6');
+    if (kind === 'van' || kind === 'utility' || kind === 'towtruck')
+        rim.box(0,-.008,-.007,.199,.054,.038,'#384741');
+    if (['hatch','taxi','van'].includes(kind)) {
+        for (const side of [-1,1])
+            for (let i=0;i<5;i++) {
+                const a=.13+i*.11, b=a+.096;
+                rim.rod([side*.166*Math.cos(a),.166*Math.sin(a),.013],
+                    [side*.166*Math.cos(b),.166*Math.sin(b),.013],.0048,i%2?'#6b6e61':'#74786a',true);
+            }
+    }
+    const column = new model_geometry_js_1.Batch();
+    column.rod([0,-.061,-.234],[0,0,-.035],.043,'#4c5552',true);
+    column.box(0,-.012,-.062,.11,.078,.096,'#384142');
+    for (const side of [-1,1]) {
+        column.rod([side*.037,-.006,-.063],[side*.163,.021,-.059],.008,'#505b56',true);
+        column.box(side*.162,.021,-.058,.044,.022,.024,'#363e3d',[0,0,side*.17]);
+    }
+    const columnTemplate = column.mesh();
     const wheelTemplate = rim.mesh();
-    let driverIndex = 0;
-    return function create() {
+    return function create(id) {
         const cockpit = new T.Group(), socket = new T.Group(), wheel = new T.Group();
         cockpit.name = 'cockpit';
         socket.position.set(-c.seatX, c.drivingPose.wheelY, c.drivingPose.wheelZ);
         socket.rotation.x = vehicle_cabin_js_1.steeringRim.tilt;
-        socket.add(wheel);
+        socket.add(columnTemplate.clone(), wheel);
         wheel.add(wheelTemplate.clone());
         cockpit.add(socket);
-        const variant = ({ hatch: 5, sedan: 2, van: 8, patrol: 4, suv: 11, pickup: 7, coupe: 13, taxi: 10, wagon: 12, towtruck: 9, utility: 8 }[kind] + 4 * driverIndex++) % 15;
+        const variant = ({ hatch: 5, sedan: 2, van: 8, patrol: 4, suv: 11, pickup: 7, coupe: 13, taxi: 10, wagon: 12, towtruck: 9, utility: 8 }[kind] + vehicle_cabin_js_1.vehicleIdentity(id)) % 15;
         const hips = new T.Vector3(-c.seatX, c.drivingPose.hipY, c.seatZ);
         let medium, mediumRole = null, mediumCoat = -1, detail = 'close';
         let occupant = null, driver, head, spine;
@@ -116,7 +133,7 @@ function buildSteering(kind) {
             }
             head = new T.Group();
             head.name = 'driver-head';
-            head.position.y = .558;
+            head.position.y = .558 + t.neckLift;
             head.add(t.head.clone());
             spine.add(head);
             face = (0, model_expression_js_1.expression)(character, t.skin, head, identity);
@@ -224,10 +241,12 @@ function buildSteering(kind) {
                 if (!head)
                     return;
                 time += dt;
-                gaze += ((speed < -.35 ? -1.37 : steer * .19) - gaze) * (1 - Math.exp(-dt * 5.5));
+                const phase=(time+variant*.38)%8.6;
+                const mirrorLook=speed>1.3 ? T.MathUtils.smoothstep(phase,5.8,6.16)*(1-T.MathUtils.smoothstep(phase,6.45,6.83)) : 0;
+                gaze += ((speed < -.35 ? -1.37 : steer * .19 + mirrorLook*.38) - gaze) * (1 - Math.exp(-dt * 5.5));
                 head.rotation.y = gaze;
                 head.rotation.z = -steer * .043;
-                head.rotation.x = .16 + .018 * Math.sin(time * 1.53);
+                head.rotation.x = .16 + .018 * Math.sin(time * 1.53) + mirrorLook*.095;
                 const blink = ((time + variant * .59) % 4.87) / .14;
                 face?.(steer * .30, 0, blink < 1 ? Math.sin(blink * Math.PI) : 0, 0);
                 for (let i = 0; i < 2; i++) {

@@ -94,7 +94,8 @@ function complexion(id, neck = false, variant, clearEyes = false) {
         map.wrapS = T.RepeatWrapping;
         maps.set(mapKey, map);
     }
-    material = new T.MeshLambertMaterial({ map, color: (0, exports.skinTint)(variant ?? 0) });
+    const tone=(0, exports.skinTint)(variant ?? 0);
+    material = new T.MeshPhongMaterial({ map, color:tone, emissiveMap:map, emissive:tone, emissiveIntensity:.026, specular:'#161312', shininess:15 });
     skin.set(key, material);
     return material;
 }

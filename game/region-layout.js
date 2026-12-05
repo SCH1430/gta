@@ -218,6 +218,8 @@ function districtLots() {
     return lots;
 }
 function outerHousing(lot, index) {
+    if (!lot.name && lot.district==='water' && lot.kind==='brick' && Math.abs(lot.z+21)<64 && Math.abs(lot.x-422)<114)
+        return {...lot,h:Math.min(lot.h,index%2?6.8:8.6)};
     if (lot.name || !['northpark','water','mill'].includes(lot.district) ||
         Math.max(Math.abs(lot.x),Math.abs(lot.z)) < 330 || index%4 > 1) return lot;
     return index%4===0 ? {...lot, kind:'cottage',w:Math.min(lot.w,10),d:Math.min(lot.d,8.5),h:3.15}

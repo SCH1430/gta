@@ -111,7 +111,7 @@ const clocks=scene(4,'Комната заводских часов','Просл�
     }
     const kettle=part(v,0,1.11,-1.35,'Чайник',b=>{b.ball(0,.12,0,.17,.15,.15,steel);b.rod([.10,.17,0],[.21,.26,0],.034,brass);});
     v.mesh(b=>{b.box(0,1.09,-1.37,.61,.065,.63,wood);b.box(0,.54,-1.40,.10,1.08,.10,steel);});
-    const foreman=worker(v,10,-1.75,-.67,-.55);
+    const foreman=worker(v,10,-1.75,-.67,-.55,'freight');
     return a=>{hands.forEach(([h,m],j)=>{const t=j===2?927:a.minutes+j*8;h.rotation.z=-t*Math.PI/360;m.rotation.z=-t*Math.PI/30;});
         const breakTime=a.minutes%480;foreman.root.position.x=breakTime<9?-1.42:breakTime>465?.46:1.98;
         kettle.rotation.z=breakTime>476?-.22:0;animatePerson(foreman,a);};
@@ -171,7 +171,7 @@ const musicBoard=scene(7,'Лесосушильня для музыкальных
 },(v,i)=>{
     if(!i){awning(v,'ПИЛОМАТЕРИАЛЫ · СУШИЛЬНАЯ');bench(v);v.mesh(b=>{for(let j=0;j<3;j++){const x=(j-1)*.74;b.box(x,1.02,-1,.49,.08,.78,['#9d7955','#c5a878','#8d765c'][j]);for(let k=0;k<4;k++)b.box(x-.16+k*.087,1.063,-1,.009,.004,.72,'#987f59');}});}
     else {const guitar=part(v,-.1,.57,-1,'Гитара с еловой декой',b=>{b.ball(0,.18,0,.30,.37,.12,wood);b.ball(0,.44,0,.23,.23,.10,wood);b.ball(0,.37,.09,.079,.079,.016,dark);b.box(0,.82,0,.095,.72,.075,dark);b.box(0,1.22,0,.14,.18,.08,wood);});
-        const musician=worker(v,9,.14,-1.23,Math.PI);guitar.rotation.z=-.73;
+        const musician=worker(v,9,.14,-1.23,Math.PI,'musician');guitar.rotation.z=-.73;
         return a=>{guitar.visible=musician.root.visible=a.s.day!==undefined&&a.day>=a.s.day+3;if(guitar.visible)animatePerson(musician,a,false,{conversation:true});};}
 });
 

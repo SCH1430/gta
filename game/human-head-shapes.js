@@ -140,9 +140,10 @@ function faceInk(id, variant, theta, x, y, result) {
     const fuzz = (.93 + .065 * Math.sin(x * 1470 + y * 83) + .042 * Math.cos(y * 1290 + x * 86));
     const dark = stubble * (jaw * (1 - mouth) * (.86 + .11 * gauss(x / .032)) + .42 * temple) * fuzz * (.52 + .48 * forward);
     const years = facialAge(id, variant), old = T.MathUtils.smoothstep(years, .46, .97);
-    const bruising = years * gauss((side - .039) / .019) * gauss((y - .149) / .006) * forward;
+    const bruising = .61 * years * gauss((side - .039) / .022) * gauss((y - .149) / .008) * forward;
     const lines = .066 * old * gauss((side - .043) / .035) * gauss((y - .201) / .020) * Math.pow(.5 + .5 * Math.cos(y * 713 + x * 3.7), 5) * forward;
-    const mole = !variant && id === 1 ? .24 * gauss((x + .056) / .0028) * gauss((y - .119) / .0033) * forward : 0;
+    const mole = !variant && id === 1 ? .24 * gauss((x + .056) / .0028) * gauss((y - .119) / .0033) * forward
+        : !variant && id === 3 ? .21 * gauss((x - .042) / .0032) * gauss((y - .156) / .0031) * forward : 0;
     const wind = !variant && id === 3 ? .092 * exposed * forward : 0;
     const flush = .07 * gauss((side - .048 - .007 * asymmetry(id, variant)) / .027) * gauss((y - .132) / .021) * forward;
     return result.setRGB(1 - .46 * dark - .053 * bruising + red * .045 - lines - mole - wind * .32 + flush * .12, 1 - .54 * dark - .071 * bruising - red * .15 - lines - mole - wind - flush, 1 - .53 * dark - .031 * bruising - red * .067 - lines * .9 - mole * .9 - wind * .76 - flush * .63);

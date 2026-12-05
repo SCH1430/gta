@@ -10,6 +10,7 @@ const region_layout_js_1 = require("./region-layout.js");
 const region_wayfinding_js_1 = require("./region-wayfinding.js");
 const region_architecture_js_1 = require("./region-architecture.js");
 const outer_woodland_view_js_1 = require("./outer-woodland-view.js");
+const { addCanalQuays, addCanalBridgeSpan, canalBridgeStyle } = require('./canal-landmarks.js');
 const snow = '#d3dbe1', steel = '#526572', rust = '#986f5f', brass = '#c4a779';
 const floorCount = (f) => f.kind === 'warehouse' ? 1 : f.kind === 'plant' ? 2 : Math.max(1, Math.round(f.h / 3.5));
 function frontage(f) {
@@ -73,6 +74,17 @@ function regularBuilding(f, n, b, walls, sign) {
                     b.box(x + u, h + 1.88, az - .18, .10, 1.49, .09, steel);
                 b.piece('box', x, h + 1.70, az + 3.55, w - .76, .19, 7.54, snow, 0, 0, .346);
             }
+            const roadFace = x + w / 2;
+            b.box(roadFace + .045, 1.50, z, .09, 3.0, d - .12, '#794f45');
+            b.box(roadFace + .095, 3.05, z, .13, .18, d - .08, '#ae765e');
+            b.box(roadFace + .055, h - .73, z, .095, .30, d - .09, '#b27c64');
+            for (let i = 0; i < 7; i++) {
+                const pz = z - d * .44 + i * d * .147;
+                b.box(roadFace + .075, h * .50, pz, .16, h - .38, .54, '#8b5a4c');
+                b.box(roadFace + .144, 3.33, pz, .25, .38, .76, '#a9846e');
+            }
+            b.box(roadFace + .09, 4.95, z + d * .24, .17, 1.81, 8.08, '#3b4850');
+            sign('ЛИТЕЙНАЯ № 3', 'ПРОХОДНАЯ · ЛИТЕЙНЫЙ ПРОЕЗД', '#f0d2a0', '#4c4142', roadFace + .183, 4.95, z + d * .24, 7.82, 1.59, Math.PI / 2);
         }
         const cx = x + w * .27, cz = z + d * .27;
         b.cyl(cx, h + 4.85, cz, 1.46, 9.7, '#8a6e68');
@@ -131,7 +143,40 @@ function regularBuilding(f, n, b, walls, sign) {
             }
         }
     }
+    if (f.name === 'РЕЧНОЙ ВОКЗАЛ')
+        riverStationFront(f, b, sign);
     b.cyl(x + w / 2 + .08, h / 2, z + d * .40, .12, h - .2, '#667781');
+}
+function riverStationFront(f, b, sign) {
+    const { x, z, w, d, h } = f;
+    const street = z + d * .5, quay = z - d * .5;
+    const enamel = '#356f73', trim = '#b78863', frame = '#304952';
+    b.box(x, 1.64, street + .075, 4.82, 3.28, .14, frame);
+    b.box(x, 3.53, street + .46, 5.19, .17, 1.12, enamel);
+    b.box(x, 3.63, street + .46, 5.24, .065, 1.17, snow);
+    b.lamp(x, 3.429, street + .54, 3.77, .043, .12, '#f4c28e');
+    for (const offset of [-1.68, -.56, .56, 1.68]) {
+        b.box(x + offset, 1.57, street + .15, 1.06, 2.63, .048, Math.abs(offset) < 1 ? '#719b9f' : '#a3b9b4');
+        b.box(x + offset, 2.55, street + .183, 1.06, .068, .045, frame);
+    }
+    for (const offset of [-.163, .163])
+        b.box(x + offset, 1.13, street + .197, .073, .29, .075, trim);
+    for (const side of [-1, 1]) {
+        b.box(x + side * 2.27, 1.65, street + .17, .144, 3.14, .15, enamel);
+        b.box(x + side * 2.43, 2.62, street + .20, .091, .36, .095, trim);
+    }
+    sign('ЗАЛ ОЖИДАНИЯ', 'АВТОБУС · ТАКСИ · КАССЫ', '#e9e2c9', frame, x, 3.07, street + .157, 3.86, .32);
+    b.box(x, 4.62, quay - .071, w - .34, .26, .15, enamel);
+    b.box(x, 4.45, quay - .081, w - .34, .058, .13, trim);
+    b.box(x, 5.76, quay - .081, 9.25, 1.58, .16, frame);
+    sign('РЕЧНОЙ ВОКЗАЛ', 'ЮЖНАЯ НАБЕРЕЖНАЯ', '#f4deaf', frame, x, 5.76, quay - .168, 9.02, 1.37, Math.PI);
+    b.box(x, h + .55, z, 9.9, .88, 3.22, enamel);
+    b.box(x, h + 1.03, z, 10.13, .10, 3.45, snow);
+    for (const side of [-1, 1]) {
+        b.box(x, h + .59, z + side * 1.637, 9.51, .49, .069, frame);
+        for (let cell = -4; cell <= 4; cell++)
+            b.box(x + cell * 1.02, h + .59, z + side * 1.676, .90, .34, .034, cell % 3 ? '#b6ad92' : '#7fa3a7');
+    }
 }
 function coolingTower(parent, b, f, sign) {
     const { x, z, h, w } = f, r = w / 2;
@@ -212,6 +257,7 @@ function riverfront(b, parent, sign) {
                 b.box(xx, .86, z, .13, 1.18, .13, steel);
         }
     }
+    addCanalQuays(b, world_expansion_layout_js_1.bankSegments);
     for (const x of world_expansion_layout_js_1.iceSlips) {
         for (const z of [world_expansion_layout_js_1.canal.north, world_expansion_layout_js_1.canal.south]) {
             const side = z === world_expansion_layout_js_1.canal.north ? 1 : -1;
@@ -230,7 +276,8 @@ function riverfront(b, parent, sign) {
     }
     sign('КАНАЛ № 2', 'ГЛУБИНА 4,2 М', '#d2dfde', '#435b67', -33, 1.25, 60.75, 2.65, .65, Math.PI);
     for (const [i, bridge] of world_expansion_layout_js_1.bridges.entries()) {
-        const { x, name } = bridge, patina = ['#957064', '#577e80', '#a0694b', '#547f88', '#875947', '#628995'][i] ?? steel;
+        const { x, name } = bridge, style = canalBridgeStyle(x);
+        const patina = style?.body ?? ['#957064', '#577e80', '#a0694b', '#547f88', '#875947', '#628995'][i] ?? steel;
         (0, world_expansion_floor_js_1.bridgeDeck)(parent, x);
         for (const side of [-1, 1]) {
             const sx = x + side * 6.85, runs = (0, world_expansion_layout_js_1.bridgeRailingRuns)(x);
@@ -238,28 +285,19 @@ function riverfront(b, parent, sign) {
                 const rz = [start, ...[63, 84].filter(z => z > start && z < end), end];
                 for (let k = 1; k < rz.length; k++) {
                     const a = rz[k - 1], d = rz[k], ya = (0, world_expansion_layout_js_1.bridgeHeight)(x, a), yd = (0, world_expansion_layout_js_1.bridgeHeight)(x, d);
-                    b.beam(sx, ya + .16, a, sx, yd + .16, d, .41, '#6f818b', true);
+                    b.beam(sx, ya + .16, a, sx, yd + .16, d, .41, style?.shadow ?? '#6f818b', true);
                     b.beam(sx, ya + 1.12, a, sx, yd + 1.12, d, .12, patina, true);
                     b.beam(sx, ya + .76, a, sx, yd + .76, d, .075, patina, true);
                 }
                 for (let z = start; z <= end; z += 3) {
                     const h = (0, world_expansion_layout_js_1.bridgeHeight)(x, z) ?? 0;
                     b.box(sx, h + .57, z, .14, 1.16, .14, patina);
-                    b.lamp(sx - side * .079, h + .49, z, .034, .125, .13, side > 0 ? '#deb16f' : '#c6d9d7');
+                    b.lamp(sx - side * .079, h + .49, z, .034, .125, .13, style?.lamp ?? (side > 0 ? '#deb16f' : '#c6d9d7'));
                 }
             }
-            b.box(sx, .60, 73.5, .48, .88, 21, steel);
-            if (i === 1) {
-                const heights = [2.08, 4.5, 5.24, 5.24, 4.5, 2.08];
-                for (let k = 0; k < 5; k++) {
-                    const z = 61.5 + 4.8 * k, end = z + 4.8;
-                    b.beam(sx, heights[k], z, sx, heights[k + 1], end, .25, patina, true);
-                    b.beam(sx, 1.5, z, sx, heights[k + 1], end, .165, '#759596', true);
-                    b.beam(sx, heights[k], z, sx, 1.5, z, .20, patina, true);
-                }
-                for (const z of [64.8, 82.2])
-                    b.lamp(sx, 3.10, z, .17, .23, .19, '#e6bd82');
-            }
+            b.box(sx, .60, 73.5, .48, .88, 21, style?.shadow ?? steel);
+            if (style)
+                addCanalBridgeSpan(b, x, side);
             else if (i === 4) {
                 for (const z of [59.3, 72.8, 86.4]) {
                     b.beam(sx, (0, world_expansion_layout_js_1.bridgeHeight)(x, z) + .26, z, sx, 6.41, z, .34, patina, true);
@@ -295,20 +333,20 @@ function riverfront(b, parent, sign) {
                 for (const z of [62, 73.5, 85])
                     b.lamp(sx, 2.32, z, .23, .13, .48, i === 2 ? '#dbb875' : '#b7ddd4');
             }
-            else {
-                for (const z of [63, 84]) {
-                    b.box(sx, .42, z, 1.19, 2.15, 1.49, '#758794');
-                    b.box(sx, 1.61, z, 1.40, .26, 1.70, snow);
-                }
-            }
         }
         if (i === 4)
             for (const z of [59.3, 72.8, 86.4])
                 b.beam(x - 6.85, 6.41, z, x + 6.85, 6.41, z, .26, patina, true);
         const xsign = x + 8.5;
         b.box(xsign, .85, 57, .11, 1.7, .13, steel);
-        b.box(xsign, 1.87, 57, 3.31, .94, .12, '#405864');
-        sign(name.toUpperCase(), 'ШЛЮЗОВОЙ КАНАЛ', '#c7e7dc', '#38525c', xsign, 1.88, 56.92, 3.19, .83, Math.PI);
+        b.box(xsign, 1.87, 57, 3.31, .94, .12, style?.body ?? '#405864');
+        sign(name.toUpperCase(), 'ШЛЮЗОВОЙ КАНАЛ', style?.lamp ?? '#c7e7dc', style?.shadow ?? '#38525c', xsign, 1.88, 56.92, 3.19, .83, Math.PI);
+        if (style) {
+            const sx = x - 6.85, z = 90.25;
+            const height = (0, world_expansion_layout_js_1.bridgeHeight)(x, z) + .94;
+            b.box(sx, height, z, .14, .45, 2.5, style.body);
+            sign(name.toUpperCase(), '', style.lamp, style.shadow, sx + .074, height, z, 2.42, .35, Math.PI / 2);
+        }
     }
 }
 function freightTerminal(b, sign) {
@@ -416,5 +454,5 @@ function addCityExpansion(parent, b, walls, sign) {
     });
     const cullSchool = require("./school-exterior.js").addSchoolExterior(parent);
     const cullArchitecture = (0, region_architecture_js_1.addRegionalArchitecture)(parent), cullWoodlands = (0, outer_woodland_view_js_1.addOuterWoodlands)(parent);
-    return (camera) => { cullArchitecture(camera); cullWoodlands(camera); cullSchool(camera); };
+    return (camera, quality, daylight) => { cullArchitecture(camera, quality, daylight); cullWoodlands(camera); cullSchool(camera); };
 }

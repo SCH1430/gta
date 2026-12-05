@@ -79,11 +79,11 @@ class Batch {
     }
 }
 exports.Batch = Batch;
-function shell(b, rows, color, aperture) {
+function shell(b, rows, color, aperture, skipFace) {
     const rings = rows.map(([z, w, lo, s, hi]) => [[-w * .85, lo, z], [w * .85, lo, z], [w, lo + (s - lo) * .24, z], [w, s, z], [w * .88, hi, z], [-w * .88, hi, z], [-w, s, z], [-w, lo + (s - lo) * .24, z]]);
     for (let j = 0; j < rings.length - 1; j++)
         for (let i = 0; i < 8; i++) {
-            if (aperture === 'top' && i === 4)
+            if ((aperture === 'top' && i === 4) || skipFace?.(j,i))
                 continue;
             const a = rings[j][i], bb = rings[j][(i + 1) % 8], c = rings[j + 1][(i + 1) % 8], d = rings[j + 1][i];
             const yy = (rows[j][2] + rows[j][4] + rows[j + 1][2] + rows[j + 1][4]) * .25;
@@ -99,13 +99,15 @@ function shell(b, rows, color, aperture) {
 }
 const patterns = { '0': ['111', '101', '101', '101', '111'], '1': ['010', '110', '010', '010', '111'], '2': ['111', '001', '111', '100', '111'], '3': ['111', '001', '011', '001', '111'], '4': ['101', '101', '111', '001', '001'], '5': ['111', '100', '111', '001', '111'], '6': ['111', '100', '111', '101', '111'], '7': ['111', '001', '010', '010', '010'], '8': ['111', '101', '111', '101', '111'], '9': ['111', '101', '111', '001', '111'], 'В': ['110', '101', '110', '101', '110'], 'К': ['101', '110', '100', '110', '101'], 'Т': ['111', '010', '010', '010', '010'], 'Р': ['110', '101', '110', '100', '100'], 'М': ['101', '111', '111', '101', '101'], 'А': ['010', '101', '111', '101', '101'], '-': ['000', '000', '111', '000', '000'], ' ': ['000', '000', '000', '000', '000'] };
 Object.assign(patterns, {
+    'Х':['101','101','010','101','101'],'Щ':['10101','10101','10101','11111','00001'],'Ь':['100','100','110','101','110'],
+    'П': ['111', '101', '101', '101', '101'],
     'Б': ['111', '100', '110', '101', '110'], 'Д': ['010', '110', '110', '111', '101'],
     'Е': ['111', '100', '110', '100', '111'], 'З': ['110', '001', '011', '001', '110'],
     'Н': ['101', '101', '111', '101', '101'], 'О': ['010', '101', '101', '101', '010'],
     'С': ['011', '100', '100', '100', '011'], 'Я': ['011', '101', '011', '101', '101'],
     '%': ['101', '001', '010', '100', '101']
 });
-function stencil(b, text, at, size, tint, facing = 1) {
+function stencil(b, text, at, size, tint, facing = 1, place = (x, y, z) => [x, y, z], outward = [0, 0, facing]) {
     const start = -(text.length * 4 - 1) * size * .5;
     [...text].forEach((letter, i) => {
         const pattern = patterns[letter];
@@ -121,7 +123,8 @@ function stencil(b, text, at, size, tint, facing = 1) {
                 while (row[end] === '1')
                     end++;
                 const X = at[0] + facing * (start + (i * 4 + (xx + end) / 2) * size), Y = at[1] + (2 - yy) * size, w = (end - xx) * size;
-                b.quad([X - w / 2, Y - size / 2, at[2]], [X + w / 2, Y - size / 2, at[2]], [X + w / 2, Y + size / 2, at[2]], [X - w / 2, Y + size / 2, at[2]], tint, [0, 0, facing]);
+                b.quad(place(X - w / 2, Y - size / 2, at[2]), place(X + w / 2, Y - size / 2, at[2]),
+                    place(X + w / 2, Y + size / 2, at[2]), place(X - w / 2, Y + size / 2, at[2]), tint, outward);
                 xx = end;
             }
         });

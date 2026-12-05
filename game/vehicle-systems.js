@@ -125,6 +125,8 @@ class MotorPool {
             p.vz *= drag;
         }
         for (const c of sim.cars) {
+            if (c.systems?.sideCargo && (c.carriedBy || Math.abs(c.speed) >= .4 || Math.hypot(c.vx,c.vz) > .6))
+                c.systems.sideCargo=false;
             if (c.systems?.hood && (c.id === sim.driven || c.id === sim.transition?.carId || c.carriedBy || Math.abs(c.speed) > .4 || Math.hypot(c.vx, c.vz) > .6))
                 c.systems.hood = false;
             if (c.systems?.plugged) {

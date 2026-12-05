@@ -166,23 +166,37 @@ class AmbientWalkers {
                 continue;
             // Prefer an identity whose outfit is absent around the entrance.
             const separation = new Float32Array(human_kits_js_1.civilians.length).fill(32 * 32);
+            const hairCounts = new Map(), builds = new Set();
+            const buildBand = v => Math.round(human_kits_js_1.civilians[v].build * 2);
+            const isOlder = v => require('./human-head-shapes.js').ageFor('resident',v) >= .78;
+            let olderNearby = false;
             for (const p of people) {
                 if (p.role !== 'walker' || p.cab || p.onboard)
                     continue;
                 const variant = (0, human_kits_js_1.streetWardrobe)(p.id, -1);
-                if (variant >= 0)
-                    separation[variant] = Math.min(separation[variant], (p.x - x) ** 2 + (p.z - z) ** 2);
+                if (variant < 0) continue;
+                const distance = (p.x - x) ** 2 + (p.z - z) ** 2;
+                separation[variant] = Math.min(separation[variant], distance);
+                if (distance <= 24 ** 2) {
+                    const cut = human_kits_js_1.residentCuts[variant];
+                    hairCounts.set(cut, (hairCounts.get(cut) ?? 0) + 1);
+                    builds.add(buildBand(variant));
+                    olderNearby ||= isOlder(variant);
+                }
             }
-            let slot = -1, best = -1;
+            let slot = -1, best = -Infinity;
             for (let i = 0; i < maxWalkers; i++) {
                 if (used.has(walkerPrefix + i))
                     continue;
-                const distance = separation[(0, human_kits_js_1.streetWardrobe)(walkerPrefix + i, 0)];
-                if (distance > best) {
+                const variant = (0, human_kits_js_1.streetWardrobe)(walkerPrefix + i, 0);
+                const hair = hairCounts.get(human_kits_js_1.residentCuts[variant]) ?? 0;
+                const housing = ['Панельные дворы','Северный посёлок','Озёрная слобода'].includes(walk.district);
+                const rank = separation[variant] - hair * 55
+                    + (walk.district === 'Рынок «Спектр»' && !builds.has(buildBand(variant)) ? 95 : 0)
+                    + (housing && !olderNearby && isOlder(variant) ? 135 : 0);
+                if (rank > best) {
                     slot = i;
-                    best = distance;
-                    if (best === 32 * 32)
-                        break;
+                    best = rank;
                 }
             }
             people.push({ id: walkerPrefix + slot, role: 'walker', x, z, y, yaw: (0, sim_navigation_js_1.aim)(point, first),

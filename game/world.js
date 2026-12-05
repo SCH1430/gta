@@ -121,6 +121,28 @@ function createWorld(scene) {
         }
         b.box(x, h - .14, z, w + .26, .29, d + .26, '#54636e');
         b.box(x, h + .06, z, w + .28, .17, d + .28, snow);
+        if ([17,19,32].includes(id)) {
+            const ax=x-w*.19, az=z-d*.14, length=w*.38;
+            b.box(ax,h+.54,az,length,.91,2.91,'#80857c');
+            for(const sx of [-.26,.26]) {
+                b.box(ax+sx*length,h+.52,az+1.47,.72,.42,.032,'#525e5d');
+                for(const dy of [-.10,0,.10]) b.box(ax+sx*length,h+.52+dy,az+1.50,.63,.035,.034,'#8b8f82');
+            }
+            b.box(ax,h+1.03,az,length+.20,.105,3.13,id===17?'#81776a':'#818f8e');
+            for(let offset=-length*.45;offset<length*.5;offset+=1.16)
+                b.box(ax+offset,h+1.09,az,.035,.036,3.08,id===17?'#9e927b':'#b2bdb6');
+        }
+        for (const end of [-1, 1]) {
+            const ex = x + end * (w / 2 - .07);
+            b.box(ex, h + .19, z, .19, .22, d + .24, id % 3 === 0 ? '#858782' : '#667776');
+            b.box(ex, h + .32, z, .245, .047, d + .28, '#c3cac6');
+            b.box(ex - end * .16, h + .157, z, .16, .046, d + .06, '#8c9693');
+            for(const depth of [-1,1]) {
+                const corner=z+depth*(d*.5-.040);
+                b.box(x+end*w*.5,h*.5,corner,.073,h-.30,.090,'#747b77');
+                b.box(x+end*(w*.5-.043),h*.5,z+depth*d*.5,.060,h-.30,.049,'#b0b2a9');
+            }
+        }
         b.box(x + w * .18, h + .65, z, Math.min(w * .42, 7), 1.17, 3.3, '#777e82');
         b.box(x + w * .18, h + 1.28, z, Math.min(w * .42, 7) + .20, .16, 3.5, snow);
         b.box(x - w * .28, h + .38, z - 2, 1.3, .76, 1.4, '#50616d');
@@ -132,15 +154,22 @@ function createWorld(scene) {
         for (let n = 1; n < floors; n++) {
             const y = (n + .1) * (h - .5) / floors;
             for (const j of (id % 3 === 0 ? [-.26, .26] : [.24])) {
-                const bx = x + w * j, bz = z + d / 2 + .35;
+                const bay=w/frontCols, col=Math.floor((j+.5)*frontCols);
+                const bx=x-w*.5+(col+.5)*bay, bz=z+d/2+.35, span=Math.min(2.54,bay*.86);
                 if (courtyard && Math.abs(bx - stairX) < 1.24 + w / frontCols * .36)
                     continue;
-                b.box(bx, y, bz, 2.43, .20, .92, '#88939c');
-                b.box(bx, y + .53, bz + .38, 2.40, .77, .11, n % 3 === 0 ? '#697e89' : '#8d959a');
+                b.box(bx, y, bz, span, .20, .92, '#88939c');
+                b.box(bx, y + .53, bz + .38, span-.03, .77, .11, n % 3 === 0 ? '#697e89' : '#8d959a');
                 for (const k of [-1, 1])
-                    b.box(bx + k * 1.12, y + .52, bz, .11, .73, .75, '#7d8991');
-                b.box(bx, y + .95, bz + .38, 2.46, .07, .14, snow);
-                if ((n + id) % 3 === 1) {
+                    b.box(bx + k*(span*.5-.07), y + .52, bz, .11, .73, .75, '#7d8991');
+                b.box(bx, y + .95, bz + .38, span+.03, .07, .14, snow);
+                if(id===19 || id===32) {
+                    const storey=(h-.5)/floors;
+                    for(const edge of [-1,1])
+                        b.box(bx+edge*(span*.5+.13),y+storey*.5,bz+.10,.34,storey,.96,'#89908c');
+                    b.box(bx,y+storey-.02,bz+.09,span+.54,.18,.98,'#939b94');
+                    b.box(bx,y+1.65,bz-.296,span-.13,1.10,.08,'#667770');
+                } else if ((n + id) % 3 === 1) {
                     b.box(bx, y + 1.67, bz + .37, 2.26, 1.36, .055, '#91a2a1');
                     for (const v of [-1.12, -.35, .36, 1.12])
                         b.box(bx + v, y + 1.64, bz + .415, .051, 1.40, .075, '#ded8bd');
@@ -169,11 +198,32 @@ function createWorld(scene) {
                 b.box(cx, 2.21, front + .18, width * .92, .10, .24, '#626d71');
                 b.box(cx, .99, front + .21, width * .91, .11, .26, finish.sill);
                 b.box(cx, 1.58, front + .213, .044, 1.14, .026, '#869092');
+                if (id % 3 === 1 && i % 2 === 0) {
+                    for (let k = -2; k <= 2; k++)
+                        b.box(cx + k * width * .135, 1.59, front + .252, .028, 1.16, .029, '#525d5e');
+                    for (const dy of [-.37, .37])
+                        b.box(cx, 1.59 + dy, front + .269, width * .77, .031, .024, '#64706d');
+                }
             }
             b.box(x, 2.86, front + .108, w - .32, .15, .24, finish.stone);
             b.box(x, 2.75, front + .108, w - .36, .061, .22, '#535e62');
         }
         if (id === 23) {
+            const { frontWindows, houseUpper, houseEntry } = require('./house-layout.js');
+            for (const window of frontWindows) {
+                const x = houseEntry.x + window.x + .85, y = houseUpper + 1.89, glass = front + .085;
+                b.box(x,y,glass,window.w+.17,1.76,.12,'#68766f');
+                b.box(x,y,glass+.079,window.w,1.60,.032,'#719095');
+                windows.place('apartment-seven',()=>world_textures_js_1.occupiedPane('amber'),x,y,glass+.106,window.w,1.60,0);
+                for (const side of [-1,1]) {
+                    const cx = x+side*(window.w*.5-.12);
+                    b.box(cx,y,glass+.118,.24,1.59,.026,'#ab9d85');
+                    for (const offset of [-.069,.033])
+                        b.box(cx+offset,y,glass+.137,.024,1.58,.023,'#c2b499');
+                }
+                b.box(x,y,glass+.15,.057,1.61,.044,'#d8d1bd');
+                b.box(x,y+.45,glass+.15,window.w,.054,.043,'#d8d1bd');
+            }
             for (const side of [-1, 1]) {
                 const tileX = ex + side * 1.25;
                 b.box(tileX, 1.25, front + .094, .91, 2.50, .15, '#617581');
@@ -240,6 +290,9 @@ function createWorld(scene) {
     windowLayer.visible = false;
     for (const pane of windowLayer.children) {
         pane.material.transparent = true;
+        pane.material.polygonOffset = true;
+        pane.material.polygonOffsetFactor = -1;
+        pane.material.polygonOffsetUnits = -1;
         pane.material.depthWrite = false;
     }
     const entryLights = (0, winter_effects_js_1.streetEntranceLights)(district, litEntries);
@@ -247,6 +300,19 @@ function createWorld(scene) {
     b.box(-19.56, 6.18, 10, 4.35, .17, 7.16, snow);
     for (const sx of [-21.6, -17.5])
         b.box(sx, 2.23, 10, .85, 4.46, 7, '#727b86');
+    // Segmental vault above the walkable steps in the courtyard passage.
+    const archX = -19.55, archRadius = 1.68, spring = 2.94;
+    for (let i = 0; i < 16; i++) {
+        const angle = (i + .5) * Math.PI / 16;
+        const x = archX + archRadius * Math.cos(angle), y = spring + 1.17 * Math.sin(angle);
+        const tilt = Math.atan2(1.17 * Math.cos(angle), -archRadius * Math.sin(angle));
+        const width = Math.hypot(archRadius * Math.sin(angle), 1.17 * Math.cos(angle)) * Math.PI / 16;
+        b.piece('box', x, y, 10, width + .015, .19, 6.99, '#778086', 0, tilt);
+        if (y < 4.09)
+            b.box(x, (y + 4.13) / 2, 10, Math.max(.06, width * Math.abs(Math.cos(tilt))), 4.14 - y, 6.98, '#7e8587');
+        for (const z of [6.47, 13.53])
+            b.piece('box', x, y + .01, z, width - .012, .26, .105, i % 3 ? '#959794' : '#a2a09a', 0, tilt);
+    }
     for (let i = 0; i < world_layout_js_1.steps.count; i++) {
         const h = (i + 1) * world_layout_js_1.steps.rise, near = world_layout_js_1.steps.z1 + i * world_layout_js_1.steps.tread, far = world_layout_js_1.steps.z2 - i * world_layout_js_1.steps.tread;
         for (const [edge, side] of [[near, 1], [far, -1]]) {
@@ -270,6 +336,7 @@ function createWorld(scene) {
     }
     b.lamp(-19.56, 3.99, 10, 1.48, .09, .20, '#ffe2a4');
     sign('ДВОР 24', 'ПЕШЕХОДНЫЙ ПРОХОД', '#d6d5b3', '#445963', -19.58, 5.12, 13.53, 3.45, .92);
+    sign('К КАНАЛУ','ПРОХОД МЕЖДУ ДОМАМИ','#ded9bc','#576a64',-19.55,4.71,6.44,2.16,.39,Math.PI);
     bench(-28, 17.1);
     bench(-6, 17.2);
     bench(-16, -17, Math.PI);
@@ -535,7 +602,7 @@ function createWorld(scene) {
     b.box(sx, 1.25, sz - 1.1, 4.75, 2.31, .13, '#647984');
     for (const dx of [-2.46, 2.46])
         b.box(sx + dx, 1.38, sz, .13, 2.77, 2.27, '#708692');
-    b.box(sx, 2.82, sz, 5.37, .19, 2.58, '#71828a');
+    b.box(sx, world_street_js_1.stop.clearHeight + .095, sz, 5.37, .19, 2.58, '#71828a');
     b.box(sx, 2.95, sz, 5.41, .10, 2.61, snow);
     b.box(sx + .59, 2.28, sz - 1.0, 3.24, .87, .12, dark);
     sign('ТЕПЛО', 'ПОДОГРЕВ СИДЕНЬЯ', '#e9b88a', '#405157', sx - 1.66, 1.45, sz - .99, .83, .41);
@@ -601,15 +668,36 @@ function createWorld(scene) {
         };
     }
     labels.flush();
-    return { setTramCabin: tram.setCabin, setHouseDoor(open) { accessibleDoor.update(open); spill(open); }, cull(camera) { visibility.update(camera); cullRegion(camera); cullStreetDetail(camera); }, isBlocked: world_layout_js_1.isBlocked, groundHeight: world_layout_js_1.groundHeight, surfaceAt: world_layout_js_1.surfaceAt, signalGreen: world_layout_js_1.signalGreen, districtAt: world_layout_js_1.districtAt, obstacles: world_layout_js_1.obstacles, bounds: world_layout_js_1.bounds, getTramPosition: tram.getPosition, getStreetState: devices.state, getFixtureState: fixtureView.state,
+    let regionalDaylight = 1;
+    let stallholder, previousMarketTime;
+    const cornerStall = world_layout_js_1.buildings.booth3;
+    return { setTramCabin: tram.setCabin, setHouseDoor(open) { accessibleDoor.update(open); spill(open); }, cull(camera, quality) { visibility.update(camera); cullRegion(camera, quality, regionalDaylight); cullStreetDetail(camera); }, isBlocked: world_layout_js_1.isBlocked, groundHeight: world_layout_js_1.groundHeight, surfaceAt: world_layout_js_1.surfaceAt, signalGreen: world_layout_js_1.signalGreen, districtAt: world_layout_js_1.districtAt, obstacles: world_layout_js_1.obstacles, bounds: world_layout_js_1.bounds, getTramPosition: tram.getPosition, getStreetState: devices.state, getFixtureState: fixtureView.state,
         update(t, tramTime, subject, broken = fixtures_js_1.intact, power = 'normal', daylight = 0, calendar = districtCalendarMinutes(t), wet = .65) {
+            regionalDaylight = daylight;
             dawnTint.value = Math.max(0,1-Math.abs(calendar%1440/60-7.35)/1.3);
             const rail = tram.update(tramTime);
             poweredMarket.visible = power === 'normal' && marketOpen(calendar);
+            const atCounter = subject && marketOpen(calendar) && Math.hypot(subject.x-cornerStall.x,subject.z-cornerStall.z) < 27;
+            if (atCounter) {
+                if (!stallholder) {
+                    stallholder = require('./model-people.js').createPerson('resident',9);
+                    stallholder.root.name = 'Продавец у прилавка связи';
+                    stallholder.root.userData.dynamicScenery = true;
+                    stallholder.root.position.set(cornerStall.x-.63,0,cornerStall.z+cornerStall.d*.5+1.41);
+                    district.add(stallholder.root);
+                }
+                const scale = stallholder.root.scale.y, sweep = Math.sin(t*.92);
+                stallholder.update(Math.max(.001,Math.min(.1,t-(previousMarketTime??t-.016))),0,false,{
+                    workLean:.25, handRootTargets:[[-.18,1.385/scale,-.38/scale],[(.14+.09*sweep)/scale,1.385/scale,-.38/scale]],
+                    cold:true, wetness:wet, ground:world_layout_js_1.groundHeight
+                });
+            }
+            if (stallholder) stallholder.root.visible = !!atCounter;
+            previousMarketTime = t;
             spektrLight(daylight);
             blackoutProps(power, t);
             fixtureView.update(t, broken, subject, power, daylight, wet);
-            entryLights(daylight, power);
+            entryLights(daylight, power, wet);
             const dusk = THREE.MathUtils.smoothstep(1 - daylight, .18, .82);
             windowLayer.visible = dusk > .012;
             if (windowLayer.visible)

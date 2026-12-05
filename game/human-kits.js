@@ -2,6 +2,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.civilians = exports.jobs = void 0;
 exports.streetWardrobe = streetWardrobe;
+exports.residentCuts = ['crop', 'bob', 'curl', 'knot', 'buzz', 'tail', 'part', 'slick', 'curl', 'knot', 'buzz', 'bob', 'fade', 'slick', 'part', 'curl'];
+exports.streetUniform = id => regionalOutfits[id];
 exports.addKit = addKit;
 exports.jobs = {
     hero: { cut: 'field', kit: 'courier', main: '#705447', shade: '#503e39', accent: '#c7a36b', shirt: '#c2cbc7', pants: '#89867b', scale: 1, build: .16 },
@@ -11,6 +13,11 @@ exports.jobs = {
     courier: { cut: 'quilted', kit: 'messenger', scarf: '#8a7566', main: '#667564', shade: '#3e4941', accent: '#c1a37b', shirt: '#836e57', pants: '#393d3e', scale: 1.025, build: -.56 }
 };
 const heroJacket = exports.jobs.hero;
+exports.courierCanvas = { body: '#46595b', reinforcement: '#2e3b42', flap: '#a77853', tape: '#f0d6a5' };
+exports.courierBackStripes = [
+    [[.067, .091, .353], [.098, .122, .384], [.133, .156, .418]],
+    [[.109, .133, .353], [.140, .164, .384], [.174, .195, .418]]
+];
 exports.heroCoats = [
     { name: 'Табачная куртка', dyes: [heroJacket.main, heroJacket.shade, heroJacket.accent] },
     { name: 'Еловая куртка', dyes: ['#477a72', '#365b53', '#c4c892'] },
@@ -26,13 +33,13 @@ exports.civilians = [
     { ...polar, scarf: '#c4aa91', main: '#725765', shade: '#51404e', accent: '#c5a6a0', shirt: '#a98b8b', pants: '#44494e', scale: .954, build: -.19, hemOffset: -.096, gait: 'commuter' },
     { ...transit, openKnit: true, main: '#456d69', shade: '#344f50', accent: '#b69c76', shirt: '#c8bca5', pants: '#434c59', scale: .992, build: -.53, bootColor: '#a39f89' },
     { ...site, main: '#ac843f', shade: '#674b35', accent: '#dfca85', shirt: '#5a543e', pants: '#424557', scale: 1.071, build: .53 },
-    { ...commuter, main: '#605e58', shade: '#3e4242', accent: '#bf863f', shirt: '#a58663', pants: '#454446', scale: .967, build: .19, hemOffset: .065, gait: 'careful' },
+    { ...commuter, main: '#686461', shade: '#434342', accent: '#b58956', shirt: '#a58663', pants: '#454446', scale: .967, build: .19, hemOffset: .065, gait: 'careful' },
     { ...transit, main: '#49676e', shade: '#313d52', accent: '#83afa6', shirt: '#5d6b75', pants: '#728184', scale: 1.021, build: -.45, gait: 'courier' },
     { ...canal, main: '#617266', shade: '#455549', accent: '#b8a37f', shirt: '#7b6d61', pants: '#455052', scale: .992, build: .36 },
-    { ...polar, main: '#5b657c', shade: '#3b4758', accent: '#ccc4a8', shirt: '#b2a080', pants: '#454b59', scale: .933, build: .18 },
+    { ...polar, main: '#495d72', shade: '#35424f', accent: '#bcb7a6', shirt: '#b2a080', pants: '#454b59', scale: .933, build: .18 },
     { ...site, workJacket: true, main: '#546979', shade: '#394b57', accent: '#bb9875', shirt: '#a76e54', pants: '#52574f', scale: 1.018, build: .77, legEase: .11, hemOffset: -.028 },
     { ...transit, openKnit: true, main: '#784c54', shade: '#573b44', accent: '#c7ad8c', shirt: '#c3b7a2', pants: '#404853', scale: 1.031, build: -.24 },
-    { ...rail, main: '#65535a', shade: '#4d4148', accent: '#ceb17e', shirt: '#756b64', pants: '#504649', scale: .982, build: .55 },
+    { ...rail, shearling:true, main: '#756055', shade: '#504740', accent: '#ceb17e', shirt: '#756b64', pants: '#504649', scale: .982, build: .55 },
     { ...commuter, scarf: '#c8b18c', main: '#77616b', shade: '#4d454d', accent: '#cd9f8b', shirt: '#baa495', pants: '#484350', scale: .920, build: .24, hemOffset: -.035, posture: .043, bootColor: '#8c6552' },
     { ...polar, main: '#5c6850', shade: '#454c38', accent: '#b7b185', shirt: '#6f6545', pants: '#444c43', scale: 1.050, build: .70, legEase: .09, gait: 'worker' }
 ];
@@ -47,6 +54,32 @@ const outerWardrobe = {
     mill: [14, 12]
 };
 const streetOrder = [0, 3, 4, 5, 1, 8, 2, 7, 6, 10, 9, 12, 11, 13, 14];
+const regionalOutfits = {
+    'region-water-walker-0':'angler', 'region-radio-walker-2':'radioFan',
+    'region-cargo-walker-0':'customs', 'region-mill-walker-2':'garageVisitor'
+};
+// Fittings are selected by the scene. Face, height and build still come from the resident.
+exports.uniforms = {
+    tram: { cut: 'workwear', kit: 'station', main: '#475c61', shade: '#2e4144', shirt: '#b4c6c6', accent: '#bd9e66' },
+    cleaner: { cut: 'quilted', kit: 'worksite', main: '#546d70', shade: '#364f56', shirt: '#8a9c94', accent: '#d6c291', reflective: '#d9d9bb' },
+    road: { cut: 'workwear', kit: 'worksite', main: '#ae7750', shade: '#725547', shirt: '#65767d', accent: '#e6b85b', reflective: '#dedfc6' },
+    railDriver: { cut: 'workwear', kit: 'rail', main: '#526471', shade: '#374754', shirt: '#a8a99c', accent: '#b4a57c' },
+    teacher: { indoor: true, cut: 'windbreaker', kit: 'cardigan', main: '#706969', shade: '#504b51', shirt: '#d0bba6', accent: '#b79d7f' },
+    musician: { indoor: true, cut: 'windbreaker', kit: 'stage', main: '#3e4654', shade: '#2e3440', shirt: '#d9ceba', accent: '#aa685a' },
+    home: { indoor: true, cut: 'windbreaker', kit: 'cardigan', main: '#78827b', shade: '#5d6965', shirt: '#ccbdaa', accent: '#a89f84' },
+    security: { cut: 'workwear', kit: 'guard', main: '#424f62', shade: '#303846', shirt: '#7f8890', accent: '#b1c1c1' },
+    electric: { cut: 'workwear', kit: 'electric', main: '#486176', shade: '#354552', shirt: '#9a9585', accent: '#e0ba72' },
+    freight: { cut: 'workwear', kit: 'freight', main: '#68746c', shade: '#45534f', shirt: '#9e9d87', accent: '#e5b275' },
+    post: { cut: 'quilted', kit: 'post', main: '#465e81', shade: '#344768', shirt: '#9aaec1', accent: '#dfc781' },
+    hydro: { cut: 'waxed', kit: 'canal', main: '#74847a', shade: '#465953', shirt: '#85958a', accent: '#d0b572', bootColor: '#424e4b' },
+    station: { cut: 'wool', kit: 'station', main: '#455e70', shade: '#344957', shirt: '#9aafa7', accent: '#c3b38a' },
+    arena: { cut: 'windbreaker', kit: 'sport', main: '#496b82', shade: '#354858', shirt: '#c4d3cc', accent: '#d6a76d' },
+    angler: { cut:'waxed',kit:'canal', fishing:true,main:'#707550',shade:'#444c39',shirt:'#81745f',accent:'#bead78',bootColor:'#3f4d44' },
+    radioFan: { cut:'quilted',kit:'radioFan',main:'#7a6b59',shade:'#524e45',shirt:'#ae9d83',accent:'#a5aa92' },
+    customs: { cut:'wool',kit:'guard',main:'#405c54',shade:'#344641',shirt:'#a2b6b0',accent:'#bab28d' },
+    garageVisitor: { cut:'workwear',kit:'transit',vest:true,main:'#6e7875',shade:'#4c5553',shirt:'#b2a583',accent:'#98815e' },
+    nightCourier: { cut:'quilted',kit:'messenger',backpack:true,main:'#465968',shade:'#363f50',shirt:'#95846c',accent:'#d1bd84',reflective:'#c8d4c3' }
+};
 const regularWardrobe = {
     'shop-0': 4, 'shop-1': 5, 'shop-2': 6, 'pass-07': 7, 'pass-12': 8, 'pass-07m': 9,
     'pass-shift': 10, 'pass-shiftm': 11, 'call-cab-canal': 12, 'call-cab-port': 13, 'call-cab-north': 14, 'call-cab-cargo': 0
@@ -85,7 +118,81 @@ function addKit(surface, style, point, shoulder) {
             [y + height * .5, width * .80, depth * .67, depth * .67, x, z]
         ], color, 0, 9, .63, undefined, true);
     }
+    if (kit === 'guard' || kit === 'freight' || kit === 'electric') {
+        for (const back of [false,true])
+            patch([[.050,-.139,.139],[.074,-.142,.142]],'#43413b',back,.020);
+        for (const y of [.051,.074]) line([[-.021,y],[.022,y]],.004,'#a4a195',false,.027);
+        for (const x of [-.021,.022]) line([[x,.051],[x,.074]],.004,'#a4a195',false,.027);
+        if (kit === 'electric') {
+            line([[-.113,.067],[-.124,.052],[-.115,.035],[-.102,.041],[-.103,.058],[-.113,.067]],.004,'#a89e84',false,.037);
+            for (const x of [-.113,-.102]) line([[x,.042],[x-.002,.012],[x+.007,.016]],.004,'#aaa591',false,.037);
+        }
+        if (kit === 'guard') {
+            pouch(.125,.085,-.108,.019,.088,.020,'#383e3f');
+            pouch(.125,.137,-.108,.024,.024,.024,'#797f77');
+            line([[.102,.094],[.144,.094]],.011,shade,false,.033);
+        }
+    }
+    if (kit === 'station') {
+        patch([[.305,.050,.102],[.329,.050,.104]],'#866c53',false,.018);
+        line([[.054,.326],[.102,.326]],.004,'#c6bda7',false,.023);
+    }
     switch (kit) {
+        case 'radioFan':
+            line([[-.11,.461],[-.045,.329],[.103,.138]],.015,'#6c5747',false,.026);
+            pouch(.116,.117,-.148,.083,.10,.036,'#484e49');
+            pouch(.089,.23,-.149,.003,.145,.004,'#969e96');
+            patch([[.119,.053,.166],[.145,.053,.166]],'#b3a686',false,.044);
+            for(let i=0;i<4;i++) line([[.066,.080+i*.008],[.153,.080+i*.008]],.0025,'#858478',false,.047);
+            break;
+        case 'cardigan':
+        case 'stage':
+            for (const s of [-1, 1]) {
+                line([[s * .069, .465], [s * .049, .352], [0, .263]], kit === 'stage' ? .020 : .013, shade, false, .021);
+                line([[s * .07, .159], [s * .143, .162]], .010, shade, false, .015);
+            }
+            if (kit === 'stage') {
+                patch([[.315, .062, .115], [.339, .065, .106], [.349, .083, .089]], accent, false, .025);
+                line([[0, .446], [.004, .389], [0, .348]], .020, accent, false, .025);
+            } else for (const y of [.14, .19, .24])
+                line([[.006, y], [.013, y + .002]], .008, accent, false, .016);
+            break;
+        case 'electric':
+        case 'freight':
+        case 'guard':
+        case 'post':
+        case 'station':
+            for (const s of [-1, 1]) {
+                patch([[.241, s * .045, s * .13], [.301, s * .042, s * .134]], shade, false, .015);
+                line([[s * .042, .303], [s * .137, .299]], .012, accent, false, .022);
+            }
+            if (kit === 'post') {
+                line([[-.131,.421],[-.072,.318],[.063,.167],[.145,.082]],.023,'#665748',false,.024);
+                pouch(.143,.065,-.126,.122,.159,.055,'#7a6954');
+                line([[.077,.302],[.106,.288],[.131,.302]],.007,accent,false,.024);
+            } else if (kit === 'station' || kit === 'guard') {
+                line([[-.06, .47], [.021, .278], [.071, .454]], .006, '#353a40', false, .022);
+                patch([[.224, -.010, .057], [.274, -.011, .056]], '#d8d9c8', false, .027);
+                line([[.005, .255], [.044, .255]], .005, accent, false, .032);
+            } else {
+                pouch(.118, .062, -.126, .066, .106, .038, shade);
+                for (const x of [.097, .121, .144])
+                    line([[x, .093], [x - .006, .157]], .010, accent, false, .036);
+                if (kit === 'electric') {
+                    pouch(-.137,.066,-.112,.059,.142,.036,'#615b48');
+                    for (const x of [-.151,-.127])
+                        line([[x,.112],[x+.004,.167]],.009,'#ba915c',false,.036);
+                    for (const x of [.049,.073])
+                        line([[x,.084],[x+.004,.078],[x+.014,.086],[x+.014,.098]],.005,'#797363',false,.025);
+                }
+            }
+            break;
+        case 'sport':
+            for (const s of [-1, 1]) {
+                line([[s * .17, .405], [s * .114, .349], [s * .063, .337]], .018, accent, false, .016);
+                line([[s * .17, .375], [s * .114, .319], [s * .063, .307]], .009, shirt, false, .015);
+            }
+            break;
         case 'courier':
             patch([[.247, -.162, -.062], [.291, -.171, -.067], [.326, -.171, -.070], [.349, -.157, -.075]], (0, human_cloth_js_1.tint)(main, .76), true, .008, 1);
             patch([[.210, .021, .079], [.246, .046, .135], [.307, .066, .163], [.359, .077, .156], [.400, .075, .143]], '#626454', false, .018);
@@ -102,6 +209,8 @@ function addKit(surface, style, point, shoulder) {
             line([[.050, .155], [.098, .158], [.140, .166]], .012, accent, true, .046);
             break;
         case 'repair':
+            patch([[.307,.032,.093],[.343,.033,.094]], '#d8cfaa', false, .034);
+            line([[.045,.329],[.082,.329]], .004, '#496269', false, .040);
             patch([[.097, -.130, .133], [.127, -.142, .145], [.276, -.112, .104], [.316, -.082, .083]], '#3b4945', false, .013);
             line([[-.088, .291], [-.099, .355], [-.109, .428], [-.097, .468]], .022, '#aaa184', false, .016);
             line([[.075, .294], [.088, .365], [.103, .425], [.095, .463]], .020, '#aaa184', false, .016);
@@ -145,6 +254,15 @@ function addKit(surface, style, point, shoulder) {
             const rust = style.scarf ?? shirt;
             surface.loft([[.477, .092, .090, .080, 0, .006], [.502, .085, .082, .075, 0, .003], [.526, .076, .071, .069, 0, .002], [.543, .071, .066, .067, 0, .001]], (0, human_cloth_js_1.tint)(rust, .90), 0, 18, .96, (p, a) => { p[1] += .016 * Math.sin(a - .4); p[2] += .006 * Math.cos(a * 3); }, false);
             patch([[.187, -.042, .026], [.284, -.052, .030], [.377, -.055, .052], [.453, -.063, .067], [.488, -.071, .063]], rust, false, .033);
+            if (style.scarf) {
+                for (let i = 0; i < 6; i++) {
+                    const y = .219 + i * .032;
+                    line([[-.039, y], [.028, y+.006]], .007, shade, false, .039);
+                    line([[-.039, y+.007], [.028, y+.013]], .0025, accent, false, .041);
+                }
+                for (const x of [-.025, .009])
+                    line([[x,.208],[x-.002,.313],[x+.007,.39]],.004,accent,false,.040);
+            }
             for (let n = 0; n < 4; n++) {
                 const x = -.039 + n * .019;
                 line([[x, .184], [x - .004, .200], [x + .001, .219]], .004, (0, human_cloth_js_1.tint)(accent, .84), false, .039);
@@ -167,6 +285,11 @@ function addKit(surface, style, point, shoulder) {
                 const edge = (0, human_cloth_js_1.tint)(style.scarf, .72);
                 patch([[.235, .036, .088], [.253, .030, .093], [.342, .009, .076], [.414, -.005, .065], [.481, -.034, .062]], style.scarf, false, .014);
                 patch([[.245, .032, .090], [.253, .030, .092]], edge, false, .018);
+                for (let rib=0; rib<7; rib++) {
+                    const dx = rib*.007;
+                    line([[.038+dx,.255],[.022+dx,.337],[.004+dx,.403],[-.009+dx,.459]],.0018,
+                        (0,human_cloth_js_1.tint)(style.scarf,rib%2?1.14:.88),false,.022);
+                }
                 const wrap = (p, a) => { p[1] += .019 * Math.cos(a) - .012 * Math.max(0, -Math.sin(a)); };
                 surface.loft([[.453, .104, .096, .096], [.473, .119, .106, .102], [.496, .099, .095, .089],
                     [.512, .105, .092, .086], [.538, .084, .073, .076], [.543, .064, .056, .061]], style.scarf, 0, 22, .86, wrap);
@@ -183,6 +306,13 @@ function addKit(surface, style, point, shoulder) {
             }
             break;
         case 'canal':
+            if (style.fishing) {
+                for (const side of [-1,1]) {
+                    line([[side*.112,.469],[side*.106,.351],[side*.098,.254]],.022,'#58604a',false,.028);
+                    pouch(side*.117,.144,-.133,.043,.068,.027,'#747658');
+                }
+                line([[.086,.267],[.111,.267]],.009,'#aaa585',false,.036);
+            }
             surface.loft([[.450, .128, .106, .093, 0, .008], [.481, .104, .092, .092, 0, .006], [.511, .091, .074, .081, 0, .006]], accent, 0, 20, .75, (p, a) => { p[1] -= .014 * Math.max(0, -Math.sin(a)); p[2] += .005 * Math.cos(a * 5); }, false);
             for (const side of [-1, 1]) {
                 patch([[.105, side * .080 - .050, side * .080 + .050], [.121, side * .080 - .055, side * .080 + .055], [.204, side * .080 - .050, side * .080 + .050]], (0, human_cloth_js_1.tint)(main, .79), false, .010);

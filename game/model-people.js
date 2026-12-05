@@ -13,10 +13,39 @@ const human_cloth_js_1 = require("./human-cloth.js");
 const carry_crate_js_1 = require("./carry-crate.js");
 const model_geometry_js_1 = require("./model-geometry.js");
 const { handGrip } = require('./human-extremities.js');
-function makeWardrobe(role, variant) {
-    const t = (0, human_wardrobe_js_1.garments)(role, variant);
-    const head = (0, human_head_js_1.humanHead)(role, variant, t.look.skin, t.look.hair);
+const contactShape = new T.PlaneGeometry(.21,.36).rotateX(-Math.PI/2);
+let contactMaterial;
+function soleContact() {
+    if (!contactMaterial) {
+        const rgba=new Uint8Array(32*32*4);
+        for(let y=0;y<32;y++) for(let x=0;x<32;x++) {
+            const r=Math.hypot((x-15.5)/15.5,(y-15.5)/15.5);
+            rgba.set([40,41,43,Math.round(66*Math.max(0,1-r*r)**2)],(y*32+x)*4);
+        }
+        const map=new T.DataTexture(rgba,32,32);
+        map.magFilter=T.LinearFilter;
+        map.needsUpdate=true;
+        contactMaterial=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
+    }
+    const shade=new T.Mesh(contactShape,contactMaterial);
+    shade.name='boot-contact-shadow';
+    return shade;
+}
+function makeWardrobe(role, variant, uniform) {
+    const t = (0, human_wardrobe_js_1.garments)(role, variant, uniform);
+    const head = (0, human_head_js_1.humanHead)(role, variant, t.look.skin, t.look.hair, t.style.indoor, t.style.headKit);
     head.position.set(0, -.034, -.008);
+    if (t.style.scarf) {
+        const scarf=new human_cloth_js_1.Surface('knit');
+        const wrap=(p,a)=>{p[1]+=.009*Math.cos(2*a+.3)-.008*Math.sin(a);};
+        scarf.loft([[-.025,.073,.080,.064],[-.012,.080,.092,.073],[.024,.088,.100,.077],
+            [.051,.090,.109,.080],[.068,.087,.110,.077]],t.style.scarf,0,28,.93,wrap);
+        for (const y of [.020,.040,.060])
+            scarf.loft([[y,.091,.111,.082],[y+.003,.091,.111,.082]],human_cloth_js_1.tint(t.style.scarf,.87),0,28,.93,wrap);
+        const wrapMesh=scarf.mesh('raised-winter-scarf');
+        wrapMesh.visible=false;
+        head.add(wrapMesh);
+    }
     let commuterPack;
     if (t.style.kit === 'transit' || t.style.backpack) {
         const pack = new model_geometry_js_1.Batch();
@@ -40,13 +69,20 @@ function makeWardrobe(role, variant) {
             pack.rod([side * .108, .409, -.119], [side * .104, .282, -.143], .014, t.look.shade, true);
             pack.rod([side * .104, .282, -.143], [side * .112, .127, -.101], .014, t.look.shade, true);
         }
+        if (role === 'resident' && variant % 4 === 3) {
+            pack.rod([.103,.098,.19],[.104,.37,.225],.024,'#485564',true);
+            pack.rod([.104,.37,.225],[.104,.385,.228],.013,'#8e7862',true);
+            pack.rod([.104,.385,.228],[.087,.397,.23],.009,'#8e7862',true);
+            pack.rod([.087,.397,.23],[.074,.386,.23],.008,'#8e7862',true);
+            pack.box(.105,.221,.208,.053,.018,.051,t.look.shade);
+        }
         commuterPack = pack.mesh();
         if (t.style.backpack)
             commuterPack.position.z = .046;
         commuterPack.name = 'commuter-backpack';
     }
     return { ...t, skin: t.look.skin, head, commuterPack,
-        far: (0, model_distance_js_1.distantAppearance)(role, variant) };
+        far: (0, model_distance_js_1.distantAppearance)(role, variant, uniform) };
 }
 const wardrobe = new Map();
 const workTools = new Map();
@@ -114,11 +150,11 @@ function greaseRag() {
     }
     return ragTemplate.clone();
 }
-function cabinAppearance(role, variant = 0) {
-    const n = role === 'resident' ? Math.abs(variant) % 15 : 0, key = role + ':' + n;
+function cabinAppearance(role, variant = 0, uniform = '') {
+    const n = role === 'resident' ? Math.abs(variant) % 15 : 0, key = role + ':' + n + ':' + uniform;
     let result = wardrobe.get(key);
     if (!result) {
-        result = makeWardrobe(role, n);
+        result = makeWardrobe(role, n, uniform);
         wardrobe.set(key, result);
     }
     return result;
@@ -131,8 +167,8 @@ class PersonLOD extends T.LOD {
             this.prepareFarPose();
     }
 }
-function createPerson(role = 'resident', variant = 0) {
-    const t = cabinAppearance(role, variant);
+function createPerson(role = 'resident', variant = 0, uniform) {
+    const t = cabinAppearance(role, variant, uniform);
     const root = new T.Group(), lod = new PersonLOD(), near = new T.Group(), pelvis = new T.Group(), spine = new T.Group(), neck = new T.Group();
     const far = t.far.rest.clone(), torso = t.torso.clone(), seat = t.seat.clone(), hem = t.tail.clone(), strap = t.strap?.clone();
     const commuterPack = t.commuterPack?.clone();
@@ -153,8 +189,13 @@ function createPerson(role = 'resident', variant = 0) {
     pelvis.position.y = .915;
     pelvis.add(seat, spine);
     spine.add(torso, neck);
-    neck.position.y = .558;
+    neck.position.y = .558 + t.neckLift;
     neck.add(t.head.clone());
+    const faceSurface=neck.getObjectByName('anatomical-face');
+    const winterScarf=neck.getObjectByName('raised-winter-scarf');
+    faceSurface.material=faceSurface.material.clone();
+    const contacts=[soleContact(),soleContact()];
+    near.add(...contacts);
     const face = (0, model_expression_js_1.expression)(role, t.skin, neck, variant);
     hem.name = 'coat-tail';
     hem.position.y = .008;
@@ -164,7 +205,11 @@ function createPerson(role = 'resident', variant = 0) {
         strap.position.set(0, .39, 0);
         spine.add(strap);
     }
-    const props = { parcel: t.goods.clone(), tape: t.tape.clone(), cup: t.cup.clone(), crate: (0, carry_crate_js_1.createCarryCrate)() };
+    const props = { parcel: t.goods.clone(), tape: t.tape.clone(), cup: t.cup.clone(), thermos: t.thermos.clone(), crate: (0, carry_crate_js_1.createCarryCrate)() };
+    if (role === 'resident') {
+        props.shopping = t.shoppingBags[t.variant%2].clone();
+        props.duffel = t.duffel.clone();
+    }
     for (const [name, prop] of Object.entries(props)) {
         prop.name = 'carried-' + name;
         prop.visible = false;
@@ -178,6 +223,36 @@ function createPerson(role = 'resident', variant = 0) {
         spine.add(cloth);
     const clothes = [torso, hem], bases = [t.torso.geometry, t.tail.geometry];
     const clothMaterial = torso.material.clone();
+    const snowDust = { value: 0 };
+    const hemMoisture = { value:0 };
+    clothMaterial.onBeforeCompile = shader => {
+        shader.uniforms.coatSnow = snowDust;
+        shader.uniforms.hemMoisture = hemMoisture;
+        shader.vertexShader = 'varying float powderMask; varying float hemSplash;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+            `#include <begin_vertex>
+            float fleck = fract(dot(position, vec3(321.7, 179.3, 273.9)));
+            powderMask = smoothstep(0.20, 0.93, normal.y) * (0.17 + 0.83 * fleck * fleck);
+            hemSplash = 1.0 - smoothstep(-0.24,-0.11,position.y + 0.012*sin(position.x*72.0+position.z*19.0));`);
+        shader.fragmentShader = 'varying float powderMask; varying float hemSplash; uniform float hemMoisture; uniform float coatSnow;\n' + shader.fragmentShader.replace('#include <color_fragment>',
+            `#include <color_fragment>
+            float splashContrast=mix(.25,.065,smoothstep(6.,23.,length(vViewPosition)));
+            diffuseColor.rgb *= 1.0 - hemSplash * hemMoisture * splashContrast;
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.71, 0.79, 0.81), coatSnow * powderMask);`);
+    };
+    const outdoorItems = [commuterPack];
+    if (!t.style.indoor) {
+        neck.traverse(node => {
+            if (node.isMesh && node.name.startsWith('headwear-')) outdoorItems.push(node);
+        });
+    }
+    for (const mesh of outdoorItems) {
+        if (!mesh) continue;
+        mesh.material = mesh.material.clone();
+        mesh.material.onBeforeCompile = shader => {
+            clothMaterial.onBeforeCompile(shader);
+            shader.uniforms.hemMoisture = { value:0 };
+        };
+    }
     const profile = clothProfiles[t.cut] ?? workCotton;
     clothMaterial.normalScale.setScalar(profile.relief);
     let coatIndex = 0, wet = -1;
@@ -235,20 +310,37 @@ function createPerson(role = 'resident', variant = 0) {
     root.scale.setScalar(t.scale);
     for (const m of clothes)
         m.material = clothMaterial;
-    function fabric(coat, moisture) {
+    function fabric(coat, moisture, snowfall, dt, wind) {
+        if (winterScarf) {
+            const lift=T.MathUtils.smoothstep(Math.max(snowfall,wind??0),.25,.80);
+            winterScarf.position.y=T.MathUtils.damp(winterScarf.position.y,-.070+.094*lift,5,dt);
+            winterScarf.visible=winterScarf.position.y>-.045;
+        }
+        snowDust.value = T.MathUtils.damp(snowDust.value, snowfall, snowfall > snowDust.value ? .25 : .095, dt);
         if (role === 'hero' && coat !== coatIndex) {
             clothes.forEach((m, i) => (0, human_cloth_js_1.paintCloth)(m, bases[i], coat));
             coatIndex = coat;
         }
         if (Math.abs(moisture - wet) > .01) {
             wet = moisture;
+            hemMoisture.value = t.long ? wet : 0;
             clothMaterial.color.setRGB(1 - wet * .29, 1 - wet * .24, 1 - wet * .18);
             clothMaterial.shininess = profile.shine + wet * 13;
             clothMaterial.specular.setScalar(profile.reflection + wet * .019);
+            faceSurface.material.specular.setRGB(.009+wet*.037,.007+wet*.032,.006+wet*.029);
+            faceSurface.material.shininess=15+wet*11;
         }
     }
     return (0, model_motion_js_1.animatePerson)(role, variant, { root, lod, near, far, face, hem, strap, bag, tool, cloth, props, fabric, style: t.style, farPose: t.far.rigAnimator({ pelvis, spine, neck, shoulders, elbows, hips, knees, ankles }), pelvis, spine, neck, shoulders, elbows, hips, knees, ankles, flap, parcel,
         grip(i, mode) { handGrip(hands[i], mode); },
+        footShade(i,shown,x,y,z,rotation) {
+            const shade=contacts[i];
+            shade.visible=shown;
+            if (shown) {
+                shade.position.set(x,y+.005,z);
+                shade.rotation.y=rotation;
+            }
+        },
         snowBoots(visible) { for (const mesh of frost) mesh.visible = visible; },
         deform(seat) {
             waist(seat);
