@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.GarageLog = exports.wearOptions = void 0;
 const vehicle_cabin_js_1 = require("./vehicle-cabin.js");
 const ladoga_history_js_1 = require("./ladoga-history.js");
-const limit = 4;
+const capacity = 4;
 const coats = require("./human-kits.js").heroCoats.map(coat => coat.name);
 exports.wearOptions = [
     { key: 'hat', label: 'Головной убор', names: ['Без головного убора', 'Графитовая шапка', 'Шапка смены'] },
@@ -16,9 +16,11 @@ const metres = (n) => n < 1000 ? `${Math.round(n)} м` : `${(Math.round(n / 100)
 class GarageLog {
     state;
     ladoga;
-    constructor(saved, first) {
-        const stored = Array.isArray(saved?.cars) ? saved.cars.filter(id => typeof id === 'string' && /^[a-z0-9-]{1,64}$/.test(id)).slice(0, limit) : [];
-        if (first && !stored.includes(first) && stored.length < limit)
+    expand(){this.limit=capacity*2;}
+    constructor(saved, first, expanded=false) {
+        this.limit=expanded ? capacity*2 : capacity;
+        const stored = Array.isArray(saved?.cars) ? saved.cars.filter(id => typeof id === 'string' && /^[a-z0-9-]{1,64}$/.test(id)).slice(0, this.limit) : [];
+        if (first && !stored.includes(first) && stored.length < this.limit)
             stored.push(first);
         const records = {};
         for (const kind of Object.keys(vehicle_cabin_js_1.vehicleNames)) {
@@ -46,14 +48,14 @@ class GarageLog {
     add(id) {
         if (this.state.cars.includes(id))
             return '';
-        if (this.state.cars.length === limit)
-            return 'Все четыре места заняты. Освободите место в журнале гаража.';
+        if (this.state.cars.length === this.limit)
+            return 'Все места заняты. Освободите место в журнале гаража.';
         this.state.cars.push(id);
         return 'Добавлено в гаражный журнал';
     }
     remove(id) { this.state.cars = this.state.cars.filter(car => car !== id); }
     has(id) { return this.state.cars.includes(id); }
-    canAdd(id) { return this.has(id) || this.state.cars.length < limit; }
+    canAdd(id) { return this.has(id) || this.state.cars.length < this.limit; }
     setTime(target, current) { this.advanceWait((target - current + 1440) % 1440); }
     pause(hours) { this.advanceWait(hours * 60); }
     advanceWait(minutes) {
@@ -81,13 +83,13 @@ class GarageLog {
         else
             this.state.walking += distance;
     }
-    draw(cars, player, rewarded, coat, canChange, atGarage) {
+    draw(cars, player, rewarded, coat, canChange, atGarage, owned=[]) {
         const collection = this.state.cars.map(id => cars.find(car => car.id === id)).filter((car) => !!car);
         const favourite = Object.entries(this.state.records).sort((a, b) => b[1].metres - a[1].metres)[0]?.[0];
         const stats = Object.entries(this.state.records).map(([id, drive]) => `<li>${vehicle_cabin_js_1.vehicleNames[id]} · ${metres(drive.metres)} · ${Math.round(drive.speed * 3.6)} км/ч</li>`);
-        const local = collection.map(car => `<article><h3>${vehicle_cabin_js_1.vehicleNames[car.kind]}</h3><p>Кузов ${Math.round(car.health)}% · ${metres(Math.hypot(player.x - car.x, player.z - car.z))} от вас</p><div class="k-job-choices">${action('garage-find', 'На карте', car.id)}${atGarage && Math.hypot(player.x - car.x, player.z - car.z) > 15 ? action('garage-recall', 'Подать к гаражу', car.id) : ''}${action('garage-forget', 'Освободить место', car.id)}</div></article>`);
+        const local = collection.map(car => `<article><h3>${vehicle_cabin_js_1.vehicleNames[car.kind]}</h3><p>Кузов ${Math.round(car.health)}% · ${metres(Math.hypot(player.x - car.x, player.z - car.z))} от вас</p><div class="k-job-choices">${action('garage-find', 'На карте', car.id)}${atGarage && Math.hypot(player.x - car.x, player.z - car.z) > 15 ? action('garage-recall', 'Подать к гаражу', car.id) : ''}${owned.includes(car.id)?action('market-cars', 'Личная машина · рынок'):action('garage-forget', 'Освободить место', car.id)}</div></article>`);
         const clothes = canChange ? action('garage-coat', coats[coat] ?? coats[0]) + exports.wearOptions.map(item => action('garage-wear', item.label + ' · ' + item.names[this.outfit[item.key]], item.key)).join('') : '<p>Переодеться можно в квартире или у Канальных гаражей.</p>';
-        return `<div class="k-tour"><div class="k-job-choices">${action(ladoga_history_js_1.ladogaPanel, 'История «Ладоги 04»')}</div><h3>Места в гараже · ${local.length} / ${limit}</h3>${local.length ? '<div class="k-fleet">' + local.join('') + '</div>' : '<p>Подъедьте к Канальным гаражам и выберите «Сохранить машину».</p>'}${atGarage ? `<div class="k-job-choices">${action('garage-light', this.lights ? 'Выключить свет бокса' : 'Включить свет бокса')}${action('garage-shutter', 'Роллета мастерской')}</div>` : ''}<h3>Гардероб</h3><div class="k-job-choices">${clothes}</div><h3>Статистика</h3><p>Пешком ${metres(this.state.walking)} · Заказов закрыто ${rewarded}${favourite ? ' · Чаще всего за рулём ' + vehicle_cabin_js_1.vehicleNames[favourite] : ''}</p>${stats.length ? '<ol>' + stats.join('') + '</ol>' : ''}</div>`;
+        return `<div class="k-tour"><div class="k-job-choices">${action(ladoga_history_js_1.ladogaPanel, 'История «Ладоги 04»')}</div><h3>Места в гараже · ${local.length} / ${this.limit}</h3>${local.length ? '<div class="k-fleet">' + local.join('') + '</div>' : '<p>Подъедьте к Канальным гаражам и выберите «Сохранить машину».</p>'}${atGarage ? `<div class="k-job-choices">${action('garage-light', this.lights ? 'Выключить свет бокса' : 'Включить свет бокса')}${action('garage-shutter', 'Роллета мастерской')}</div>` : ''}<h3>Гардероб</h3><div class="k-job-choices">${clothes}</div><h3>Статистика</h3><p>Пешком ${metres(this.state.walking)} · Заказов закрыто ${rewarded}${favourite ? ' · Чаще всего за рулём ' + vehicle_cabin_js_1.vehicleNames[favourite] : ''}</p>${stats.length ? '<ol>' + stats.join('') + '</ol>' : ''}</div>`;
     }
 }
 exports.GarageLog = GarageLog;

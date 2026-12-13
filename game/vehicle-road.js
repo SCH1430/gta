@@ -155,7 +155,7 @@ function recordImpact(c, mark, severity, normalSpeed, direction) {
     if (mark.z > rear && normalSpeed > 5 && (s.dents[panel] ?? 0) > .55)
         s.boot = false;
     if (mark.z < spec.front + .36 && normalSpeed > 5 && severity > .29) {
-        if (right)
+        if (right && c.kind!=='motorcycle')
             s.rightLamp = false;
         else
             s.leftLamp = false;
@@ -177,6 +177,7 @@ function recordImpact(c, mark, severity, normalSpeed, direction) {
     }
 }
 const clearance = {
+    motorcycle: .175,
     hatch: .154, sedan: .141, patrol: .141, van: .218, suv: .278, pickup: .245, coupe: .086, taxi: .161, wagon: .193, towtruck: .219, utility: .258
 };
 function underbodyContact(c, height) {
@@ -250,9 +251,10 @@ function gripAt(x, z) {
 function tyreGrip(c, cleared, weather) {
     const s = vehicle_cabin_js_1.specs[c.kind], systems = equipment(c), co = Math.cos(c.yaw), si = Math.sin(c.yaw);
     function contact(i, z) {
-        const x = (i % 2 === 0 ? -1 : 1) * (s.w - .073), gx = c.x + co * x + si * z, gz = c.z - si * x + co * z;
+        const x = c.kind==='motorcycle' ? 0 : (i % 2 === 0 ? -1 : 1) * (s.w - .073), gx = c.x + co * x + si * z, gz = c.z - si * x + co * z;
         const ploughed = cleared?.(gx, gz);
         let grip = ploughed && (0, world_layout_js_1.surfaceAt)(gx, gz) === 'snow' ? .89 : gripAt(gx, gz);
+        if(weather?.season&&weather.season!=='winter'&&grip===.64)grip=.88-weather.wet*.12;
         if (weather && grip > .88) {
             const ice = (0, weather_js_1.roadIceAt)(gx, gz, weather) * (ploughed ? .36 : 1);
             grip *= 1 - ice * .71;
@@ -265,5 +267,5 @@ function tyreGrip(c, cleared, weather) {
         return grip * (1 - .18 * systems.tyreWear) * (grip > .8 ? 1 - systems.wet * .056 : 1);
     }
     const left = (contact(0, s.fw) + contact(2, s.rw)) / 2, right = (contact(1, s.fw) + contact(3, s.rw)) / 2;
-    return { mean: (left + right) / 2, difference: right - left };
+    return { mean: (left + right) / 2, difference: c.kind==='motorcycle' ? 0 : right - left };
 }

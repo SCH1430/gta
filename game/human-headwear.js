@@ -22,12 +22,14 @@ const hats = {
     14: { cut: 'earband', main: '#647765', trim: '#415553', badge: '#a9a679' }
 };
 const serviceCap = { cut: 'flat', main: '#58656f', trim: '#35454f', badge: '#c0a787' };
-const messengerCap = { cut: 'knit', main: '#745c3e', trim: '#534431', badge: '#daba7a' };
+const messengerCap = { cut: 'knit', main: '#d06b2a', trim: '#833e25', badge: '#ffd487', pom:true };
+const marketCap = { cut:'knit',main:'#d2b18d',trim:'#9c4956',badge:'#f3ce92',pom:true };
+const workshopBand = { cut:'earband',main:'#843b2a',trim:'#ba603f',badge:'#ffcd8a' };
 const sportCap = { cut:'knit', slim:true, main:'#445969', trim:'#394b63', badge:'#afbfbb' };
 const uniformHats = { electric: hats[5], freight: hats[10], guard: serviceCap, station: hats[0], post: hats[4], sport: sportCap };
 function wearableHeadwear(role, variant, kit) {
     if (uniformHats[kit]) return uniformHats[kit];
-    return role === 'dispatcher' ? serviceCap : role === 'courier' ? messengerCap : role === 'resident' ? hats[variant - 1] : undefined;
+    return role==='vendor'?marketCap:role==='mechanic'?workshopBand:role === 'dispatcher' ? serviceCap : role === 'courier' ? messengerCap : role === 'resident' ? hats[variant - 1] : undefined;
 }
 const threads = new Map();
 function threadTrim(color, fleece = false) {
@@ -53,12 +55,12 @@ function threadTrim(color, fleece = false) {
     return material;
 }
 function addCrown(surface, hat, id, variant, detail) {
-    const n = detail ? 36 : 12;
+    const n = detail ? 48 : 20;
     const main = new T.Color(hat.main), trim = new T.Color(hat.trim), shade = new T.Color();
     const knitted = hat.cut === 'knit', flare = hat.cut === 'earflap', rail = hat.cut === 'rail', shell = hat.cut === 'shell';
-    const width = flare ? .106 : rail ? .098 : shell ? .095 : hat.slim ? .085 : .090;
+    const width = flare ? .103 : rail ? .099 : shell ? .098 : hat.slim ? .085 : knitted ? .095 : .096;
     const from = flare ? .171 : rail ? .177 : shell ? .177 : knitted ? .179 : .204;
-    const peak = flare ? .298 : rail ? .279 : shell ? .286 : hat.slim ? .276 : knitted ? .288 : .279;
+    const peak = flare ? .307 : rail ? .289 : shell ? .292 : hat.slim ? .276 : knitted ? .302 : .29;
     const profile = [
         { y: from - .002, w: width - .012, d: .097, z: .010, lower: flare ? .052 : 0, front: .012, color: hat.trim },
         { y: from + .007, w: width - .005, d: .106, z: .009, lower: flare ? .046 : 0, front: .010, color: hat.trim },
@@ -69,7 +71,14 @@ function addCrown(surface, hat, id, variant, detail) {
         { y: peak - .007, w: width * (rail ? .55 : .46), d: .069, z: .014, front: rail ? .004 : 0 },
         { y: peak, w: .002, d: .003, z: .018 }
     ];
-    const rows = detail ? profile : profile.filter((_, i) => i !== 1 && i !== 3 && i !== 6);
+    const rows=profile;
+    // Round the transition into the crown while keeping the folded edge crisp.
+    for(let k=profile.length-2;k>=3;k--){
+        const prev=profile[k-1],a=profile[k],b=profile[k+1],next=profile[k+2]??b,mid={};
+        for(const key of ['y','w','d','z','front'])
+            mid[key]=.5625*((a[key]??0)+(b[key]??0))-.0625*((prev[key]??0)+(next[key]??0));
+        profile.splice(k+1,0,mid);
+    }
     for (let j = 0; j < rows.length; j++)
         for (let i = 0; i <= n; i++) {
             const a = (i / n - .5) * Math.PI * 2, s = Math.sin(a), c = Math.cos(a), row = rows[j];
@@ -77,13 +86,13 @@ function addCrown(surface, hat, id, variant, detail) {
             const hinge = (detail ? .0019 : 0) * Math.cos(a * 8) * Math.sin(Math.PI * j / (rows.length - 1));
             const slant = (id === 2 ? .0021 : .0018) * s, drape = (hat.cut === 'flat' ? -.007 * c : 0);
             const cuff = knitted ? (1 - j / (rows.length - 1)) * (.005 * Math.max(0, c) - .006 * Math.max(0, -c)) : 0;
-            const y = row.y + (row.front ?? 0) * c - (row.lower ?? 0) * cover + slant + drape + cuff;
+            const y = row.y + (knitted ? .004*Math.sin(3*a+variant)*Math.sin(Math.PI*j/(rows.length-1)) : 0) + (row.front ?? 0) * c - (row.lower ?? 0) * cover + slant + drape + cuff;
             const r = row.w + hinge + (row.crease ?? 0) * Math.cos(a * 4);
             const frontDepth = row.d + hinge + ((knitted || shell) ? .002 : 0) * Math.sin(3 * a);
             const p = (0, human_head_shapes_js_1.skull)(id, a, Math.min(.269, y), variant);
-            const x = Math.sign(s) * Math.max(r * Math.abs(s), Math.abs(p.x) * 1.06 + Math.abs(s) * .004);
+            const x = Math.sign(s) * Math.max((r-(flare&&j<2?.006*cover:0)) * Math.abs(s), Math.abs(p.x) * 1.04 + Math.abs(s) * .0035);
             const bridge = knitted ? .003 * Math.sin(a * 4) * Math.sin(Math.PI * j / (rows.length - 1)) : 0;
-            const wrap = flare && j < 3 ? .0038 * cover * Math.cos(a * 19) : 0;
+            const wrap = flare && j < 3 ? .0021 * cover * Math.cos(a * 19) : 0;
             const z = (row.z ?? 0) - Math.sign(c) * Math.abs(c) ** .85 * (frontDepth + bridge + wrap) - .008 * Math.max(0, -c) * (1 - j / (rows.length - 1));
             shade.copy(row.color ? trim : main);
             if (flare && j < 3)
@@ -131,18 +140,52 @@ function addEarBand(surface, hat, id, variant, detail) {
         }
 }
 function addInsignia(surface, hat) {
+    // Fit the badge to the actual fabric, including sloping caps and knitted cuffs.
+    const end = surface.index.length;
+    const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), hit = new T.Vector3();
+    const ray = new T.Ray(new T.Vector3(),new T.Vector3(0,0,1));
+    function depth(x,y) {
+        ray.origin.set(x,y,-.22);
+        for (let j=0; j<end; j+=3) {
+            a.fromArray(surface.p,3*surface.index[j]);
+            b.fromArray(surface.p,3*surface.index[j+1]);
+            c.fromArray(surface.p,3*surface.index[j+2]);
+            if (a.z<0 && ray.intersectTriangle(a,b,c,false,hit)) return hit.z;
+        }
+        return -.10;
+    }
     const square = (left, right, lower, upper, z, color) => {
-        const c = new T.Color(color), a = surface.vertex(left, lower, z, 0, 0, c);
-        surface.vertex(right, lower, z, 1, 0, c);
-        surface.vertex(right, upper, z, 1, 1, c);
-        surface.vertex(left, upper, z, 0, 1, c);
-        surface.quad(a, a + 1, a + 2, a + 3, true);
+        const tint = new T.Color(color);
+        for (let i=0; i<=4; i++) {
+            const x = left+(right-left)*i/4;
+            const k = surface.vertex(x,lower,depth(x,lower)-z,i/4,0,tint);
+            surface.vertex(x,upper,depth(x,upper)-z,i/4,1,tint);
+            if (i) surface.quad(k-2,k,k+1,k-1,true);
+        }
     };
     const x = hat.cut === 'knit' ? .03 : 0, y = hat.cut === 'knit' ? .194 : hat.cut === 'rail' ? .213 : hat.cut === 'flat' ? .242 : .211;
-    square(x - .015, x + .015, y - .007, y + .007, -.1135, hat.trim);
-    square(x - .012, x + .011, y - .0046, y + .0046, -.114, hat.badge);
+    square(x - .015, x + .015, y - .007, y + .007, .0013, hat.trim);
+    square(x - .012, x + .011, y - .0046, y + .0046, .0019, hat.badge);
     if (hat.cut === 'rail' || hat.cut === 'shell')
-        square(x - .006, x + .006, y - .0012, y + .0016, -.1141, hat.main);
+        square(x - .006, x + .006, y - .0012, y + .0016, .0024, hat.main);
+}
+function knittedTrim(surface,hat,detail){
+    const n=detail?40:16, thread=new T.Color();
+    function ring(rows,main,fuzz){
+        for(let j=0;j<rows.length;j++)for(let k=0;k<=n;k++){
+            const a=2*Math.PI*k/n,[y,w,d,z,shade]=rows[j],sn=Math.sin(a),cs=Math.cos(a);
+            const ripple=fuzz?.003*Math.sin(17*a+j*4)+.002*Math.cos(j*8+a*9):.0012*Math.sin(15*a);
+            thread.set(main).multiplyScalar(shade*(.95+.12*Math.sin(19*a+j*.1)));
+            const id=surface.vertex((w+ripple)*sn,y+ripple,z-(d+ripple)*cs,k/n*9,j*.27,thread);
+            if(k&&j)surface.quad(id-n-2,id-1,id,id-n-1);
+        }
+    }
+    ring([[.195,.091,.11,.008,.75],[.202,.102,.119,.008,1],[.222,.101,.115,.008,1.12],[.226,.096,.11,.008,.9]],hat.trim,false);
+    ring([[.212,.103,.12,.008,.9],[.218,.103,.12,.008,1]],hat.badge,false);
+    if(hat.pom)ring(Array.from({length:10},(_,j)=>{
+        const t=(j/9-.5)*Math.PI,r=.036*Math.cos(t);
+        return [.323+.036*Math.sin(t),r,r,.027,.87+.12*Math.sin(t)];
+    }),hat.trim,true);
 }
 function headwearGeometry(role, id, variant, detail = true, kit) {
     const hat = wearableHeadwear(role, variant, kit);
@@ -154,10 +197,11 @@ function headwearGeometry(role, id, variant, detail = true, kit) {
     }
     else {
         addCrown(surface, hat, id, variant, detail);
-        if (hat.cut === 'rail' || hat.cut === 'flat' || hat.cut === 'shell')
-            addVisor(surface, hat, detail);
+        if(hat.cut==='knit'&&!hat.slim)knittedTrim(surface,hat,detail);
         if (hat.cut !== 'earflap')
             addInsignia(surface, hat);
+        if (hat.cut === 'rail' || hat.cut === 'flat' || hat.cut === 'shell')
+            addVisor(surface, hat, detail);
     }
     return surface.build();
 }

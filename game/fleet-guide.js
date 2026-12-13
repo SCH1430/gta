@@ -4,6 +4,7 @@ exports.nearestParked = nearestParked;
 exports.fleetGuide = fleetGuide;
 const vehicle_cabin_js_1 = require("./vehicle-cabin.js");
 const profiles = {
+    motorcycle: { category:'Мотоцикл', description:'Два колеса и короткая база. Садитесь с любой стороны. На скорости мотоцикл наклоняется в поворот.' },
     hatch: { category: 'Хетчбэк', description: 'Короткий кузов для дворов и узких проездов.' },
     sedan: { category: 'Седан', description: 'Тяжёлый кузов и устойчивая траектория на асфальте.' },
     van: { category: 'Электрофургон', description: 'Развозная машина с высокой крышей и просторным грузовым отсеком.' },

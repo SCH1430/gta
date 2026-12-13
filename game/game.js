@@ -97,6 +97,7 @@ async function start(boot, listen) {
         new (await Promise.resolve().then(() => require("./software.js"))).SoftwareRenderer(canvas);
     if (renderer instanceof THREE.WebGLRenderer)
         renderer.outputColorSpace = THREE.SRGBColorSpace;
+    atmosphere_js_1.configureShadows(renderer);
     const displayProfile = () => ({ coarse: matchMedia('(pointer:coarse)').matches, software: !gl, ratio: window.devicePixelRatio,
         width: canvas.clientWidth || window.innerWidth, height: canvas.clientHeight || window.innerHeight });
     const graphics = new graphics_quality_js_1.GraphicsQuality((0, graphics_quality_js_1.graphicsMode)(saved?.graphics), displayProfile());
@@ -113,7 +114,10 @@ async function start(boot, listen) {
     const replayHidden = new Map();
     let jobs = new story_js_1.DistrictJobs(saved?.districtJobs);
     let tour = new outer_tour_js_1.OuterTour(saved?.outerTour);
-    let garage = new garage_log_js_1.GarageLog(saved?.garage, sim.savedCar?.id);
+    const shift=require('./story-shift.js');
+    const {CityCareer}=require('./city-career.js');
+    let life=new CityCareer(saved?.life,sim.cityCalendarMinutes,sim.money);
+    let garage = new garage_log_js_1.GarageLog(saved?.garage, sim.savedCar?.id,life.properties.includes('bay'));
     let parcels = new parcel_hands_js_1.ParcelHands(saved?.parcels);
     const outfit = (0, player_outfit_js_1.playerOutfit)(), showCrates = (0, parcel_view_js_1.crateScene)(scene), footCrew = (0, patrol_view_js_1.createPatrolView)(scene), garageBay = (0, garage_bay_js_1.createGarageBay)(scene);
     const albumCamera = new ladoga_photo_js_1.LadogaPhoto();
@@ -122,6 +126,15 @@ async function start(boot, listen) {
     let mainSession = null;
     const calendarMinutes = () => Math.floor((0, city_clock_js_1.districtCalendarMinutes)(sim.elapsed) + garage.calendarWait);
     const clockMinutes = () => calendarMinutes() % 1440;
+    const calendar=require('./city-calendar.js');
+    const development=()=>calendar.development(sim,jobs,life).stage;
+    const setCalendar=()=>{
+        sim.clockOffset=garage.calendarWait;
+        sim.season=calendar.seasonAt(life.season,calendarMinutes());
+        sim.marketRestored=!!jobs.receipt(95);
+        sim.shiftOutcome=jobs.receipt(94)?.outcome;
+    };
+    setCalendar();
     const storyBlock = () => sim.mission === 0 && sim.stage === 1;
     const stories = (0, story_scenery_js_1.createStoryScenery)(scene), motorWorld = (0, vehicle_world_js_1.createMotorWorld)(scene), explore = (0, exploration_view_js_1.createExploration)(scene), crew = (0, city_life_view_js_1.createRepairVisual)(scene);
     const glass = (0, vehicle_view_js_1.createCabinGlass)(canvas);
@@ -159,6 +172,8 @@ async function start(boot, listen) {
     const audio = new audio_js_1.GameAudio();
     const townNews = new radio_news_js_1.TownRadioNews();
     const ui = (0, ui_js_1.createUI)(document.querySelector('#hud'), action);
+    const pickup=require('./career-view.js').createPickup(scene);
+    const social=require('./street-social.js').socialScene(scene,text=>ui.notify(text));
     const districtPlay = require('./district-play.js').createDistrictPlay(scene, ui, (dt, conditions) => ({
         sim, player:sim.player, car:sim.activeCar() ?? null, dt, minutes:clockMinutes(), calendarMinutes:calendarMinutes(),
         waitUntil(minute, extraDays = 0) {
@@ -174,6 +189,7 @@ async function start(boot, listen) {
     districtPlay.restore(saved?.districtPlay);
     sim.iceTreatments = districtPlay.iceTreatments;
     ui.update({ districtDestinations: districtPlay.destinations });
+    audio.onHeard = (id,text) => journal.heard(id,text);
     audio.onDialogueResume = text => ui.notify(text);
     audio.onDistrictBulletin = text => {
         journal.add('Депо · эфир', text, calendarMinutes());
@@ -194,6 +210,7 @@ async function start(boot, listen) {
         ui.setSettings(saved.settings);
     function applySoundSettings() {
         audio.setVolume(ui.settings.volume);
+        audio.setLevels(ui.settings);
         audio.setSoundProfile(ui.settings.soundProfile);
         audio.setRadio(ui.settings.radio);
         audio.setStation(ui.settings.radioStation);
@@ -226,8 +243,8 @@ async function start(boot, listen) {
     applyPopulationSettings();
     if (!storage_js_1.canSaveGame())
         ui.notify('Не удалось загрузить профиль. Автосохранение приостановлено. Откройте «Сохранения и диагностика».');
-    const snapshot = () => mainSession ? { ...mainSession, settings: { ...ui.settings }, graphics: graphics.mode } : ({ version: 1, game: sim.snapshot(), settings: { ...ui.settings }, yaw: follow.yaw, districtJobs: jobs.save(), outerTour: tour.save(), garage: garage.save(), parcels: parcels.save(), districtPlay: districtPlay.save(), shiftJournal: journal.save(), graphics: graphics.mode });
-    const jobFrame = (dt = 0) => ({ x: sim.player.x, z: sim.player.z, yaw: follow.yaw, space: sim.home.zone, car: sim.activeCar() ?? null, vehicles: sim.cars, busy: !!sim.transition || !!sim.home.door || sim.tramRider.onboard, wanted: sim.wanted, elapsed: sim.elapsed, clockMinutes: clockMinutes(), heroSpeed: sim.player.speed, heroY: sim.player.y, tramTime: sim.tramTime, campaignMission: sim.mission, cargo: sim.cargoRail.passage, dt });
+    const snapshot = () => mainSession ? { ...mainSession, settings: { ...ui.settings }, graphics: graphics.mode } : ({ version: 1, game: sim.snapshot(), life:life.save(), settings: { ...ui.settings }, yaw: follow.yaw, districtJobs: jobs.save(), outerTour: tour.save(), garage: garage.save(), parcels: parcels.save(), districtPlay: districtPlay.save(), shiftJournal: journal.save(), graphics: graphics.mode });
+    const jobFrame = (dt = 0) => ({ x: sim.player.x, z: sim.player.z, yaw: follow.yaw, space: sim.home.zone, car: sim.activeCar() ?? null, vehicles: sim.cars, busy: !!sim.transition || !!sim.home.door || sim.tramRider.onboard, wanted: sim.wanted, elapsed: sim.elapsed, clockMinutes: clockMinutes(), heroSpeed: sim.player.speed, heroY: sim.player.y, tramTime: sim.tramTime, campaignMission: sim.mission, orderedStory:!mainSession, cargo: sim.cargoRail.passage, dt });
     const trialCamera = new THREE.PerspectiveCamera();
     const sampleHome = new residence_js_1.Residence();
     sampleHome.avatar = { x: 4.3, z: 0, y: 3.06, yaw: 0, speed: 0 };
@@ -291,7 +308,7 @@ async function start(boot, listen) {
     const ladoga = () => sim.cars.find(car => car.id === ladoga_history_js_1.ladogaId);
     const canServiceLadoga = () => sim.atGarage() && !sim.wanted;
     ui.registerPanel(ladoga_history_js_1.ladogaPanel, 'История «Ладоги 04»', () => garage.ladoga.draw(ladoga(), canServiceLadoga(), sim.money));
-    ui.registerPanel('garage-log', 'Гаражный журнал', () => garage.draw(sim.cars, sim.player, sim.mission + jobs.save().receipts.length + Number(tour.complete), sim.home.coat, atWardrobe(), sim.atGarage() && !sim.driven));
+    ui.registerPanel('garage-log', 'Гаражный журнал', () => garage.draw(sim.cars, sim.player, sim.mission + jobs.save().receipts.length + Number(tour.complete), sim.home.coat, atWardrobe(), sim.atGarage() && !sim.driven,life.owned));
     ui.registerPanel('free-drive', 'Свободная поездка', () => (0, free_drive_js_1.freeDrivePanel)(freeSelection, !!mainSession));
     ui.registerPanel('outer-tour', outer_tour_js_1.tourTitle, () => tour.draw());
     ui.registerPanel('fleet', 'Автопарк', () => (0, fleet_guide_js_1.fleetGuide)(sim.cars, sim.player, sim.driven));
@@ -304,11 +321,28 @@ async function start(boot, listen) {
         return '<div class="k-radio-lcd"><span>КАНАЛ 0'+(radioChannel + 1)+'</span><strong>'+callsigns[radioChannel]+'</strong></div>'+reply+
             '<div class="k-list"><button class="k-panel-row" data-action="shift-tune">Сменить канал</button><button class="k-panel-row" data-action="shift-call">Нажать тангенту · запросить сводку</button></div>';
     });
+    ui.registerPanel('recordings','Архив разговоров',()=>journal.clips.length ?
+        '<div class="k-list">'+journal.clips.map((c,i)=>'<button class="k-panel-row" data-action="listen-again" data-value="'+i+'"><span>▷ '+escaped(c.text)+'</span></button>').reverse().join('')+'</div>' :
+        '<p>Здесь появятся последние 24 записи услышанных разговоров и сводок.</p>');
     ui.registerPanel('reports', 'Сводка дежурной смены', () => sim.cityLife.incidents.length ? sim.cityLife.incidents.slice().reverse().map(i => '<p>' + escaped(i.text) + '</p>').join('') : '<p>В районе пока спокойно.</p>');
+    const photo=require('./photo-mode.js').createPhotoMode(camera,canvas,hud,shot=>{
+        const inside=sim.home.inside&&!sim.home.lookout&&!districtPlay.lookout&&house;
+        if(!inside)world.cull(shot,graphics.quality);
+        renderer.render(inside?house.scene:scene,shot);
+    },src=>{
+        life.shots++;
+        const label=sim.district()+' · День '+(Math.floor(calendarMinutes()/1440)+1)+' · '+Math.floor(clockMinutes()/60)+':'+String(clockMinutes()%60).padStart(2,'0');
+        life.photos=[...life.photos.slice(-5),{src,label}];
+        persist();
+    });
+    ui.registerPanel('calendar','Сезоны и развитие города',()=>calendar.panel(sim,jobs,life,calendarMinutes()));
+    ui.registerPanel('shift-result','Итоги смены',()=>shift.report(sim,jobs,life,escaped));
+    const careerAction=require('./career-panels.js').careerPanels(ui,()=>({life,sim,fare:development()>=3?20:35,time:calendarMinutes(),jobs,garage,journal,audio,photo,follow,tracks,escape:escaped}));
     if (storage_js_1.recoveryNotice)
         ui.notify(storage_js_1.recoveryNotice);
     let saveWarned = false;
     function persist() {
+        life.reconcile(sim);
         if (!storage_js_1.canSaveGame() || desk.changing || trial)
             return;
         void (0, storage_js_1.saveGame)(snapshot()).catch(() => {
@@ -337,7 +371,7 @@ async function start(boot, listen) {
     function canWait() {
         const car = sim.activeCar();
         return !sim.wanted && !sim.home.inside && !sim.transition && !sim.tramRider.onboard && Math.abs(sim.player.speed) < .45 &&
-            (!!car || parcel_hands_js_1.restPoints.some(p => Math.hypot(p.x - sim.hero.x, p.z - sim.hero.z) < 2.7));
+            (!!car || world_layout_js_1.restByStreet(sim.hero) || parcel_hands_js_1.restPoints.some(p => Math.hypot(p.x - sim.hero.x, p.z - sim.hero.z) < 2.7));
     }
     function swapWorld(next, yaw = next.player.yaw) {
         sim = next;
@@ -357,6 +391,7 @@ async function start(boot, listen) {
         hero.resetMotion();
         tracks.clear();
         ui.clearRoute();
+        workRoute="";
         portrait = null;
         garageBay.clear();
         roll = sim.cityLife.shutter;
@@ -371,6 +406,58 @@ async function start(boot, listen) {
         persist();
     }
     function action(id, value) {
+        if(id==='choose-season'&&(value==='auto'||Object.hasOwn(calendar.seasons,value))){
+            life.season=value;
+            setCalendar();tracks.clear();
+            ui.notify('Время года · '+calendar.seasons[sim.season]);
+            syncHUD();ui.refreshPanel();persist();
+            return;
+        }
+        if(id==='chapter-95'||id==='chapter-94'){
+            jobs.act('job-show-'+id.slice(8),jobFrame());
+            ui.open('district-jobs');
+            return;
+        }
+        if(id==='shift-finish'){
+            if(life.closed||mainSession||sim.mission<3||shift.nextChapter(sim,jobs))return;
+            if(jobs.active||life.active||sim.wanted||sim.transition||sim.tramRider.onboard||sim.home.door||sim.exchange||Math.abs(sim.player.speed)>.45){
+                ui.notify('Завершите текущие дела и остановитесь в безопасном месте');
+                return;
+            }
+            life.reconcile(sim);
+            life.closed=shift.shiftSummary(life);
+            garage.advanceWait((480-clockMinutes()+1440)%1440||1440);
+            journal.add('Семён','Доброе утро! Город на связи.',calendarMinutes());
+            sim.saveCheckpoint();
+            syncHUD();ui.refreshPanel();persist();
+            return;
+        }
+        if(id.startsWith('life-')){
+            careerAction(id,value);
+            handleEvents();
+            syncHUD();
+            if(ui.isPaused())ui.refreshPanel();
+            persist();
+            return;
+        }
+        if (id==='listen-again') {
+            const clip=journal.clips[Number(value)];
+            if (clip) {
+                ui.close();
+                audio.unlock();
+                audio.say(clip.id,1,{foreground:true,station:false});
+                ui.notify(clip.text);
+            }
+            return;
+        }
+        if (id === 'dispatch-preview') {
+            if (!audio.previewDispatch(value)) ui.notify('Не удалось запустить прослушивание.');
+            return;
+        }
+        if (id === 'dispatch-preview-close') {
+            audio.stopDispatchPreview();
+            return;
+        }
         if (id.startsWith('district:') && districtPlay.act(id)) return;
         if (id === 'shift-tune' || id === 'shift-call') {
             if (id === 'shift-tune') { radioChannel = (radioChannel + 1) % callsigns.length; radioAnswer = ''; }
@@ -442,6 +529,7 @@ async function start(boot, listen) {
                     return;
                 }
                 mainSession = snapshot();
+                life=new CityCareer(null,ride.sim.cityCalendarMinutes,ride.sim.money);
                 jobs = new story_js_1.DistrictJobs();
                 tour = new outer_tour_js_1.OuterTour();
                 garage = new garage_log_js_1.GarageLog({ cars: [], records: {}, walking: 0, outfit: { ...garage.outfit }, wait: 0 });
@@ -457,7 +545,8 @@ async function start(boot, listen) {
                 mainSession = null;
                 jobs = new story_js_1.DistrictJobs(original.districtJobs);
                 tour = new outer_tour_js_1.OuterTour(original.outerTour);
-                garage = new garage_log_js_1.GarageLog(original.garage, original.game.savedCar?.id);
+                life=new CityCareer(original.life,0,original.game.money);
+                garage = new garage_log_js_1.GarageLog(original.garage, original.game.savedCar?.id,life.properties.includes('bay'));
                 parcels = new parcel_hands_js_1.ParcelHands(original.parcels);
                 districtPlay.restore(original.districtPlay);
                 journal = new ShiftJournal(original.shiftJournal);
@@ -497,6 +586,10 @@ async function start(boot, listen) {
         }
         if (id.startsWith('garage-') && id !== 'garage-log') {
             if (id === 'garage-forget' && typeof value === 'string') {
+                if(life.owned.includes(value)){
+                    ui.notify('Личную машину можно продать в разделе «Автомобили с пробегом»');
+                    return;
+                }
                 garage.remove(value);
                 if (sim.savedCar?.id === value)
                     sim.savedCar = null;
@@ -560,6 +653,7 @@ async function start(boot, listen) {
             return;
         }
         if (id.startsWith('tour-')) {
+            if (id === 'tour-start' && life.active) {ui.notify('Завершите подработку или откажитесь от неё в телефоне');return;}
             if (id === 'tour-start') {
                 tour.start();
                 ui.clearRoute();
@@ -594,6 +688,7 @@ async function start(boot, listen) {
             return;
         }
         if (id.startsWith('job-')) {
+            if(id.startsWith('job-accept')&&life.active){ui.notify('Сначала завершите подработку или откажитесь от неё');return;}
             const result = jobs.act(id, jobFrame());
             jobResult(result);
             if (id.startsWith('job-accept') && jobs.active)
@@ -679,7 +774,7 @@ async function start(boot, listen) {
             case 'saveCar': {
                 const candidate = sim.garageCar();
                 if (candidate && !garage.canAdd(candidate.id)) {
-                    ui.notify('Все четыре места заняты. Освободите место в гаражном журнале.');
+                    ui.notify('Все места заняты. Освободите место в гаражном журнале.');
                     return;
                 }
                 if (sim.garage('save') && sim.savedCar) {
@@ -729,6 +824,7 @@ async function start(boot, listen) {
             sim.home.openedGates.add(gate);
         if (result.reward) {
             sim.creditDistrictReward(result.reward);
+            life.reconcile(sim,'Районный заказ');
             audio.effect('cash');
         }
         if (result.cargo) {
@@ -848,7 +944,7 @@ async function start(boot, listen) {
             persist();
     }
     const tourFrame = () => ({ ...sim.player, inside: sim.home.inside, busy: !!sim.transition || sim.tramRider.onboard || !!sim.home.door });
-    const availableTourStop = () => jobs.active ? null : tour.next;
+    const availableTourStop = () => jobs.active || life.active ? null : tour.next;
     function actions() {
         if (districtPlay.lookout)
             return districtPlay.actions();
@@ -858,10 +954,12 @@ async function start(boot, listen) {
         const carry = sim.driven || sim.transition || sim.home.inside || sim.tramRider.onboard ? [] : parcels.actions(sim.hero, sim.cars, parcelRear, storyBlock());
         const rest = canWait() ? [{ id: 'rest-hour', label: 'Подождать час' }] : [];
         const nearby = parcels.held ? base.filter(a => !a.label.startsWith('Сесть')) : base;
-        return [...visit, ...jobs.actions(jobFrame()), ...carry, ...nearby, ...sim.streetActions(), ...more.filter(a => !nearby.some(b => b.label === a.label)), ...districtPlay.actions(), ...rest];
+        const work=life.action(sim);
+        return [...(work?[work]:[]),...visit, ...jobs.actions(jobFrame()), ...carry, ...nearby, ...sim.streetActions(), ...more.filter(a => !nearby.some(b => b.label === a.label)), ...districtPlay.actions(), ...rest];
     }
     const targetPoint = () => {
         if (jobs.active) return jobs.target(jobFrame());
+        if(life.active&&!sim.home.inside)return life.target(sim);
         const stop = availableTourStop();
         if (stop && sim.home.inside) {
             const floor = interior_layout_js_1.annexes[sim.home.zone];
@@ -869,20 +967,33 @@ async function start(boot, listen) {
         }
         return stop ?? sim.target();
     };
+    let workRoute='';
     function syncHUD() {
+        setCalendar();
+        life.reconcile(sim);
         const active = sim.activeCar(), stop = availableTourStop(), campaignObjective = sim.objective();
-        const objective = stop ? { title: outer_tour_js_1.tourTitle, goal: stop.action, reward: outer_tour_js_1.tourReward } : jobs.current() ?? campaignObjective, opts = actions();
+        const chapter=mainSession?null:shift.nextChapter(sim,jobs);
+        const next=chapter?{title:chapter.title,goal:'Откройте главу в телефоне · '+chapter.steps[0],reward:chapter.pay}:
+            !mainSession&&sim.mission>=3&&!life.closed?{title:'Пять глав завершены',goal:'Подведите итоги смены в телефоне',reward:0}:campaignObjective;
+        const objective = life.active ? life.goal(sim) : stop ? { title: outer_tour_js_1.tourTitle, goal: stop.action, reward: outer_tour_js_1.tourReward } : jobs.current() ?? next, opts = actions();
+        const current = life.active&&!sim.home.inside&&!jobs.active?life.target(sim):null;
+        const routeKey=current?[life.active.id,life.active.step,sim.driven,current.label].join('|'):'';
+        if(routeKey!==workRoute){
+            workRoute=routeKey;
+            if(current)ui.routeTo(current, active?'drive':'walk');
+        }
         const minutes = clockMinutes(), time = [Math.floor(minutes / 60), minutes % 60].map(x => String(x).padStart(2, '0')).join(':');
         const conditions = sim.roadWeather(calendarMinutes()), air = Math.round(conditions.temperature);
-        const clock = time + ' · ' + (air < 0 ? '−' + Math.abs(air) : air > 0 ? '+' + air : '0') + ' °C';
+        const clock = calendar.seasons[sim.season]+' · '+time + ' · ' + (air < 0 ? '−' + Math.abs(air) : air > 0 ? '+' + air : '0') + ' °C';
         const serviceCar = sim.garageCar(), displayCar = active ?? serviceCar;
         const pursuitInfo = sim.pursuitStatus;
         showRoadAdvisory(active ? (0, road_advisory_js_1.roadAhead)(active, conditions, sim.cargoRail.blocksTraffic(active)) : '');
         const description = pursuitInfo.vehicle;
         if (!mainSession && journal.order(sim.mission, calendarMinutes()) && audioStarted) phoneSignal();
-        ui.update({ shiftMessages: journal.messages, campaignPay, campaignStage:sim.stage, tramTime: sim.tramRider.onboard ? sim.tramTime : null,
+        if(!mainSession&&shift.advanceStory(sim,jobs,life,journal,calendarMinutes())&&audioStarted)phoneSignal();
+        ui.update({ story:mainSession?null:shift.chapterInfo(sim,jobs,life),shiftMessages: journal.messages, campaignPay, orderTarget:sim.target(), campaignStage:sim.stage, tramTime: sim.tramRider.onboard ? sim.tramTime : null,
             weatherLabel: weather_js_1.weatherNames[conditions.id],
-            pursuitVehicle: description ? { name: vehicle_cabin_js_1.vehicleNames[description.kind], color: description.color, abandoned: description.abandoned } : undefined, pursuitOnFoot: pursuitInfo.onFoot, campaignObjective, sidePanel: stop ? 'outer-tour' : undefined, sideStage: stop ? { step: tour.stage + 1, total: tour.total } : jobs.active ? { step: jobs.active.stage + 1, total: (0, story_catalog_js_1.districtJob)(jobs.active.id).steps.length } : undefined, archiveMap: sim.home.archiveMap, actions: opts, clock, interiorId: sim.home.zone, interiorPlan: sim.home.inside ? (0, interior_layout_js_1.interiorAtlas)(sim.home.zone) : undefined, cockpit: !!active && sim.motorPool.cockpit, inside: sim.home.inside, x: sim.player.x, z: sim.player.z, heading: sim.player.yaw, driving: !!active, money: sim.money, wanted: sim.wanted, missionIndex: sim.mission,
+            pursuitVehicle: description ? { name: vehicle_cabin_js_1.vehicleNames[description.kind], color: description.color, abandoned: description.abandoned } : undefined, pursuitOnFoot: pursuitInfo.onFoot, campaignObjective, sidePanel: life.active ? 'careers' : stop ? 'outer-tour' : undefined, sideStage: life.active ? {step:life.active.step+1,total:life.task.steps.length} : stop ? { step: tour.stage + 1, total: tour.total } : jobs.active ? { step: jobs.active.stage + 1, total: (0, story_catalog_js_1.districtJob)(jobs.active.id).steps.length } : undefined, archiveMap: sim.home.archiveMap, actions: opts, clock, interiorId: sim.home.zone, interiorPlan: sim.home.inside ? (0, interior_layout_js_1.interiorAtlas)(sim.home.zone) : undefined, cockpit: !!active && sim.motorPool.cockpit, inside: sim.home.inside, x: sim.player.x, z: sim.player.z, heading: sim.player.yaw, driving: !!active, money: sim.money, wanted: sim.wanted, missionIndex: sim.mission,
             missionTitle: objective.title, objective: objective.goal, reward: objective.reward, hint: opts[0]?.label, target: targetPoint(), district: sim.district(),
             search: sim.search, pursuit: pursuitInfo, population: sim.home.inside ? null : sim.populationStatus, lastContact: pursuitInfo.lastSeen, police: sim.wanted ? [...sim.cars.filter(patrolLight), ...sim.footPatrols] : [], atGarage: sim.atGarage(), speed: active?.speed ?? 0,
             vehicleName: displayCar ? vehicle_cabin_js_1.vehicleNames[displayCar.kind] : undefined, damage: displayCar ? 1 - displayCar.health / 100 : 0,
@@ -915,7 +1026,7 @@ async function start(boot, listen) {
     const localStats = { fps: 0, renderMs: 0, calls: 0, triangles: 0 };
     if (debug) {
         Object.defineProperty(window, 'konturDiagnostics', { get: () => ({
-                ...localStats, districtPlay:districtPlay.save(), scale: graphics.scale, quality: graphics.quality, graphics: graphics.mode, release: '3.3.0', population: sim.populationStatus, garage: garage.save(), replay: { duration: recorder.duration, viewing: !!replayView?.active }, parcels: parcels.save(), freeDrive: !!mainSession, outerTour: tour.save(), zone: sim.home.zone, actions: actions(), jobs: jobs.save(), tramOnboard: sim.tramRider.onboard, interior: sim.home.inside, room: sim.home.inside ? (0, house_layout_js_1.houseRoom)(sim.player.x, sim.player.z, sim.player.y) : null,
+                ...localStats, season:sim.season, work:life.active?{...life.active}:null, improvements:development(), districtPlay:districtPlay.save(), scale: graphics.scale, quality: graphics.quality, graphics: graphics.mode, release: '4.0.2', population: sim.populationStatus, garage: garage.save(), replay: { duration: recorder.duration, viewing: !!replayView?.active }, parcels: parcels.save(), freeDrive: !!mainSession, outerTour: tour.save(), zone: sim.home.zone, actions: actions(), jobs: jobs.save(), tramOnboard: sim.tramRider.onboard, interior: sim.home.inside, room: sim.home.inside ? (0, house_layout_js_1.houseRoom)(sim.player.x, sim.player.z, sim.player.y) : null,
                 fixtureState: world.getFixtureState(), outsidePosition: { ...sim.hero }, houseDoorOpen: sim.home.open, district: sim.district(), brokenFixtures: structuredClone(sim.brokenFixtures), darkJunctions: [...sim.darkJunctions], transition: sim.transition ? structuredClone(sim.transition) : null, handoff: sim.handoff,
                 groundY: sim.home.inside ? (0, house_layout_js_1.houseFloor)(sim.player.x, sim.player.z, sim.player.y) : (0, world_layout_js_1.groundHeight)(sim.hero.x, sim.hero.z), surface: sim.home.inside ? 'concrete' : (0, world_layout_js_1.surfaceAt)(sim.hero.x, sim.hero.z), street: world.getStreetState(), trackCount: tracks.activeCount,
                 cameraArm: follow.distance, eye: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, renderer: gl ? 'WebGL 2' : 'Canvas 2D software', width: canvas.width, height: canvas.height, position: { ...sim.player }, cameraYaw: follow.yaw,
@@ -947,7 +1058,7 @@ async function start(boot, listen) {
             }
         const kit = c ? (0, vehicle_systems_js_1.equipment)(c) : undefined;
         const road = c && kit ? { vehicleId:c.id,
-            kind: c.kind, surface: (0, weather_js_1.footstepSurface)((0, world_layout_js_1.surfaceAt)(c.x, c.z), c.x, c.z, conditions), accelerator: Number(ui.input.gas ?? 0), interior: sim.motorPool.cockpit, enclosure: sim.transition ? 0 : kit.windowsOpen ? .18 : sim.motorPool.cockpit ? 1 : .58,
+            kind: c.kind, surface: (0, weather_js_1.footstepSurface)((0, world_layout_js_1.surfaceAt)(c.x, c.z), c.x, c.z, conditions), accelerator: Number(ui.input.gas ?? 0), interior: sim.motorPool.cockpit, enclosure: sim.transition || c.kind==='motorcycle' ? 0 : kit.windowsOpen ? .18 : sim.motorPool.cockpit ? 1 : .58,
             load: Math.min(1, (kit.load + kit.towedMass) / 600), punctures: kit.punctures, cargo: kit.cargo, turn: c.steer, shock: Math.min(1, kit.shock / 8),
             wearLeft: Math.max(kit.dents.leftSide ?? 0, kit.dents.frontLeft ?? 0, kit.dents.rearLeft ?? 0, kit.wheelDamage?.[0] ?? 0, kit.wheelDamage?.[2] ?? 0, kit.leftMirror ? .16 : 0),
             wearRight: Math.max(kit.dents.rightSide ?? 0, kit.dents.frontRight ?? 0, kit.dents.rearRight ?? 0, kit.wheelDamage?.[1] ?? 0, kit.wheelDamage?.[3] ?? 0, kit.rightMirror ? .16 : 0),
@@ -980,7 +1091,7 @@ async function start(boot, listen) {
             courtyardShelter: sim.home.inside ? 0 : courtyardShelter(player.x, player.z),
             roomMix: sim.home.acoustics(sim.hero, sim.elapsed), broadcast: jobs.broadcast, archive: jobs.archive, townNews, districtRadio: districtPlay.radio,
             inside: sim.home.inside, tramTime: sim.tramTime, district: sim.district(), driving: !!c, speed: c?.speed ?? player.speed,
-            wanted: sim.wanted, moving: Math.abs(player.speed) > .15, running: player.speed > 3.5, paused, road, weather: conditions,
+            wanted: sim.wanted, moving: Math.abs(player.speed) > .15, running: player.speed > 3.5, paused, road: road && {...road, engineWear:1-(c?.health??100)/100}, weather: conditions,
             minutes: soundMinutes, depotKeysReturned: !!sim.depotKeysReturned,
             pursuit: { tracking: sim.wanted > 0 && !sim.search, distance, side, phase: sim.pursuitStatus.phase }, soundGuide: clue.sources, blackout: power, landmarks, cargoRail, dialogueNoise });
     }
@@ -1089,7 +1200,7 @@ async function start(boot, listen) {
                 await (0, storage_js_1.writeLocalReplay)(await (0, replay_js_1.packReplay)(savedClip));
                 archiveReplay = savedClip;
             }, photo: saveReplayPhoto });
-        const live = [hero.root, contactShadow.root, tramPassengers, tracks.root, ...[...cars.values()].map(record => record.model.root), ...[...people.values()].map(model => model.root)];
+        const live = [pickup.root,social.cloud, hero.root, contactShadow.root, tramPassengers, tracks.root, ...[...cars.values()].map(record => record.model.root), ...[...people.values()].map(model => model.root)];
         for (const object of live) {
             replayHidden.set(object, object.visible);
             object.visible = false;
@@ -1116,10 +1227,10 @@ async function start(boot, listen) {
         if (!replay)
             return;
         const { frame, camera: shot, cars: vehicles, focus } = replay;
-        const conditions = (0, weather_js_1.weatherAt)(frame.time, frame.clock, frame.roadTreatments);
+        const conditions = (0, weather_js_1.weatherAt)(frame.time, frame.clock, frame.roadTreatments, frame.season);
         districtPlay.previewIce(conditions, focus);
         world.setTramCabin(false);
-        world.update(frame.time, frame.tram, focus, sim.brokenFixtures, frame.power, conditions.daylight, frame.calendar ?? frame.clock);
+        world.update(frame.time, frame.tram, focus, sim.brokenFixtures, frame.power, conditions.daylight, frame.calendar ?? frame.clock, conditions.wet, conditions, graphics.quality, frame.development);
         motorWorld.updateCrashDebris(replay.crashes, frame.time, focus);
         motorWorld.updateFences(frame.fences ?? sim.motorPool.props, frame.time);
         recordedFreight.restore(frame.freight);
@@ -1144,6 +1255,11 @@ async function start(boot, listen) {
             drawReplay(Math.min(.12, Math.max(elapsed, 0)));
             return;
         }
+        if (photo.active) {
+            updateAudio(0,true);
+            photo.draw(elapsed);
+            return;
+        }
         if (ui.isPaused()) {
             updateAudio(0, true);
             return;
@@ -1162,11 +1278,13 @@ async function start(boot, listen) {
         follow.look(look.x, look.y);
         const input = { ...ui.input, cameraYaw: follow.yaw, populationYaw: follow.yaw + (ui.input.rear ? Math.PI : 0) };
         const before = { x: sim.player.x, z: sim.player.z }, wasDriving = sim.activeCar(), zoneBefore = sim.home.zone;
-        sim.clockOffset = garage.calendarWait;
+        setCalendar();
         sim.tick(dt, input);
         prunePopulationModels();
         if (!sim.tramRider.onboard && !sim.transition && zoneBefore === sim.home.zone) {
             garage.travel(before, sim.player, wasDriving ?? null, dt);
+            const moved=Math.hypot(sim.player.x-before.x,sim.player.z-before.z);
+            if(moved<12)life.metres+=moved;
             garage.ladoga.step(wasDriving, before, sim.player, dt, { wanted: sim.wanted, district: sim.district(), elapsed: sim.elapsed, canPhoto: !sim.motorPool.cockpit });
         }
         parcels.reconcile(sim.cars);
@@ -1195,9 +1313,22 @@ async function start(boot, listen) {
         world.setTramCabin(sim.tramRider.onboard);
         const floor = inside ? indoorFloor : heroFloor, conditions = sim.roadWeather(calendarMinutes());
         districtPlay.update(dt, conditions);
+        life.reconcile(sim);
+        if(!mainSession&&!jobs.active&&!sim.home.inside&&!sim.wanted){
+            const request=life.roll(calendarMinutes());
+            if(request){
+                journal.add('Район',request.title+' · Загляните в «Работа и просьбы».',calendarMinutes());
+                ui.notify('Новая просьба · '+request.title);
+                phoneSignal();
+            }
+        }
+        if(life.bulletin&&sim.driven&&ui.settings.radio&&!audio.isSpeaking){
+            audio.onDistrictBulletin(life.bulletin);
+            life.bulletin=null;
+        }
         const opening = !mainSession && journal.walk(sim, calendarMinutes());
         if (opening) {
-            if (opening.route) {
+            if (opening.route && !life.active && !jobs.active) {
                 if (opening.text) phoneSignal();
                 ui.openingRoute(firstMarket, sim.player);
             }
@@ -1222,7 +1353,7 @@ async function start(boot, listen) {
             for (const c of sim.cars) {
                 if (!c.lights || (c.x - p.x) ** 2 + (c.z - p.z) ** 2 > 36 ** 2) continue;
                 beams.push({ x: c.x, z: c.z, ground: c.y, sin: Math.sin(c.yaw), cos: Math.cos(c.yaw),
-                    left: c.systems?.leftLamp ?? true, right: c.systems?.rightLamp ?? true });
+                    left: c.systems?.leftLamp ?? true, right: c.kind!=='motorcycle' && (c.systems?.rightLamp ?? true) });
             }
         }
         hero.root.visible = (!car || !!transfer) && !sim.tramRider.onboard && !lookout;
@@ -1288,7 +1419,7 @@ async function start(boot, listen) {
                 record.poseAt = sim.elapsed;
                 const door = transferring ? transfer : undefined, pursuitDoor = sim.patrolDoorFor(c.id);
                 model.update(Math.min(.14, poseDt), c.speed, c.steer, c.lights, c.braking, 1 - c.health / 100, {
-                    doorSide: door?.side ?? pursuitDoor?.side, doorOpen: door?.doorOpen ?? pursuitDoor?.open, occupied: occupied && !door, hasBlock: carried && occupied,
+                    doorSide: door?.side ?? pursuitDoor?.side, doorOpen: door?.doorOpen ?? pursuitDoor?.open, occupied: occupied && !door, passenger:life.active?.vehicle===c.id && life.passengers>0, hasBlock: carried && occupied,
                     cameraDistance: camera.position.distanceTo(model.root.position), cameraPosition:camera.position, snowfall: conditions.snow, wetness: conditions.wet, daylight: conditions.daylight,
                     npcDriver: !door && c.id !== sim.driven && (c.auto || c.police && Math.abs(c.speed) > .2),
                     scrapes: c.scrapes, systems: c.systems, impactLean: sim.impactLean(c), coat: sim.home.coat, patrolActive: patrolLight(c), patrolClock: sim.elapsed, indicator: trafficLight(c),
@@ -1300,6 +1431,8 @@ async function start(boot, listen) {
         showCrates(parcels.ground, focus.x, focus.z, outside);
         footCrew.update(dt, sim.footPatrols, p, outside);
         const rail = (0, world_railway_js_1.linePose)(sim.tramTime);
+        social.begin(sim,conditions,outside && !car && !lookout && !speaker && !exchange && !audio.isSpeaking && !sim.wanted && !sim.tramRider.onboard,graphics.quality);
+        if (outside && hero.root.visible && !car) social.exhale(heroNeck,p,0,conditions,camera);
         tramPassengers.position.set(rail.x, 0, rail.z);
         tramPassengers.rotation.y = rail.yaw;
         if (outside)
@@ -1364,17 +1497,21 @@ async function start(boot, listen) {
                     ...servicing,
                     ...streetPerformancePose(npc, conditions, sim.cityLife.witnesses[npc.id], sim.elapsed),
                     denial:speaker?.id===npc.id && portrait?.denial, pointing:speaker?.id===npc.id && portrait?.pointing,
-                    lateShift:npc.role!=='walker' && (frame.clock>=20*60 || frame.clock<5*60) && !riding,
+                    lateShift:npc.role!=='walker' && (clockMinutes()>=20*60 || clockMinutes()<5*60) && !riding,
                     glare: !riding && range < 20 ** 2 ? headlightGlare(npc, beams) : 0,
                     passing: npc.speed > .15 && range < 16 ** 2 ? (0, pedestrian_controller_js_1.passingAngle)(npc, sim.people) : 0,
                     anticipation: !car && !lookout && range < 4.2 ** 2,
                     railNear: npc.role === 'dispatcher' && rail.visible && Math.hypot(rail.x - npc.x, rail.z - npc.z) < 19,
                     conversation: participating || speaker?.id === npc.id, speech, closeFace, speechShape: closeFace ? audio.mouthShape(npc.id) : 0, wetness: npc.onboard ? 0 : conditions.wet, carry: npc.purchase ? 'shopping' : npc.id === 'pass-12' ? 'cup' : npc.id === 'pass-07' ? 'thermos' : undefined, ground: npc.onboard ? () => npc.y : undefined, nod: sim.elapsed < (npc.lookUntil ?? 0) ? 1 : 0, glance: npc.lookYaw, reaction: npc.reaction, handoff: participating ? sim.handoff : -1, handoffRole: participating ? exchange : null,
+                    ...(!participating && !speech && !servicing && !car && !speaker && range<9**2 ? social.reaction(npc,p):{}),
                     handTarget: participating ? sim.handoffPoint ?? undefined : undefined, hasBlock: carried
                 });
-                if (!npc.onboard && model.footfall && (npc.x - p.x) ** 2 + (npc.z - p.z) ** 2 < 26 ** 2)
+                if (!riding && range<14**2) social.exhale(necks.get(npc.id),npc,variants.get(npc.id)??npc.id.length,conditions,camera);
+                if (!npc.onboard && model.footfall && (npc.x - p.x) ** 2 + (npc.z - p.z) ** 2 < (graphics.quality>0?44:26) ** 2)
                     tracks.footprint(model.footfall, sim.elapsed);
             }
+        social.finish();
+        pickup.update(dt,sim,life,outside);
         if (inside)
             house.update(dt, sim.home.open, sim.home, sim.cars, sim.mission, sim.elapsed, sim.tramTime, {...jobs.effects,daylight:conditions.daylight});
         if (outside) {
@@ -1384,7 +1521,7 @@ async function start(boot, listen) {
             crew.update(sim.cityLife.repair, sim.elapsed, roll);
             motorWorld.update(sim, dt);
             tracks.update(sim.elapsed, focus, sim.cars, graphics.quality, conditions);
-            if (world.update(sim.elapsed, sim.tramTime, focus, sim.brokenFixtures, jobs.blackoutPhase, conditions.daylight, calendarMinutes(), conditions.wet).bell)
+            if (world.update(sim.elapsed, sim.tramTime, focus, sim.brokenFixtures, jobs.blackoutPhase, conditions.daylight, calendarMinutes(), conditions.wet, conditions, graphics.quality, development()).bell)
                 ringTram(rail);
             freightView.update(sim.cargoRail, sim.elapsed, focus);
         }
@@ -1483,7 +1620,7 @@ async function start(boot, listen) {
         if (outside)
             world.cull(camera, graphics.quality);
         if (!inside && !sim.tramRider.onboard)
-            recorder.capture({ time: sim.elapsed, clock: calendarMinutes(), tram: sim.tramTime, wanted: sim.wanted, roadTreatments: conditions.roadTreatments,
+            recorder.capture({ time: sim.elapsed, season:sim.season, development:development(), clock: calendarMinutes(), tram: sim.tramTime, wanted: sim.wanted, roadTreatments: conditions.roadTreatments,
                 power: jobs.blackoutPhase, freight: sim.cargoRail.poses.length ? sim.cargoRail.save() : undefined, hero: sim.hero, driven: sim.driven, transfer: sim.transition, cars: sim.cars, people: sim.people, props: sim.motorPool.props, patrol: patrolLight, signal: trafficLight, impacts: replayImpacts, impactLean: c => sim.impactLean(c) });
         replayImpacts.length = 0;
         const drawStart = performance.now();

@@ -25,6 +25,7 @@ function paintFinish(kind, material, identity) {
                 float grain=.5+.5*sin(p.x*9.7+fleetFinish.x+sin(p.z*12.3+p.y*8.));
                 diffuseColor.rgb*=.987+.023*grain;
                 float flank=smoothstep(.78,.93,abs(p.x)/panelSize.x);
+                diffuseColor.rgb*=mix(.73,1.025,smoothstep(.22,.91,p.y));
                 float wing=flank*fleetFinish.y*step(0.,p.x*fleetFinish.w)*smoothstep(panelSize.z,panelSize.z+.15,p.z)*(1.-smoothstep(doorAnchor.w-.015,doorAnchor.w,p.z));
                 diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.86,.96,1.06),wing);
                 float behind=1.-smoothstep(.05,.22,abs(p.z-doorAnchor.y));
@@ -32,7 +33,7 @@ function paintFinish(kind, material, identity) {
                 float drip=flank*behind*(1.-smoothstep(.003,.015,dripWidth))*smoothstep(doorAnchor.x-.32,doorAnchor.x-.16,p.y)*(1.-smoothstep(doorAnchor.x-.05,doorAnchor.x,p.y));
                 diffuseColor.rgb*=1.-.26*drip*roadWeather.y;
                 float saltLine=.69+.085*sin(5.*p.z)+.026*sin(23.*p.z+fleetFinish.x);
-                float saltCrust=(1.-smoothstep(.009,.09,abs(p.y-saltLine)))*(.31+.46*grain);
+                float saltCrust=(1.-smoothstep(.009,.09,abs(p.y-saltLine)))*(.40+.54*grain);
                 float saltDust=(1.-smoothstep(.28,saltLine,p.y))*(.14+.25*grain);
                 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.66,.67,.59),spreader*roadWeather.y*flank*(saltCrust+saltDust)*(1.-.48*roadWeather.x));
                 float wiped=flank*step(p.x,0.)*(1.-smoothstep(.49,1.,length(vec2((p.z-doorAnchor.y)*5.4,(p.y-doorAnchor.x)*11.))));
@@ -51,6 +52,13 @@ function paintFinish(kind, material, identity) {
                 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.50,.48,.44),.11*faded);
             `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
                 roughnessFactor=clamp(roughnessFactor*(1.-.42*roadWeather.x*(1.-roadWeather.y))+.18*faded-.16*seamWater,.14,.97);
+            `).replace('#include <opaque_fragment>',`
+                vec3 eyeDir=normalize(vViewPosition);
+                vec3 bounce=inverseTransformDirection(reflect(-eyeDir,normal),viewMatrix);
+                float skyBand=smoothstep(-.13,.22,bounce.y)*(1.-smoothstep(.22,.84,bounce.y));
+                float grazing=1.-max(0.,dot(normal,eyeDir));
+                outgoingLight+=vec3(.73,.84,.95)*(.018+.084*grazing*grazing)*skyBand*(1.-roughnessFactor);
+                #include <opaque_fragment>
             `);
     };
     return (wet,dirt)=>weather.value.set(wet,dirt);
@@ -381,8 +389,8 @@ function applyVehicleWear(kind, material, parts, farParts, wheels, firstColor) {
             const dirt = Math.round((e?.dirt ?? 0) * 24) / 24;
             if (dirt !== prevDirt) {
                 material.color.copy(tint).lerp(mud, dirt * .46);
-                material.roughness = .31 + dirt * .54;
-                material.envMapIntensity = .82 - dirt * .49;
+                material.roughness = .265 + dirt * .58;
+                material.envMapIntensity = 1.08 - dirt * .68;
                 prevDirt = dirt;
             }
             const punctures = e?.punctures ?? 0;

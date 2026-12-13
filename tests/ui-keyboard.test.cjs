@@ -45,6 +45,7 @@ function browser(t) {
         append(child) { this.appendChild(child); }
         contains(element) { return element === this || this.children.some(child => child.contains(element)); }
         focus() { if (this.offsetWidth && !this.disabled) document.activeElement = this; }
+        blur() { if (document.activeElement === this) document.activeElement = document.body; }
         getClientRects() { return this.offsetWidth ? [{}] : []; }
         closest(selectors) { return this.matches(selectors) ? this : this.parentElement?.closest(selectors) ?? null; }
         matches(selectors) {
@@ -193,4 +194,48 @@ test('rebinding Space still gives a focused button priority over its gameplay sh
     root.querySelector('.k-look').focus();
     assert.equal(key('Space'), true);
     assert.equal(ui.getPanel(), 'map');
+});
+
+
+test('dispatch comparison runs without a modal and preserves driving controls', t => {
+    const { ui, root, key, click, actions } = browser(t);
+    ui.update({ driving: true });
+    const {FieldServices} = require('../game/field-services.js');
+    ui.registerPanel('services','Диагностика',()=>new FieldServices(()=>{},()=>{}).draw());
+    ui.open('services');
+    click(root.querySelector('button[data-action="dispatch-preview-open"]'));
+    const compare = root.querySelector('.k-dispatch-compare');
+    assert.equal(ui.isPaused(), false);
+    assert.equal(compare.hidden, false);
+    assert.equal(document.activeElement, root.querySelector('.k-look'));
+    assert.equal(key('Space'), true);
+    assert.equal(ui.input.handbrake, true);
+    key('Space', 'keyup');
+    click(compare.querySelector('button[data-value="a"]'));
+    click(compare.querySelector('button[data-value="b"]'));
+    assert.deepEqual(actions, ['dispatch-preview', 'dispatch-preview']);
+    assert.equal(ui.isPaused(), false);
+    click(compare.querySelector('button[data-action="dispatch-preview-close"]'));
+    assert.equal(compare.hidden, true);
+    assert.equal(actions.at(-1), 'dispatch-preview-close');
+    assert.equal(document.activeElement, root.querySelector('.k-look'));
+});
+
+test('new sections reset scroll, order map targets the address and favourites survive', t=>{
+    const {ui,root,click}=browser(t);
+    ui.open('pause');
+    const content=root.querySelector('.k-dialog-scroll');
+    content.scrollTop=369;
+    click(content.querySelector('[data-action="settings"]'));
+    assert.equal(content.scrollTop,0);
+    ui.update({target:{x:30,z:26,label:'Инна'}});
+    ui.open('phone');
+    click(content.querySelector('[data-action="order-map"]'));
+    assert.equal(ui.getPanel(),'map');
+    assert.equal(content.querySelector('[data-map-focus="1"]').getAttribute('aria-pressed'),'true');
+    click(content.querySelector('[data-action="nav-star"]'));
+    assert.deepEqual(ui.settings.favourites,['30,26/Инна']);
+    ui.open('services');
+    ui.open('map');
+    assert.equal(content.querySelector('[data-action="nav-star"]').getAttribute('aria-pressed'),'true');
 });

@@ -13,14 +13,14 @@ const human_cloth_js_1 = require("./human-cloth.js");
 const carry_crate_js_1 = require("./carry-crate.js");
 const model_geometry_js_1 = require("./model-geometry.js");
 const { handGrip } = require('./human-extremities.js');
-const contactShape = new T.PlaneGeometry(.21,.36).rotateX(-Math.PI/2);
+const contactShape = new T.PlaneGeometry(.295,.45).rotateX(-Math.PI/2);
 let contactMaterial;
 function soleContact() {
     if (!contactMaterial) {
         const rgba=new Uint8Array(32*32*4);
         for(let y=0;y<32;y++) for(let x=0;x<32;x++) {
             const r=Math.hypot((x-15.5)/15.5,(y-15.5)/15.5);
-            rgba.set([40,41,43,Math.round(66*Math.max(0,1-r*r)**2)],(y*32+x)*4);
+            rgba.set([40,41,43,Math.round(161*Math.max(0,1-r*r)**2)],(y*32+x)*4);
         }
         const map=new T.DataTexture(rgba,32,32);
         map.magFilter=T.LinearFilter;
@@ -189,7 +189,7 @@ function createPerson(role = 'resident', variant = 0, uniform) {
     pelvis.position.y = .915;
     pelvis.add(seat, spine);
     spine.add(torso, neck);
-    neck.position.y = .558 + t.neckLift;
+    neck.position.y = .547 + t.neckLift * .74;
     neck.add(t.head.clone());
     const faceSurface=neck.getObjectByName('anatomical-face');
     const winterScarf=neck.getObjectByName('raised-winter-scarf');
@@ -235,6 +235,14 @@ function createPerson(role = 'resident', variant = 0, uniform) {
             hemSplash = 1.0 - smoothstep(-0.24,-0.11,position.y + 0.012*sin(position.x*72.0+position.z*19.0));`);
         shader.fragmentShader = 'varying float powderMask; varying float hemSplash; uniform float hemMoisture; uniform float coatSnow;\n' + shader.fragmentShader.replace('#include <color_fragment>',
             `#include <color_fragment>
+            float textileDistance=length(vViewPosition);
+            #ifdef USE_MAP
+            vec2 thread=vMapUv*vec2(432.,2730.);
+            float lint=fract(52.982*fract(dot(floor(thread),vec2(.06711,.00584))));
+            float weave=sin(thread.x*2.4+sin(thread.y*.63))*cos(thread.y*1.75);
+            float fabricMask=(1.-smoothstep(1.1,3.9,textileDistance))*(1.-smoothstep(.65,1.5,length(fwidth(thread))));
+            diffuseColor.rgb*=1.+fabricMask*(.11*weave+.17*(lint-.5));
+            #endif
             float splashContrast=mix(.25,.065,smoothstep(6.,23.,length(vViewPosition)));
             diffuseColor.rgb *= 1.0 - hemSplash * hemMoisture * splashContrast;
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.71, 0.79, 0.81), coatSnow * powderMask);`);
@@ -254,7 +262,7 @@ function createPerson(role = 'resident', variant = 0, uniform) {
         };
     }
     const profile = clothProfiles[t.cut] ?? workCotton;
-    clothMaterial.normalScale.setScalar(profile.relief);
+    clothMaterial.normalScale.setScalar(profile.relief*1.12);
     let coatIndex = 0, wet = -1;
     const shoulders = [], elbows = [], hips = [], knees = [], ankles = [], hands = [], frost = [];
     const flap = t.flap?.clone() ?? null, parcel = role === 'hero' || role === 'vendor' || role === 'dispatcher' ? t.parcel.clone() : null;
@@ -305,6 +313,9 @@ function createPerson(role = 'resident', variant = 0, uniform) {
         knees.push(knee);
         ankles.push(ankle);
     }
+    for(const mesh of [torso,hem,faceSurface,...clothes])mesh.castShadow=true;
+    for(const limb of hips)limb.traverse(o=>{if(o.isMesh&&!o.material.transparent)o.castShadow=true;});
+    near.traverse(o=>{if(o.isMesh&&!o.material.transparent)o.receiveShadow=true;});
     const waist = (0, human_cloth_js_1.fitWaist)(torso, spine, t.cut);
     bends.push((0, human_cloth_js_1.drapeCoat)(hem, hips, spine, t.lUpper));
     root.scale.setScalar(t.scale);
@@ -326,7 +337,7 @@ function createPerson(role = 'resident', variant = 0, uniform) {
             hemMoisture.value = t.long ? wet : 0;
             clothMaterial.color.setRGB(1 - wet * .29, 1 - wet * .24, 1 - wet * .18);
             clothMaterial.shininess = profile.shine + wet * 13;
-            clothMaterial.specular.setScalar(profile.reflection + wet * .019);
+            clothMaterial.specular.setScalar(profile.reflection*.79 + wet * .011);
             faceSurface.material.specular.setRGB(.009+wet*.037,.007+wet*.032,.006+wet*.029);
             faceSurface.material.shininess=15+wet*11;
         }

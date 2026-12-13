@@ -11,7 +11,10 @@ const world_expansion_layout_js_1 = require("./world-expansion-layout.js");
 const interior_archive_js_1 = require("./interior-archive.js");
 const sound_mix_js_1 = require("./sound-mix.js");
 const population_profile_js_1 = require("./population-profile.js");
+const menu = require('./ui-menu.js');
+const atlasIndex = require('./atlas-index.js');
 const defaults = {
+    logo:true, favourites:[], musicVolume:1, engineVolume:1, voiceVolume:1, ambientVolume:1,
     battery:false, toggleHolds:false, freeOrbit:false, keyboardLook:1, cameraStep:0, carFollow:1, bindings:{}, cameraDistance: 'normal', steerStick: false, radioStation: 'district', soundProfile: 'headphones',
     pedestrianDensity: population_profile_js_1.defaultPopulation.pedestrians, trafficDensity: population_profile_js_1.defaultPopulation.traffic,
     sensitivity: 1, buttonSize: 1, volume: .65, minimap: true, radio: true, carSensitivity: 1, cabinSensitivity: .8, shoulder: 1, haptics: .5, impactMotion: .7, autoSprint: true, compactHud: true, leftHanded: false, subtitleSize: 1, goalSize: 1, layouts: (0, ui_layout_js_1.newLayouts)(), marks: []
@@ -56,7 +59,7 @@ function createUI(host, onAction) {
     <button class="k-mission" type="button" data-action="phone" title="Открыть журнал смены">
       <span class="k-mission-top"><span class="k-mission-kind">Заказ</span><span class="k-step">1 / 3</span></span>
       <strong class="k-mission-title">Последний рейс</strong>
-      <span class="k-objective"><span class="k-diamond" aria-hidden="true"></span><span class="k-objective-text">Заберите реле у Инны</span><span class="k-objective-distance" title="До цели по прямой" hidden></span></span>
+      <span class="k-objective"><span class="k-diamond" aria-hidden="true"></span><span class="k-objective-text">Заберите реле у Инны</span><span class="k-objective-distance" title="До цели" hidden></span></span>
     </button>
     <aside class="k-right-rail">
       <div class="k-tools"><div class="k-wallet" aria-label="Баланс"><span class="k-money">0 ₽</span></div>${toolbarButton('phone', 'phone', 'Журнал', 'J')}${toolbarButton('district-book', 'notebook', 'Блокнот', 'P')}${toolbarButton('pause', 'pause', 'Пауза', 'ESC')}</div>
@@ -73,6 +76,9 @@ function createUI(host, onAction) {
       </button>
       <div class="k-map-place">${(0, ui_icons_js_1.ico)('mapPin', 13)}<span></span><small class="k-nav-distance" hidden></small></div>
     </div>
+    <aside class="k-dispatch-compare" role="group" aria-label="Сравнение вызовов Диспетчер 77" hidden>
+      <span>Диспетчер 77</span><button type="button" data-action="dispatch-preview" data-value="a" aria-label="Прослушать вариант А">А</button><button type="button" data-action="dispatch-preview" data-value="b" aria-label="Прослушать вариант Б">Б</button><button type="button" data-action="dispatch-preview-close" aria-label="Закрыть сравнение">×</button>
+    </aside>
     <div class="k-offline" role="status" hidden><i></i><span></span><div class="k-offline-line"><b></b></div></div>
     <div class="k-waypoint" aria-hidden="true" hidden>${(0, ui_icons_js_1.ico)('waypoint', 29)}<span></span></div>
     <div class="k-drive-status" hidden>
@@ -113,7 +119,8 @@ function createUI(host, onAction) {
     let navEnd = null, navMode = 'walk', navOrigin = null;
     let navLeg = null, mapRoute;
     const hasRoute = () => navLeg?.available ?? !!navLeg?.path.length;
-    const atlasState = () => ({ ...view, marks: settings.marks, route: mapRoute, destination: navEnd });
+    const finder = atlasIndex.createIndex(escape);
+    const atlasState = () => ({ ...view, atlasZoom, favourites:settings.favourites, marks: settings.marks, route: mapRoute, destination: navEnd });
     const modes = ['foot', 'car'];
     let tapHold = null;
     let skipClickUntil = 0;
@@ -121,8 +128,8 @@ function createUI(host, onAction) {
     const laptop = require('./laptop-controls.js');
     let quarterReport = '';
     let pendingBinding = null, toggledRun = false, toggledRear = false;
-    const builtIn = new Set(['laptop','phone', 'garage', 'settings', 'pause', 'map', 'layout', 'alternatives']);
-    const panelLinks = () => panelRow('laptop','settings','Ноутбук и клавиши') + [...externalPanels].filter(([,o])=>!o.hidden).map(([id, o]) => panelRow(id, 'chevron', escape(o.title))).join('');
+    const builtIn = new Set([...menu.groups.map(g=>g[0]),'laptop','phone', 'garage', 'settings', 'pause', 'map', 'layout', 'alternatives']);
+    const panelLinks = () => menu.groups.map(([id,icon,title])=>panelRow(id,icon,title)).join('');
     let panel = null, returnFocus = null;
     let showArchive = false;
     const pressed = new Set(), held = new ui_touch_js_1.TouchButtons();
@@ -188,7 +195,7 @@ function createUI(host, onAction) {
         const mark = selected && settings.marks.find(m => m.x === selected.x && m.z === selected.z);
         const end = routeTarget();
         const summary = navEnd && navLeg ? (hasRoute() ? `${escape(navEnd.label)} · ${navMode === 'drive' ? 'на машине' : navMode === 'tram' ? 'трамвай 07' : 'пешком'} ${navLeg.metres} м${navLeg.walkMetres ? ' + ' + navLeg.walkMetres + ' м пешком' : ''}` : 'Нет доступного пути') : '';
-        return `<div class="k-map-options">${selected?.approach ? '<p class="k-map-approach">'+escape(selected.approach)+'</p>' : ''}${end ? `<div class="k-route-actions"><span>Маршрут · ${escape(end.label)}</span><button type="button" data-action="nav-walk">Пешком</button><button type="button" data-action="nav-drive">На машине</button><button type="button" data-action="nav-tram">Трамваем</button></div>` : ''}<div class="k-pin-info"><button type="button" data-action="pin-here">Подписать точку</button><span>${summary || 'I J K L — сдвинуть точку. Удержание пальцем — поставить метку.'}</span>${mark ? `<button type="button" data-action="pin-remove" data-value="${mark.id}">Удалить метку</button>` : ''}${navEnd ? '<button type="button" data-action="nav-clear">Сбросить путь</button>' : ''}</div></div>`;
+        return `<div class="k-map-options">${selected?.approach ? '<p class="k-map-approach">'+escape(selected.approach)+'</p>' : ''}${end ? `<div class="k-route-actions"><span>Маршрут · ${escape(end.label)}</span><button type="button" data-action="nav-walk">Пешком</button><button type="button" data-action="nav-drive">На машине</button><button type="button" data-action="nav-tram">Трамваем</button>${finder.star(end,atlasState())}</div>` : ''}<div class="k-pin-info"><button type="button" data-action="pin-here">Подписать точку</button><span>${summary || 'I J K L — сдвинуть точку. Удержание пальцем — поставить метку.'}</span>${mark ? `<button type="button" data-action="pin-remove" data-value="${mark.id}">Удалить метку</button>` : ''}${navEnd ? '<button type="button" data-action="nav-clear">Сбросить путь</button>' : ''}</div></div>`;
     }
     function updateRoute(along = false) {
         navOrigin = { x: view.x, z: view.z };
@@ -205,7 +212,13 @@ function createUI(host, onAction) {
     function atlasAction(id, value) {
         if (panel !== 'map' || view.inside)
             return;
-        if (id === 'pin-add' && markPending && value && Object.hasOwn(ui_navigation_js_1.markNames, value)) {
+        if (id === 'nav-star') {
+            const p = routeTarget();
+            if (!p) return;
+            const k = atlasIndex.placeKey(p), saved = settings.favourites;
+            changed({ favourites: saved.includes(k) ? saved.filter(v=>v!==k) : saved.concat(k) });
+        }
+        else if (id === 'pin-add' && markPending && value && Object.hasOwn(ui_navigation_js_1.markNames, value)) {
             const point = markPending, kind = value;
             const marks = kind === 'car' ? settings.marks.filter(m => m.kind !== 'car') : settings.marks;
             const id = 'pin-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
@@ -313,6 +326,11 @@ function createUI(host, onAction) {
             if (Number.isFinite(next[k])) settings[k] = clamp(next[k],k==='keyboardLook'?.2:0,k==='keyboardLook'?2:1);
         for (const k of ['battery','toggleHolds','freeOrbit'])
             if (typeof next[k]==='boolean') settings[k] = next[k];
+        for (const k of ['musicVolume','engineVolume','voiceVolume','ambientVolume'])
+            if (Number.isFinite(next[k])) settings[k] = clamp(next[k],0,1);
+        if (typeof next.logo==='boolean') settings.logo=next.logo;
+        root.classList.toggle('k-logo-off',!settings.logo);
+        if(next.favourites) settings.favourites=atlasIndex.clean(next.favourites);
         if (next.bindings) settings.bindings = laptop.cleanBindings(next.bindings);
         if (next.cameraDistance === 'near' || next.cameraDistance === 'normal' || next.cameraDistance === 'far')
             settings.cameraDistance = next.cameraDistance;
@@ -411,7 +429,7 @@ function createUI(host, onAction) {
         if (panel === 'laptop') {
             const rows = Object.entries(laptop.bindings).map(([k,name]) => panelRow('bind-key','action',name,
                 '<kbd>'+escape(pendingBinding===k?'Нажмите клавишу':laptop.keyName(settings.bindings[k]??k))+'</kbd>',k)).join('');
-            return `<div class="k-list">${quarterReport}${toggleRow('battery','Питание от батареи · 30 кадров/с')}${toggleRow('toggleHolds','Бег и взгляд назад одним нажатием')}${settingsRow('keyboardLook','Скорость ручного обзора',.2,2,.1)}${settingsRow('cameraStep','Покачивание камеры при ходьбе',0,1,.1)}${settingsRow('carFollow','Автодоворот камеры за машиной',0,1,.1)}${panelRow('quarter-trial','camera','Проехать контрольный квартал')}${rows}${panelRow('bind-reset','refresh','Вернуть исходные клавиши')}</div>`;
+            return `<div class="k-list">${quarterReport}${toggleRow('battery','Питание от батареи · 30 кадров/с')}${toggleRow('toggleHolds','Бег и взгляд назад одним нажатием')}${settingsRow('keyboardLook','Скорость ручного обзора',.2,2,.1)}${settingsRow('cameraStep','Покачивание камеры при ходьбе',0,1,.1)}${settingsRow('carFollow','Автодоворот камеры за машиной',0,1,.1)}${rows}${panelRow('bind-reset','refresh','Вернуть исходные клавиши')}</div>`;
         }
         if (panel && externalPanels.has(panel))
             return externalPanels.get(panel).render();
@@ -419,14 +437,14 @@ function createUI(host, onAction) {
             return `<div class="k-list">${(view.actions ?? []).map((a, i) => panelRow('choice-' + i, 'action', escape(a.label))).join('')}</div>`;
         if (panel === 'layout')
             return `<div class="k-layout-toolbar"><div role="group" aria-label="Раскладка">${modes.map(m => `<button type="button" data-action="edit-${m}" aria-pressed="${editMode === m}">${m === 'foot' ? 'Пешком' : 'За рулём'}</button>`).join('')}</div><button data-action="edit-mirror">Отразить</button><button data-action="edit-reset">Сбросить</button><button data-action="settings">Готово</button></div><p class="k-layout-tip">Перетащите кнопку на нужное место.</p>`;
-        if (panel === 'pause')
-            return `<div class="k-list">${panelRow('close', 'play', 'Продолжить игру')}${panelRow('phone', 'phone', 'Журнал смены')}${panelRow('map', 'map', 'Карта района')}${view.atGarage ? panelRow('garage', 'garage', 'Открыть гараж') : ''}${panelLinks()}${panelRow('settings', 'settings', 'Настройки')}${panelRow('restart', 'checkpoint', 'С контрольной точки')}${document.fullscreenEnabled ? panelRow('full', 'full', document.fullscreenElement ? 'Выйти из полного экрана' : 'На весь экран') : ''}</div>${desktopHelp()}<div class="k-panel-status">${(0, ui_icons_js_1.ico)('signal', 15)}<span class="k-offline-status">${escape(offlineLabel)}</span></div>`;
+        if (panel === 'pause') return menu.pauseMenu(panelRow,desktopHelp,escape(offlineLabel));
+        if (menu.groups.some(g=>panel===g[0])) return menu.section(panel,panelRow,externalPanels,view.atGarage);
         if (panel === 'settings')
-            return `<div class="k-list">${panelRow('layout', 'arrows', 'Расстановка кнопок')}${panelRow('close', 'play', 'Проверить в игре')}</div>${populationRows()}${settingsRow('sensitivity', 'Камера пешком', 0.3, 2.5, 0.05)}${settingsRow('carSensitivity', 'Камера за машиной', .3, 2.5, .05)}${settingsRow('cabinSensitivity', 'Камера в салоне', .3, 2.5, .05)}${settingsRow('haptics', 'Сила вибрации', 0, 1, .05)}${settingsRow('impactMotion', 'Отдача камеры при ударе', 0, 1, .05)}${settingsRow('subtitleSize', 'Размер субтитров', .8, 1.8, .05)}${settingsRow('goalSize', 'Подписи целей', .8, 1.8, .05)}${panelRow('camera-distance', 'arrows', 'Дистанция камеры · ' + cameraNames[settings.cameraDistance])}${toggleRow('steerStick', 'Руление джойстиком')}${panelRow('next-station', 'signal', 'Радиостанция · ' + radio_stations_js_1.radioStations[settings.radioStation])}${toggleRow('autoSprint', 'Бег за внешним кольцом джойстика')}${toggleRow('leftHanded', 'Леворукая раскладка')}${toggleRow('compactHud', 'Свернуть баланс и приборы')}${settingsRow('buttonSize', 'Размер сенсорных кнопок', 0.75, 1.4, 0.05)}${settingsRow('volume', 'Громкость', 0, 1, 0.05)}${panelRow('sound-profile', 'signal', 'Звуковой режим · ' + sound_mix_js_1.soundProfileNames[settings.soundProfile])}${toggleRow('minimap', 'Мини-карта')}${toggleRow('radio', 'Автомобильное радио')}<div class="k-list">${panelRow('pause', 'left', 'В меню паузы')}</div>`;
+            return `<div class="k-list">${panelRow('services','save','Сохранения и диагностика')}${panelRow('graphics','camera','Изображение и FPS')}${panelRow('laptop','settings','Ноутбук и клавиши')}${document.fullscreenEnabled ? panelRow('full','full',document.fullscreenElement?'Выйти из полного экрана':'На весь экран'):''}${panelRow('layout', 'arrows', 'Расстановка кнопок')}${panelRow('close', 'play', 'Проверить в игре')}</div>${populationRows()}${settingsRow('sensitivity', 'Камера пешком', 0.3, 2.5, 0.05)}${settingsRow('carSensitivity', 'Камера за машиной', .3, 2.5, .05)}${settingsRow('cabinSensitivity', 'Камера в салоне', .3, 2.5, .05)}${settingsRow('haptics', 'Сила вибрации', 0, 1, .05)}${settingsRow('impactMotion', 'Отдача камеры при ударе', 0, 1, .05)}${settingsRow('subtitleSize', 'Размер субтитров', .8, 1.8, .05)}${settingsRow('goalSize', 'Подписи целей', .8, 1.8, .05)}${panelRow('camera-distance', 'arrows', 'Дистанция камеры · ' + cameraNames[settings.cameraDistance])}${toggleRow('steerStick', 'Руление джойстиком')}${panelRow('next-station', 'signal', 'Радиостанция · ' + radio_stations_js_1.radioStations[settings.radioStation])}${toggleRow('autoSprint', 'Бег за внешним кольцом джойстика')}${toggleRow('leftHanded', 'Леворукая раскладка')}${toggleRow('compactHud', 'Свернуть баланс и приборы')}${settingsRow('buttonSize', 'Размер сенсорных кнопок', 0.75, 1.4, 0.05)}${settingsRow('volume', 'Общая громкость', 0, 1, 0.05)}${settingsRow('voiceVolume','Голоса',0,1,.05)}${settingsRow('musicVolume','Музыка',0,1,.05)}${settingsRow('engineVolume','Двигатель',0,1,.05)}${settingsRow('ambientVolume','Окружение',0,1,.05)}${panelRow('sound-profile', 'signal', 'Звуковой режим · ' + sound_mix_js_1.soundProfileNames[settings.soundProfile])}${toggleRow('logo','Логотип в игре')}${toggleRow('minimap', 'Мини-карта')}${toggleRow('radio', 'Автомобильное радио')}<div class="k-list">${panelRow('pause', 'left', 'В меню паузы')}</div>`;
         if (panel === 'map' && showArchive && view.archiveMap)
             return (0, interior_archive_js_1.archiveFigure)() + panelRow('archive-toggle', 'map', 'Вернуться к навигации');
         if (panel === 'map')
-            return `${view.inside ? '' : '<p class="k-atlas-edition">Канальск · муниципальный план · зима 2022</p>'}<div class="k-atlas-body"><div class="k-big-map">${(0, ui_map_js_1.mapTemplate)(true)}<span class="k-north">С</span>${view.inside ? '' : `<div class="k-atlas-zoom"><button type="button" data-action="atlas-out" aria-label="Отдалить карту" ${atlasZoom === 0 ? 'disabled' : ''}>−</button><button type="button" data-action="atlas-in" aria-label="Приблизить карту" ${atlasZoom === ui_map_js_1.zoomWidths.length - 1 ? 'disabled' : ''}>+</button></div>`}</div><nav class="k-atlas-index" aria-label="Ориентиры"><button type="button" data-map-focus="-1" aria-pressed="true">${view.inside ? (view.interiorPlan?.number ? 'Весь этаж' : 'Весь дом') : 'Весь город'}</button>${(0, ui_map_js_1.atlasPlaces)(atlasState()).map((p, i) => `<button type="button" data-map-focus="${i}" aria-pressed="false">${p.area ? `<small>${escape(p.area)}</small>` : ''}${escape(p.label)}</button>`).join('')}</nav></div>${atlasControls()}${view.archiveMap ? panelRow('archive-toggle', 'map', 'Архивная схема дворов') : ''}<div class="k-legend"><span><i class="k-you"></i>Вы</span><span><i class="k-goal"></i>Цель</span>${view.wanted ? '<span><i class="k-scan"></i>Патруль</span>' : ''}<strong>${escape(view.district)}</strong></div>`;
+            return `${view.inside ? '' : finder.controls()}<div class="k-atlas-body"><div class="k-big-map">${(0, ui_map_js_1.mapTemplate)(true)}<span class="k-north">С</span>${view.inside ? '' : `<div class="k-atlas-zoom"><button type="button" data-action="atlas-out" aria-label="Отдалить карту" ${atlasZoom === 0 ? 'disabled' : ''}>−</button><button type="button" data-action="atlas-in" aria-label="Приблизить карту" ${atlasZoom === ui_map_js_1.zoomWidths.length - 1 ? 'disabled' : ''}>+</button></div>`}</div><nav class="k-atlas-index" aria-label="Ориентиры">${view.inside ? `<button type="button" data-map-focus="-1" aria-pressed="true">${view.inside ? (view.interiorPlan?.number ? 'Весь этаж' : 'Весь дом') : 'Весь город'}</button>${(0, ui_map_js_1.atlasPlaces)(atlasState()).map((p, i) => `<button type="button" data-map-focus="${i}" aria-pressed="false">${p.area ? `<small>${escape(p.area)}</small>` : ''}${escape(p.label)}</button>`).join('')}` : finder.rows(ui_map_js_1.atlasPlaces(atlasState()),atlasState())}</nav></div>${atlasControls()}${view.archiveMap ? panelRow('archive-toggle', 'map', 'Архивная схема дворов') : ''}<div class="k-legend"><span><i class="k-you"></i>Вы</span><span><i class="k-goal"></i>Цель</span>${view.wanted ? '<span><i class="k-scan"></i>Патруль</span>' : ''}<strong>${escape(view.district)}</strong></div>`;
         if (panel === 'garage')
             return drawGarage();
         const idx = view.missionIndex;
@@ -439,9 +457,10 @@ function createUI(host, onAction) {
             return `<section class="k-order ${active ? 'active' : done ? 'done' : ''}"><div><small>${done ? 'Исполнено' : active ? 'Текущий заказ' : 'В очереди'} · ${escape(order.caller)}</small><strong>${escape(name)}</strong>${active ? '<p>'+escape(campaignOrder.goal)+'</p>' : ''}${paper}</div></section>`;
         }).join('');
         return `<div class="k-handset-bar"><time>${escape(view.clock ?? '')}</time><b aria-label="Баланс">${money(view.money)}</b></div>
+            <div class="k-phone-apps">${['contacts','careers','property','recordings','album','achievements'].filter(k=>externalPanels.has(k)).map(k=>panelRow(k,'chevron',externalPanels.get(k).title)).join('')}</div>
             <div class="k-shift-journal">
-                <section><h3>Заказы смены</h3><div class="k-orders">${records}</div>
-                ${idx < 3 ? `<div class="k-list">${panelRow('map','map','Адрес текущего заказа')}${panelRow('restart','checkpoint','С контрольной точки')}</div>` : ''}</section>
+                <section><h3>Заказы смены</h3><div class="k-orders">${records}${require("./story-shift.js").chapterCards(view.story,panelRow,escape)}</div>
+                ${idx < 3 ? `<div class="k-list">${panelRow('order-map','map',view.inside?'Показать выход':'Адрес текущего заказа')}${panelRow('restart','checkpoint','С контрольной точки')}</div>` : ''}</section>
                 <section><h3>Звонки и сообщения</h3><div class="k-handset-log">${messages || '<p>Новых сообщений пока нет.</p>'}</div>
                 <details class="k-book-models"><summary>Справочник и службы</summary><div class="k-list k-phone-services">${panelLinks()}</div></details></section>
             </div>`;
@@ -463,6 +482,7 @@ function createUI(host, onAction) {
             laptop:['УПРАВЛЕНИЕ','Ноутбук и клавиши'], settings: ['СИСТЕМА', 'Настройки'],
             map: ['ГОРОДСКОЙ АТЛАС', view.inside ? (view.interiorId && view.interiorId !== 'house' ? (view.interiorPlan?.name ?? view.district) : 'План дома № 23') : 'Карта города'],
             phone: ['', 'Журнал смены'],
+            ...Object.fromEntries(menu.groups.map(([id,,title])=>[id,['КАНАЛЬСК',title]])),
             garage: ['КАНАЛЬНЫЕ ГАРАЖИ', 'Мастерская'],
         };
         dialog.classList.toggle('k-atlas', panel === 'map');
@@ -511,6 +531,7 @@ function createUI(host, onAction) {
             returnFocus = opener;
         resetInput();
         if (name === 'map') {
+            finder.reset();
             focusIndex = -1;
             markPending = null;
             showArchive = false;
@@ -521,7 +542,7 @@ function createUI(host, onAction) {
         }
         if (name === 'layout')
             editMode = view.driving ? 'car' : 'foot';
-        if (name === 'garage' && panel !== name)
+        if (panel !== name)
             dialogContent.scrollTop = 0;
         if (panel!==name) pendingBinding=null;
         panel = name;
@@ -544,6 +565,36 @@ function createUI(host, onAction) {
             opener.focus({ preventScroll: true });
     }
     function act(a, value, opener) {
+        if (a === 'order-map') {
+            open('map',opener);
+            const goal = view.inside ? require('./campus-layout.js').wayOutFrom(view.interiorPlan,view.x,view.z) ?? view.interiorPlan?.entrance : view.orderTarget ?? view.target;
+            if (!goal) return;
+            const places = ui_map_js_1.atlasPlaces(atlasState());
+            focusIndex = places.findIndex((p,i)=>i>0 && Math.hypot(p.x-goal.x,p.z-goal.z)<.1);
+            atlasPick = goal;
+            atlasCenter = goal;
+            atlasZoom = ui_map_js_1.atlasDistrictZoom;
+            if(!view.inside) { navEnd={...goal}; navMode=view.driving?'drive':'walk'; updateRoute(); }
+            drawPanel(false);
+            focusPanel();
+            return;
+        }
+        if (a === 'dispatch-preview-open') {
+            close();
+            q('.k-dispatch-compare').hidden = false;
+            look.focus({ preventScroll: true });
+            return;
+        }
+        if (a === 'dispatch-preview-close') {
+            q('.k-dispatch-compare').hidden = true;
+            look.focus({ preventScroll: true });
+            onAction('dispatch-preview-close');
+            return;
+        }
+        if (a === 'dispatch-preview' && (value === 'a' || value === 'b')) {
+            onAction(a, value);
+            return;
+        }
         if (a === 'free-orbit') { changed({freeOrbit:!settings.freeOrbit}); notify(settings.freeOrbit?'Свободный обзор зафиксирован':'Камера следует за движением'); return; }
         if (a === 'bind-key') { pendingBinding=value; drawPanel(); return; }
         if (a === 'bind-reset') { pendingBinding=null; changed({bindings:{}}); drawPanel(); return; }
@@ -679,6 +730,12 @@ function createUI(host, onAction) {
             return;
         if (panel === 'layout' && el.closest('[data-drag-control]'))
             return;
+        const group=el.closest('[data-cluster]');
+        if (panel==='map' && group) {
+            const [x,z]=group.dataset.cluster.split(',').map(Number);
+            atlasCenter={x,z}; atlasZoom=Math.min(4,atlasZoom+1);
+            focusIndex=-1; atlasPick=null; drawPanel(); return;
+        }
         const focus = el.closest('[data-map-focus],[data-map-place]');
         if (focus && panel === 'map') {
             const index = focus.dataset.mapPlace ? (0, ui_map_js_1.atlasPlaces)(atlasState()).findIndex(p => p.label === focus.dataset.mapPlace) : Number(focus.dataset.mapFocus);
@@ -701,6 +758,7 @@ function createUI(host, onAction) {
         const action = el.closest('[data-action]');
         if (action) {
             act(action.dataset.action, action.dataset.value, action);
+            if (event.detail !== 0 && action.closest('.k-dispatch-compare')) action.blur();
             return;
         }
         if (el === modal)
@@ -708,6 +766,15 @@ function createUI(host, onAction) {
     });
     root.addEventListener('input', (event) => {
         const el = event.target;
+        if (el.dataset.atlas && panel==='map') {
+            finder.change(el);
+            const list=q('.k-atlas-index'), state=atlasState();
+            list.innerHTML=finder.rows(ui_map_js_1.atlasPlaces(state),state);
+            list.scrollTop=0;
+            for(const btn of list.querySelectorAll('[data-map-focus]'))
+                btn.setAttribute('aria-pressed',String(Number(btn.dataset.mapFocus)===focusIndex));
+            return;
+        }
         const prop = el.dataset.setting;
         if (!prop)
             return;
@@ -760,7 +827,7 @@ function createUI(host, onAction) {
         const target = e.target;
         if (panel === 'layout' && positioning.down(e))
             return;
-        if (panel === 'map' && target.closest('.k-big-map') && !view.inside && !target.closest('button,[data-map-place]')) {
+        if (panel === 'map' && target.closest('.k-big-map') && !view.inside && !target.closest('button,[data-map-place],[data-cluster]')) {
             if (pan)
                 return;
             const svg = q('.k-big-map').querySelector('svg'), box = svg.viewBox.baseVal, ctm = svg.getScreenCTM();
@@ -1040,7 +1107,7 @@ function createUI(host, onAction) {
         if (navEnd && !view.inside) {
             const tram = navMode === 'tram';
             const boardingChanged = tram && (navLeg?.phase === 'ride') !== Number.isFinite(view.tramTime);
-            if (boardingChanged || !navOrigin || Math.hypot(view.x - navOrigin.x, view.z - navOrigin.z) > (tram ? .5 : 12))
+            if (boardingChanged || !navOrigin || Math.hypot(view.x - navOrigin.x, view.z - navOrigin.z) > (tram ? .5 : navMode==="walk" ? 1 : 4))
                 updateRoute(true);
         }
         if (panel === 'garage' &&
@@ -1067,15 +1134,18 @@ function createUI(host, onAction) {
         }
         setText(missionTitle, view.missionTitle);
         setText(missionObjective, view.objective);
+        const routing = view.target && navEnd && hasRoute() && Math.hypot(view.target.x-navEnd.x,view.target.z-navEnd.z)<1;
+        const remaining = !view.target ? '' : metres(routing ? navLeg.metres + navLeg.walkMetres : Math.hypot(view.x-view.target.x,view.z-view.target.z));
+        missionDistance.title = routing ? 'По маршруту' : 'До цели по прямой';
         missionDistance.hidden = !view.target || !!view.inside;
         if (view.target && !view.inside)
-            setText(missionDistance, metres(Math.hypot(view.x - view.target.x, view.z - view.target.z)));
+            setText(missionDistance, remaining);
         const campaignActive = view.missionIndex < campaign.length;
         step.hidden = !view.sideStage && !campaignActive;
-        setText(step, view.sideStage ? `Этап ${view.sideStage.step} / ${view.sideStage.total}` : `${(view.campaignStage ?? 0) + 1} / ${[3,4,3][view.missionIndex] ?? 3}`);
+        setText(step, view.sideStage ? `Этап ${view.sideStage.step} / ${view.sideStage.total}` : `Этап ${(view.campaignStage ?? 0) + 1} / ${[3,4,3][view.missionIndex] ?? 3}`);
         mission.dataset.action = view.sidePanel ?? (view.sideStage ? 'district-jobs' : 'phone');
-        mission.title = view.sidePanel === 'outer-tour' ? 'Открыть журнал объезда' : view.sideStage ? 'Открыть заказы района' : 'Открыть журнал смены';
-        setText(missionKind, view.sideStage ? 'Районный заказ' : campaignActive ? 'Заказ' : 'Свободная смена');
+        mission.title = view.sidePanel==='careers'?'Открыть подработку':view.sidePanel === 'outer-tour' ? 'Открыть журнал объезда' : view.sideStage ? 'Открыть заказы района' : 'Открыть журнал смены';
+        setText(missionKind, view.sidePanel==='careers'?'Подработка':view.sideStage ? 'Районный заказ' : campaignActive ? 'Заказ' : view.story?.next?'Следующая глава':'Свободная смена');
         const primary = view.actions?.[0];
         const label = primary?.choiceLabel ?? primary?.label ?? view.hint;
         hintButton.hidden = !label;
@@ -1118,7 +1188,7 @@ function createUI(host, onAction) {
             wantedProgress.style.setProperty('--k-progress', `${clamp(progress, 0, 1) * 100}%`);
         }
         if (view.target)
-            setText(q('.k-waypoint span'), metres(Math.hypot(view.x - view.target.x, view.z - view.target.z)));
+            setText(q('.k-waypoint span'), remaining);
         else
             wp.hidden = true;
     }
@@ -1176,6 +1246,11 @@ function createUI(host, onAction) {
             atlasCenter = { x: point.x, z: point.z };
             atlasZoom = ui_map_js_1.atlasDistrictZoom;
             drawPanel();
+        },
+        routeTo(point,mode) {
+            navEnd={x:point.x,z:point.z,label:point.label};
+            navMode=mode;
+            updateRoute();
         },
         openingRoute(point, from) {
             if (navEnd) return;

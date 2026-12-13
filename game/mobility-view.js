@@ -150,14 +150,14 @@ exports.createMobilityView=function(scene) {
             }
             for(const [car,side] of signals){
                 if((Math.floor(t*2.8)%2)===1)continue;
-                const spec=specs[car.kind];if(!spec)continue;
+                const spec=specs[car.kind];if(!spec||car.kind==='motorcycle')continue;
                 for(const z of [spec.front-.033,spec.rear+.033]){
                     const [x,y,wz]=location(car,side*(spec.w-.105),spec.belt-.10,z);
                     light.box(x,y,wz,.185,.095,.085,car.yaw,'#ffb038');
                 }
             }
             const car=ctx.car;
-            if(car){
+            if(car&&car.kind!=='motorcycle'){
                 const cabin=carCabin(car.kind),wear=Math.max(1-Math.min(100,car.health)/100,(car.id==='fleet-taiga'&&!s.used.fixed) ? .78 : 0);
                 const shake=wear*.025*Math.sin(t*31);
                 const cup=location(car,.07,cabin.seatY+.24,cabin.seatZ-.51);
@@ -166,7 +166,7 @@ exports.createMobilityView=function(scene) {
             }
             if(s.noteCar){
                 const c=ctx.sim.cars.find(v=>v.id===s.noteCar);
-                if(c&&Math.hypot(c.x-ctx.player.x,c.z-ctx.player.z)<40) {
+                if(c&&c.kind!=='motorcycle'&&Math.hypot(c.x-ctx.player.x,c.z-ctx.player.z)<40) {
                     const b=specs[c.kind],p=location(c,.28,b.belt+.085,b.a-.01);
                     parts.box(...p,.22,.045,.14,c.yaw-.18,'#e7d7aa');
                 }

@@ -91,11 +91,22 @@ function rearEquipment(kind) {
             liner.box(i * .138, .194, -.067, .016, .324, .016, '#606b63');
     }
     else if (suv) {
-        lid.box(-x * .78, .165, .002, x * 1.64, .375, .074, '#ffffff');
+        lid.rounded(-x * .78, .165, .002, x * 1.64, .375, .074, .032, '#ffffff');
         liner.box(-x * .70, .177, -.05, x * 1.50, .311, .028, '#4c5450');
         liner.rod([-x * 1.47, .261, .048], [-x * 1.25, .261, .048], .026, '#88968f', true);
-        for (const [width, depth, z, color] of [[.645, .172, .077, '#263137'], [.489, .032, .173, '#748175'], [.229, .021, .195, '#88968f']]) {
-            liner.add(model_geometry_js_1.tube, [-x + .145, .318, z], [width, depth, width], color, [Math.PI / 2, 0, 0]);
+        const cx=-x+.145, cy=.318;
+        liner.add(new T.TorusGeometry(.252,.076,10,32),[cx,cy,.101],[1,1,1.36],'#2b3237');
+        const round = new T.CylinderGeometry(.5,.5,1,32);
+        for (const [width, depth, z, color] of [[.592,.13,.095,'#252c30'],[.431,.054,.151,'#82908e'],[.368,.032,.171,'#525f62'],[.17,.05,.192,'#a3aeaa']]) {
+            liner.add(round, [cx,cy,z], [width, depth, width], color, [Math.PI / 2, 0, 0]);
+        }
+        for (let j=0;j<32;j++) {
+            const a=j*Math.PI/16, u=Math.cos(a), v=Math.sin(a);
+            liner.box(cx+.323*u,cy+.323*v,.097,.017,.034,.124,'#353d40',[0,.10,a]);
+            if (j%4===0) {
+                liner.add(model_geometry_js_1.tube,[cx+.14*u,cy+.14*v,.186],[.06,.014,.06],'#263337',[Math.PI/2,0,0]);
+                liner.add(model_geometry_js_1.tube,[cx+.064*u,cy+.064*v,.219],[.015,.009,.015],'#545d60',[Math.PI/2,0,0]);
+            }
         }
     }
     else {

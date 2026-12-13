@@ -16,6 +16,7 @@ function texture(bytes, colorSpace = T.NoColorSpace) {
     const map = new T.DataTexture(bytes, width, height);
     map.colorSpace = colorSpace;
     map.wrapS = T.RepeatWrapping;
+    map.anisotropy=4;
     map.magFilter = T.LinearFilter;
     map.minFilter = T.LinearMipmapLinearFilter;
     map.generateMipmaps = true;
@@ -99,14 +100,14 @@ function wovenMaterial() {
             const weave = materialGrain(page, x, row, a);
             const faded = 4.2 * Math.sin(a * 3 + .3) * Math.sin(v * 19) + 3 * Math.sin(a * 11 + 8 * v);
             const pleat = page === bands.quilted ? 8 * Math.sin(v * 49 + .9 * Math.sin(a * 2)) ** 7 : 0;
-            const n = page > bands.fleece ? 250 : T.MathUtils.clamp(Math.round(241 + light[i] + faded + weave + pleat + ((grain >>> 6) % 7 - 3)), 150, 255);
+            const n = page > bands.fleece ? 250 : T.MathUtils.clamp(Math.round(239 + light[i]*1.68 + faded*1.19 + weave*1.66 + pleat + ((grain >>> 6) % 7 - 3)), 150, 255);
             const offset = i * 4;
             albedo[offset] = n;
             albedo[offset + 1] = n;
             albedo[offset + 2] = n;
             albedo[offset + 3] = 255;
             if (page <= bands.fleece)
-                relief[i] = light[i] * .60 + weave * .85 + pleat * .55;
+                relief[i] = light[i] * .83 + weave * .72 + pleat * .80;
         }
     for (let y = 0; y < height; y++)
         for (let x = 0; x < width; x++) {
@@ -123,7 +124,7 @@ function wovenMaterial() {
         }
     fabric = new T.MeshPhongMaterial({
         vertexColors: true, side: T.DoubleSide, map: texture(albedo, T.SRGBColorSpace), normalMap: texture(normals),
-        normalScale: new T.Vector2(.55, .55), specular: 0x232323, shininess: 13
+        normalScale: new T.Vector2(.66, .66), specular: 0x242321, shininess: 18
     });
     return fabric;
 }

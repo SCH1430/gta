@@ -36,7 +36,7 @@ function createWorld(scene) {
     const { districtCalendarMinutes } = require('./city-clock.js');
     const dawnTint = { value: 0 };
     const metal = '#54616d', snow = '#d9dfe1', dark = '#343f4a';
-    const paving = new THREE.MeshBasicMaterial({ map: (0, world_textures_js_1.districtFloor)(), color: '#c9d2de' });
+    const paving = new THREE.MeshLambertMaterial({ map: (0, world_textures_js_1.districtFloor)(), color: '#c9d2de' });
     const aggregate = (0, world_textures_js_1.grainTexture)();
     paving.onBeforeCompile = shader => {
         shader.uniforms.pavingAggregate = { value: aggregate };
@@ -51,6 +51,8 @@ function createWorld(scene) {
         diffuseColor.rgb += vec3(.012,.024,.041)*(asphalt*grazing)*(.28+.72*aggregate);`);
     };
     const ground = new THREE.Mesh((0, world_expansion_floor_js_1.coreGroundGeometry)(), paving);
+    ground.geometry.computeVertexNormals();
+    ground.receiveShadow=true;
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -.016;
     district.add(ground);
@@ -59,15 +61,29 @@ function createWorld(scene) {
     const cullStreetDetail = (0, street_detail_js_1.addStreetDetail)(district);
     function bench(x, z, ry = 0) {
         const s = Math.sin(ry), c = Math.cos(ry);
-        const local = (a, y, d, w, h, l, color) => b.box(x + a * c + d * s, y, z - a * s + d * c, w, h, l, color, ry);
-        local(0, .46, 0, 2.25, .15, .6, '#887a70');
-        local(0, .79, -.26, 2.25, .31, .12, '#8d7f73');
-        for (const a of [-.82, .82])
-            local(a, .24, 0, .12, .48, .45, metal);
+        const local=(a,y,d,w,h,l,color,tilt=0)=>b.piece('panel',x+a*c+d*s,y,z-a*s+d*c,w,h,l,color,ry,0,tilt);
+        for(let i=0;i<5;i++)
+            local(0,.464,-.222+i*.116,2.25,.074,.104,i%2?'#976e53':'#a47e5e');
+        for (let i=0;i<3;i++)
+            local(0,.663+i*.137,-.249-i*.021,2.25,.119,.068,i===1?'#906951':'#a67d59',-.147);
+        for (const a of [-.82,.82]) {
+            local(a,.406,0,.084,.077,.602,metal);
+            local(a,.688,-.316,.068,.63,.064,metal,-.147);
+            local(a,.063,.01,.136,.117,.56,'#42515c');
+            for (const dz of [-.181,.187]) local(a,.23,dz,.079,.397,.075,metal);
+            local(a,.548,.157,.049,.31,.066,metal);
+            local(a,.708,-.047,.083,.064,.484,'#514a44',-.058);
+        }
     }
     function crate(x, z, w = 1, col = '#677b78', base = 0) {
-        b.box(x, base + w * .39, z, w, w * .76, w * .82, col);
-        b.box(x, base + w * .77, z, w * 1.04, .055, w * .86, '#a2a79f');
+        b.piece('casing',x,base+w*.39,z,w,w*.76,w*.82,col);
+        for (const s of [-1,1]) {
+            b.piece('panel',x,base+w*.425,z+s*w*.41,w*.397,w*.19,.03,'#414e53');
+            b.box(x,base+w*.45,z+s*w*.426,w*.31,w*.035,.034,'#b8b5a6');
+            b.box(x,base+w*.39,z+s*w*.426,w*.19,w*.027,.034,'#858f89');
+            b.box(x+s*w*.33,base+w*.067,z,w*.12,w*.126,w*.84,'#35414a');
+        }
+        b.piece('panel',x, base + w * .77, z, w * 1.04, .055, w * .86, '#a2a79f');
         for (const side of [-1, 1])
             b.box(x + side * w * .32, base + w * .39, z, .045, w * .79, w * .84, metal);
     }
@@ -77,6 +93,7 @@ function createWorld(scene) {
     windowLayer.userData.dynamicScenery = true;
     windowLayer.name = 'Вечерние окна Канальной';
     district.add(windowLayer);
+    const occupied=[];
     function occupiedFlats(x, y, z, width, height, angle, cols, rows, seed, stairCol) {
         const direction = Math.cos(angle), storey = height / rows, bay = width / cols;
         const top = y + height / 2, faceZ = z + direction * .015;
@@ -91,6 +108,8 @@ function createWorld(scene) {
                 const kind = stair ? 'stair' : ['kitchen', 'amber', 'reading', 'cream'][(row + col + seed) % 4];
                 const cx = x + direction * ((col + (stair ? .5 : 31.5 / 64)) * bay - width * .5);
                 const cy = top - (row + (stair ? 33 : 32.5) / 68) * storey;
+                if (!stair && (col+row+seed)%2===0)
+                    occupied.push({x:cx,y:cy,z:faceZ,face:direction,w:bay*.64,h:storey*.43,seed:seed*.381+row*.118+col*.781});
                 windows.place(kind, () => (0, world_textures_js_1.occupiedPane)(kind),
                     cx, cy, faceZ, bay * (stair ? 46 : 41) / 64, storey * (stair ? 54 : 29) / 68, angle);
             }
@@ -116,6 +135,17 @@ function createWorld(scene) {
             const routeFace = stairCol >= 0 || ((id === 19 || id === 20) && ang === Math.PI);
             const key = cols + '_' + rows + '_' + (id % 3) + (routeFace ? '_canal_' + stairCol : '');
             walls.place(key, () => (0, world_textures_js_1.facade)(cols, rows, id, routeFace, stairCol), cx, h * .5 + .16, cz, wide - .09, h - .5, ang);
+            if (routeFace || ang===0 || ang===Math.PI) {
+                const dx=Math.sin(ang),dz=Math.cos(ang),cell=(wide-.09)/cols,row=(h-.5)/rows;
+                for(let j=0;j<cols;j++) {
+                    if(j===stairCol)continue;
+                    const across=(j+.5-cols/2)*cell;
+                    for(let level=0;level<rows;level++) {
+                        const y=.41+row*(level+.241);
+                        b.box(cx+dz*across+dx*.072,y,cz-dx*across+dz*.072,cell*.795,.075,.177,'#a4aba9',ang);
+                    }
+                }
+            }
             if (routeFace)
                 occupiedFlats(cx, h * .5 + .16, cz, wide - .09, h - .5, ang, cols, rows, id, stairCol);
         }
@@ -602,7 +632,16 @@ function createWorld(scene) {
     b.box(sx, 1.25, sz - 1.1, 4.75, 2.31, .13, '#647984');
     for (const dx of [-2.46, 2.46])
         b.box(sx + dx, 1.38, sz, .13, 2.77, 2.27, '#708692');
-    b.box(sx, world_street_js_1.stop.clearHeight + .095, sz, 5.37, .19, 2.58, '#71828a');
+    for (const dx of [-2.46,2.46]) {
+        for(const dz of [-1.119,1.119])b.cyl(sx+dx,1.377,sz+dz,.157,2.754,metal);
+        for(const t of [-1,1]) {
+            b.piece('casing',sx+dx+t*.065,1.778,sz,.045,1.475,1.951,'#394f5e');
+            b.piece('casing',sx+dx+t*.089,1.772,sz,.046,1.354,1.839,'#819ba3');
+            b.box(sx+dx+t*.108,1.963,sz,.032,.044,1.914,'#465e6c');
+        }
+    }
+    b.lamp(sx,world_street_js_1.stop.clearHeight-.012,sz+.799,3.785,.032,.062,'#ebc998');
+    b.piece('panel',sx, world_street_js_1.stop.clearHeight + .095, sz, 5.37, .19, 2.58, '#71828a');
     b.box(sx, 2.95, sz, 5.41, .10, 2.61, snow);
     b.box(sx + .59, 2.28, sz - 1.0, 3.24, .87, .12, dark);
     sign('ТЕПЛО', 'ПОДОГРЕВ СИДЕНЬЯ', '#e9b88a', '#405157', sx - 1.66, 1.45, sz - .99, .83, .41);
@@ -611,21 +650,41 @@ function createWorld(scene) {
     sign('Т', '07', '#ebedda', '#387184', sx - 2.88, 2.93, sz + .25, .55, .65);
     const fixtureView = (0, fixtures_view_js_1.createFixtures)(district);
     for (const [x, z] of world_layout_js_1.streetBins) {
-        b.cyl(x, .57, z, .66, 1.15, '#667a7b');
+        b.cyl(x,.573,z,.631,1.053,'#566b6e');
+        for(let i=0;i<12;i++) {
+            const a=Math.PI*i/6;
+            b.box(x+.311*Math.sin(a),.57,z+.311*Math.cos(a),.062,.813,.041,i%3===0?'#788988':'#687c7b',a);
+        }
+        for (const y of [.073,.158,1.016,1.10]) b.cyl(x,y,z,.701,.061,'#394951');
+        b.cyl(x,1.223,z,.561,.012,'#212d36');
+        b.cyl(x,1.227,z,.49,.013,'#151c25');
         b.cyl(x, 1.17, z, .74, .10, '#869a95');
-        b.box(x, .74, z + .32, .32, .18, .05, '#3e535c');
+        b.piece('casing',x,.74,z+.33,.301,.19,.058,'#3e535c');
+        b.box(x,.74,z+.36,.191,.047,.018,'#adbbaf');
     }
     for (const c of world_layout_js_1.crates)
         crate(c.x, c.z, c.size, c.color, c.base);
     for (const [x, z] of world_layout_js_1.streetTrees) {
         const h = 3.4 + rnd() * 1.4;
-        b.beam(x, .04, z, x + .1, h, z - .15, .20, '#666d72');
+        b.beam(x,.019,z,x+.048,h*.58,z-.064,.234,'#544e48');
+        b.beam(x+.044,h*.56,z-.061,x+.1,h,z-.15,.153,'#665e57');
+        for(let j=0;j<5;j++) {
+            const a=j*1.256+x*.313;
+            b.beam(x,.352,z,x+.301*Math.cos(a),.041,z+.293*Math.sin(a),.103,'#514c46');
+        }
         for (let i = 0; i < 9; i++) {
             const a = rnd() * Math.PI * 2, baseY = h * (.43 + rnd() * .41), l = .65 + rnd() * 1.0;
             const tx = x + Math.sin(a) * l, tz = z + Math.cos(a) * l, ty = baseY + .68 + rnd() * .98;
-            b.beam(x + .07, baseY, z, tx, ty, tz, .082, '#6d7478');
-            b.beam(tx, ty, tz, tx + .22 + Math.sin(a + .4) * .45, ty + .61, tz + Math.cos(a + .4) * .4, .049, '#949ea1');
-            b.beam(tx, ty, tz, tx + Math.sin(a - .6) * .40, ty + .37, tz + Math.cos(a - .6) * .43, .043, '#929b9f');
+            const mx=x+.46*(tx-x)+.099*Math.cos(a), mz=z+.45*(tz-z)-.077*Math.sin(a), my=baseY+(ty-baseY)*.63;
+            b.beam(x+.072,baseY,z-.11,mx,my,mz,.104,'#5f5852');
+            b.beam(mx,my,mz,tx,ty,tz,.072,'#716b62');
+            if (i%2) {
+                const u=mx+.53*Math.sin(a-1), v=mz+.47*Math.cos(a-1);
+                b.beam(mx,my,mz,u,ty+.24,v,.051,'#726961');
+                b.beam(u,ty+.24,v,u-.18,ty+.553,v+.121,.026,'#867c72');
+            }
+            b.beam(tx, ty, tz, tx + .22 + Math.sin(a + .4) * .45, ty + .61, tz + Math.cos(a + .4) * .4, .043, '#857e75');
+            b.beam(tx, ty, tz, tx + Math.sin(a - .6) * .40, ty + .37, tz + Math.cos(a - .6) * .43, .037, '#766f68');
         }
     }
     for (const { x, z } of world_layout_js_1.utilityMasts) {
@@ -643,6 +702,11 @@ function createWorld(scene) {
         const z = side === 2 ? world_layout_js_1.bounds.minZ - 21 - rnd() * 31 : side === 3 ? world_layout_js_1.bounds.maxZ + 21 + rnd() * 32 : world_layout_js_1.bounds.minZ + rnd() * (world_layout_js_1.bounds.maxZ - world_layout_js_1.bounds.minZ);
         const w = 8 + rnd() * 13, d = 8 + rnd() * 15, h = 9 + rnd() * 26;
         far.box(x, h / 2, z, w, h, d, ['#81909c', '#7e8997', '#8a929a', '#8c909b'][n % 4]);
+        if(n%3!==1) {
+            far.box(x+w*.14,h+.76,z,w*.34,1.48,d*.35,'#727f88');
+            far.cyl(x-w*.23,h+1.68,z+.7,.22,3.52,'#5e6974');
+            far.lamp(x-w*.23,h+3.47,z+.7,.23,.21,.23,'#ee8874');
+        }
         far.box(x, h + .13, z, w + .42, .28, d + .42, '#adb7c0');
         const rows = Math.max(3, Math.round(h / 3.6));
         for (const [px, pz, ww, angle] of [[x + w / 2 + .018, z, d, Math.PI / 2], [x - w / 2 - .018, z, d, -Math.PI / 2], [x, z + d / 2 + .018, w, 0], [x, z - d / 2 - .018, w, Math.PI]]) {
@@ -654,6 +718,7 @@ function createWorld(scene) {
         far.cyl(x, h - 5, z, 3.09, 3.5, '#bdc0b9');
         far.lamp(x, h + .25, z, .31, .31, .31, '#e98375');
     }
+    const atmosphere = require('./city-atmosphere.js').createCityAtmosphere(district,occupied,b);
     const devices = (0, world_street_js_1.createStreetDevices)(district, b), tram = (0, world_tram_js_1.addTram)(district, b);
     b.flush();
     far.flush();
@@ -668,11 +733,17 @@ function createWorld(scene) {
         };
     }
     labels.flush();
+    const seasons = require('./season-view.js').seasonView(district,ground);
+    const streets = require('./streetscape-view.js').addStreetscape(scene);
+    let season='winter';
     let regionalDaylight = 1;
     let stallholder, previousMarketTime;
     const cornerStall = world_layout_js_1.buildings.booth3;
-    return { setTramCabin: tram.setCabin, setHouseDoor(open) { accessibleDoor.update(open); spill(open); }, cull(camera, quality) { visibility.update(camera); cullRegion(camera, quality, regionalDaylight); cullStreetDetail(camera); }, isBlocked: world_layout_js_1.isBlocked, groundHeight: world_layout_js_1.groundHeight, surfaceAt: world_layout_js_1.surfaceAt, signalGreen: world_layout_js_1.signalGreen, districtAt: world_layout_js_1.districtAt, obstacles: world_layout_js_1.obstacles, bounds: world_layout_js_1.bounds, getTramPosition: tram.getPosition, getStreetState: devices.state, getFixtureState: fixtureView.state,
-        update(t, tramTime, subject, broken = fixtures_js_1.intact, power = 'normal', daylight = 0, calendar = districtCalendarMinutes(t), wet = .65) {
+    return { setTramCabin: tram.setCabin, setHouseDoor(open) { accessibleDoor.update(open); spill(open); }, cull(camera, quality) { visibility.update(camera); cullRegion(camera, quality, regionalDaylight); cullStreetDetail(camera); streets(camera,quality,season,regionalDaylight); }, isBlocked: world_layout_js_1.isBlocked, groundHeight: world_layout_js_1.groundHeight, surfaceAt: world_layout_js_1.surfaceAt, signalGreen: world_layout_js_1.signalGreen, districtAt: world_layout_js_1.districtAt, obstacles: world_layout_js_1.obstacles, bounds: world_layout_js_1.bounds, getTramPosition: tram.getPosition, getStreetState: devices.state, getFixtureState: fixtureView.state,
+        update(t, tramTime, subject, broken = fixtures_js_1.intact, power = 'normal', daylight = 0, calendar = districtCalendarMinutes(t), wet = .65, conditions, tier, development=0) {
+            season=conditions?.season;
+            seasons(t,conditions,development,tier);
+            atmosphere(t,subject??{x:0,z:0},daylight,conditions,tier);
             regionalDaylight = daylight;
             dawnTint.value = Math.max(0,1-Math.abs(calendar%1440/60-7.35)/1.3);
             const rail = tram.update(tramTime);
@@ -702,7 +773,7 @@ function createWorld(scene) {
             windowLayer.visible = dusk > .012;
             if (windowLayer.visible)
                 for (const pane of windowLayer.children)
-                    pane.material.opacity = dusk * .94;
+                    pane.material.opacity = dusk * (.91+.07*Math.sin(t*.19+pane.id));
             return devices.update(t, tramTime, rail.phase, subject);
         }
     };

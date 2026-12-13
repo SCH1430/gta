@@ -51,7 +51,7 @@ function roadIceAt(x, z, weather) {
     }
     return strongest;
 }
-function weatherAt(elapsed, clock, roadTreatments = 0) {
+function weatherAt(elapsed, clock, roadTreatments = 0, season = 'winter') {
     const seconds = Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0;
     let time = seconds % weatherCycle;
     let index = 0;
@@ -61,28 +61,34 @@ function weatherAt(elapsed, clock, roadTreatments = 0) {
     }
     const current = cycle[index], next = cycle[(index + 1) % cycle.length];
     const t = smooth(1 - (current.seconds - time) / blendSeconds);
-    const minutes = Number.isFinite(clock) ? clock : (0, city_clock_js_1.districtMinutes)(seconds), daylight = daylightAt(minutes);
+    const minutes = Number.isFinite(clock) ? clock : (0, city_clock_js_1.districtMinutes)(seconds), warm=season==='spring'||season==='summer'||season==='autumn';
+    const rise=season==='summer'?4.1:season==='spring'?5.6:6.25;
+    const dusk=season==='summer'?21.4:season==='spring'?19.8:18.35;
+    const daylight=warm?smooth((minutes%1440/60-rise)/1.1)*(1-smooth((minutes%1440/60-dusk+1.45)/1.45)):daylightAt(minutes);
     const hour = ((minutes % 1440 + 1440) % 1440) / 60;
     // Cloud cover limits daytime warming while the front is depositing snow.
-    const temperature = lerp(current.temp, next.temp, t) + daylight * lerp(current.dayRise, next.dayRise, t);
+    const bonus=season==='summer'?20.5:season==='spring'?10.5:season==='autumn'?8:0;
+    const temperature = bonus + lerp(current.temp, next.temp, t) + daylight * lerp(current.dayRise, next.dayRise, t);
     const flurry = current.flurry ? current.flurry * smooth((time - 6) / 20) *
         (1 - smooth((time - current.seconds * .57) / 18)) : 0;
     const incomingSnow = lerp(current.snow + flurry, next.snow, t), incomingRain = lerp(current.rain, next.rain, t);
-    const melting = smooth((temperature - .45) / 2.2), freezing = smooth((-temperature - .8) / 2.5);
+    const melting = warm ? 1 : smooth((temperature - .45) / 2.2), freezing = smooth((-temperature - .8) / 2.5);
     const snow = incomingSnow * (1 - melting) + incomingRain * freezing;
-    const rain = incomingRain * (1 - freezing) + incomingSnow * melting;
+    const rain = (incomingRain * (1 - freezing) + incomingSnow * melting)*(season==='summer'?.63:1);
     const wetSnow = snow > 0 ? smooth((temperature + 1.7) / 3.1) : 0;
     const runoff = lerp(current.runoff, next.runoff, t);
     const roadIce = smooth(-temperature / 4.5) * runoff;
     const clearedRoad = smooth((hour - 5.05) / 1.67) * (1 - smooth((hour - 15.4) / 2.62));
     const wind = lerp(current.wind, next.wind, t), direction = .78 + .46 * Math.sin(seconds * .0032);
     const gust = (.63 + .25 * Math.sin(seconds * .71) + .12 * Math.sin(seconds * 1.42)) * wind;
-    return { id: t < .5 ? current.id : next.id, daylight, wind,
+    const type=t < .5 ? current.id : next.id;
+    return { season:warm?season:'winter', id: warm && type==='snow'?'drizzle':type, daylight, wind,
         snow, rain, wetSnow,
-        mist: lerp(current.mist, next.mist, t) + flurry * .44 * (1 - melting), wet: lerp(current.wet, next.wet, t),
+        mist: lerp(current.mist, next.mist, t) + flurry * .44 * (1 - melting), wet: warm?Math.min(1, rain*.92+(season==='summer'?.04:season==='autumn'?.33:.24)):lerp(current.wet, next.wet, t),
         gustX: Math.cos(direction) * gust, gustZ: Math.sin(direction) * gust, temperature, roadIce, clearedRoad, roadTreatments };
 }
 function footstepSurface(surface, x, z, weather) {
+    if(surface==='snow'&&weather.season&&weather.season!=='winter')return weather.wet>.55?'wet':'concrete';
     if (surface === 'snow' && z >= world_expansion_layout_js_1.canal.north + 2 && z <= world_expansion_layout_js_1.canal.south - 2 && Number.isFinite(x))
         return 'ice';
     if (surface === 'snow' && weather.temperature > .5 && weather.wet > .5)

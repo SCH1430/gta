@@ -33,7 +33,7 @@ function makeShadowTexture() {
 function createShadows(max) {
     const g = new THREE.PlaneGeometry(1, 1);
     g.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshBasicMaterial({ map: makeShadowTexture(), color: 0x111924, opacity: .52,
+    const mat = new THREE.MeshBasicMaterial({ map: makeShadowTexture(), color: 0x111924, opacity: .66,
         transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -2 });
     const mesh = new THREE.InstancedMesh(g, mat, max);
     mesh.count = 0;
@@ -109,7 +109,7 @@ function streetHalos(scene, snowLamps) {
         const evening = THREE.MathUtils.smoothstep(1 - daylight, .12, .84);
         snowLamps.length = 0;
         m.opacity = (.08 + evening * .47) * (.30 + .70 * moisture);
-        mist.material.opacity = evening * moisture * .65;
+        mist.material.opacity = evening * (.23 + moisture * .68);
         let nearest, rangeSq = 48 * 48;
         for (const p of crossings) {
             const { x, z } = p.grid.crosswalk;
@@ -176,7 +176,7 @@ function rainMap() {
     map.needsUpdate = true;
     return map;
 }
-function winterSky(texture) {
+function skyBackdrop(texture,warm=false) {
     const { image } = texture;
     const canvas = document.createElement('canvas');
     canvas.width = Math.min(image.width, 1024);
@@ -190,23 +190,44 @@ function winterSky(texture) {
     grade.addColorStop(.49, '#e6d5d1');
     grade.addColorStop(.62, '#9fb6c2');
     grade.addColorStop(1, '#708896');
-    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalCompositeOperation = warm?'screen':'multiply';
+    if(warm){
+        grade.addColorStop(.26,'#3f76ae');
+        grade.addColorStop(.45,'#96b9db');
+        grade.addColorStop(.58,'#b9d1df');
+    }
     ctx.fillStyle = grade;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if(!warm) {
+        const haze=ctx.createLinearGradient(0,0,0,canvas.height);
+        haze.addColorStop(0,'#38598600');
+        haze.addColorStop(.35,'#6289ae66');
+        haze.addColorStop(.45,'#b2becbbb');
+        haze.addColorStop(.50,'#e5b6a8d9');
+        haze.addColorStop(.56,'#b9bbc6');
+        ctx.globalCompositeOperation='source-over';
+        ctx.fillStyle=haze;ctx.fillRect(0,0,canvas.width,canvas.height);
+    }
     const backdrop = new THREE.CanvasTexture(canvas);
-    backdrop.name = 'Канальск · зимнее небо';
+    backdrop.name = warm?'Канальск · светлое небо':'Канальск · зимнее небо';
     backdrop.mapping = THREE.EquirectangularReflectionMapping;
     backdrop.colorSpace = THREE.SRGBColorSpace;
     return backdrop;
 }
+exports.configureShadows = function(renderer) {
+    if(!renderer.shadowMap)return;
+    renderer.shadowMap.enabled=true;
+    renderer.shadowMap.type=THREE.PCFShadowMap;
+};
 function createAtmosphere(scene) {
     scene.background = new THREE.Color(0x6e879c);
     const fog = new THREE.Fog(0x597388, 55, 244);
     scene.fog = fog;
+    let coldBackdrop,warmBackdrop;
     new THREE.TextureLoader().load((0, local_assets_js_1.assetUrl)('sky/november.webp'), t => {
         t.mapping = THREE.EquirectangularReflectionMapping;
         t.colorSpace = THREE.SRGBColorSpace;
-        scene.background = winterSky(t);
+        scene.background = coldBackdrop = skyBackdrop(t);
         scene.environment = t;
         scene.environmentIntensity = .73;
     });
@@ -214,7 +235,14 @@ function createAtmosphere(scene) {
     scene.add(skyLight);
     const key = new THREE.DirectionalLight(0xe0e8ff, 1.47);
     key.position.set(64, 39, -28);
-    scene.add(key);
+    scene.add(key,key.target);
+    key.shadow.mapSize.set(1536,1536);
+    Object.assign(key.shadow.camera,{left:-31,right:31,top:31,bottom:-31,near:1,far:151});
+    key.shadow.camera.updateProjectionMatrix();
+    key.shadow.normalBias=.027;
+    key.shadow.bias=-.00016;
+    key.shadow.radius=2.35;
+    key.shadow.intensity=.84;
     const rim = new THREE.DirectionalLight(0xffc18f, .76);
     rim.position.set(-55, 18, 64);
     scene.add(rim);
@@ -225,7 +253,7 @@ function createAtmosphere(scene) {
     const updateHalos = streetHalos(scene, snowLamps);
     const updateSnow = require("./airborne-snow.js").createSnowfall(scene, (0, winter_light_js_1.winterBudget)(2).flakes);
     const updateRoadLights = (0, road_light_js_1.createRoadLights)(scene);
-    const shadows = createShadows(80);
+    const shadows = createShadows(144);
     scene.add(shadows);
     const pose = new THREE.Object3D();
     function stamp(batch, x, z, yaw, w, d) {
@@ -254,32 +282,41 @@ function createAtmosphere(scene) {
     drops.visible = false;
     scene.add(drops);
     const nightFog = new THREE.Color(0x40596f), dayFog = new THREE.Color(0xbacbd2), rainFog = new THREE.Color(0x8797a5);
-    const coldSky = new THREE.Color(0xd2e5ff), dawnSky = new THREE.Color(0xf9d5ba);
+    const coldSky = new THREE.Color(0xffedcf), dawnSky = new THREE.Color(0xffb077);
     const dawnFog = new THREE.Color(0xd3bbb6), duskFog = new THREE.Color(0x8b95ae);
     const { marketOpen } = require('./market-hours.js');
     return function update(dt, hero, driven, cars, people, elapsed, camera, broken = fixtures_js_1.intact, quality = 2, isPatrolActive, options = {}) {
         const conditions = options.weather ?? (0, weather_js_1.weatherAt)(elapsed);
         const tier = (0, weather_js_1.effectsQuality)(quality, (options.wanted ?? 0) > 0, !!options.fast);
         const limits = (0, winter_light_js_1.winterBudget)(tier);
-        const daylight = Number.isFinite(options.clock) ? (0, weather_js_1.daylightAt)(options.clock) : conditions.daylight;
+        const daylight = conditions.season && conditions.season!=='winter' ? conditions.daylight : Number.isFinite(options.clock) ? (0, weather_js_1.daylightAt)(options.clock) : conditions.daylight;
+        const summerLight=conditions.season && conditions.season!=='winter';
+        if(coldBackdrop) {
+            if(summerLight&&!warmBackdrop)warmBackdrop=skyBackdrop(scene.environment,true);
+            scene.background=summerLight?warmBackdrop:coldBackdrop;
+        }
         const phase = options.blackout ?? 'normal';
         const shade = (0, blackout_js_1.blackoutField)(phase, hero.x, hero.z);
         const roadFocus = driven ? THREE.MathUtils.clamp((Math.abs(hero.speed) - 3) / 12, 0, 1) : 0;
         fog.color.copy(nightFog).lerp(dayFog, daylight * .92).lerp(rainFog, conditions.rain * .33);
         const calendar = options.clock ?? (1065 + elapsed / 2);
         const hour = (calendar % 1440) / 60;
-        const dawn = Math.max(0, 1 - Math.abs(hour - 7.35) / 1.3);
-        const dusk = Math.max(0, 1 - Math.abs(hour - 17.65) / 1.45);
+        const dawn = Math.max(0, 1 - Math.abs(hour - ({spring:6.1,summer:4.65,autumn:6.8}[conditions.season]??7.35)) / 1.3);
+        const dusk = Math.max(0, 1 - Math.abs(hour - ({spring:19.1,summer:20.7,autumn:17.6}[conditions.season]??17.65)) / 1.45);
         fog.color.lerp(dawnFog, dawn * .56).lerp(duskFog, dusk * .57);
-        key.color.copy(coldSky).lerp(dawnSky, dawn);
-        key.position.set(64 + 17 * dawn, 39 - 24 * dawn, -28);
+        const lowSun=Math.max(dawn,dusk*.88);
+        key.color.copy(coldSky).lerp(dawnSky,lowSun);
+        key.castShadow=quality>0;
+        const sx=Math.round(hero.x/4)*4,sz=Math.round(hero.z/4)*4;
+        key.target.position.set(sx,0,sz);
+        key.position.set(sx+58+12*lowSun,54-24*lowSun,sz-32);
         const canalAir = 1 - THREE.MathUtils.smoothstep(Math.abs(hero.z - 74), 12, 91);
         fog.near = 70 - 14 * canalAir - 29 * conditions.mist + roadFocus * (10 - 3 * conditions.mist);
-        fog.far = Math.max(141 + 22 * roadFocus, 266 - 22 * canalAir - 142 * conditions.mist);
+        fog.far = Math.max(141 + 22 * roadFocus, (tier>1?294:266) - 22 * canalAir - 142 * conditions.mist);
         skyLight.intensity = (1.13 + daylight * .65 - conditions.rain * .24) * (1 - .21 * shade);
-        key.intensity = (1.39 + daylight * .8 - conditions.rain * .38) * (1 - .27 * shade);
-        rim.intensity = (.89 - .37 * daylight) * (1 - .55 * shade);
-        scene.backgroundIntensity = (.85 + daylight * .36 - conditions.rain * .12) * (1 - .12 * shade);
+        key.intensity = (1.66 + daylight * 1.27 - conditions.rain * .68) * (1 - .27 * shade);
+        rim.intensity = (.94 - .47 * daylight) * (1 - .55 * shade);
+        scene.backgroundIntensity = (summerLight ? .14 + daylight * .94 - conditions.rain * .10 : .85 + daylight * .36 - conditions.rain * .12) * (1 - .12 * shade);
         scene.environmentIntensity = (.62 + daylight * .26) * (1 - .17 * shade);
         scene.userData.localExposure = 1 - .29 * shade;
         const dropCount = Math.ceil(Math.min(119, limits.flakes * 1.16) * conditions.rain);
@@ -300,7 +337,7 @@ function createAtmosphere(scene) {
         }
         for (const p of people)
             if (!p.onboard && (p.x - camera.position.x) ** 2 + (p.z - camera.position.z) ** 2 < 110 ** 2)
-                { stamp(shadows, p.x, p.z, p.yaw, .89, 1.16); castDawnShadow(p); }
+                { stamp(shadows, p.x, p.z, p.yaw, 1.02, 1.32); castDawnShadow(p); }
         for (const c of cars) {
             if ((c.x - camera.position.x) ** 2 + (c.z - camera.position.z) ** 2 > 145 ** 2)
                 continue;

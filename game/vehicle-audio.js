@@ -17,6 +17,7 @@ const motors = {
     taxi: { wave: [1, .43, .19, .14, .057], engine: .92, detail: .22, isolation: .63, body: 84, trim: .39 },
     wagon: { wave: [1, .36, .19, .13, .058], engine: 1.02, detail: .24, isolation: .75, body: 87, trim: .53 },
     towtruck: { wave: [1, .075, .20, .036, .054], engine: .77, detail: .52, isolation: .87, body: 92, trim: .49, electric: true },
+    motorcycle:{wave:[1,.51,.29,.21,.075,.052],engine:.84,detail:.51,isolation:1,body:99,trim:.19,pitch:1.23},
     utility: { wave: [1, .67, .46, .12, .21, .072], engine: 1.15, detail: .21, isolation: .95, body: 61, trim: .60 }
 };
 function vehicleWave(kind) { return motors[kind].wave; }
@@ -29,14 +30,15 @@ function vehicleAudioFrame(road, speed) {
     const ragged = clamp(turn * .42 + (road?.slip ?? 0) * .34 + shock);
     const charge = pedal * (.58 + .42 * load);
     const electricPull = tone.electric ? clamp(velocity / 17 + pedal * .52) : 0;
-    const pitch = tone.electric ? 121 + electricPull * 155 + 19 * charge : frame.fundamental * (tone.pitch ?? 1);
+    const wear = clamp(road?.engineWear ?? 0);
+    const pitch = tone.electric ? 121 + electricPull * 155 + 19 * charge : frame.fundamental * (tone.pitch ?? 1) * (1 - .055 * wear);
     const detail = tone.electric ? 389 + electricPull * 480 + 370 * charge + (1 - pedal) * clamp(velocity / 18) * 116 :
         frame.harmonic * (tone.pitch ?? 1) * (1 + (damage * .018 + load * .019) * pedal);
     const loaded = road?.cargo !== undefined && road.cargo !== 'empty';
     const cargo = loaded ? clamp(load * 3.0 + .20) : 0;
     return { ...frame, pitch, detail, body: tone.body + frame.fundamental * .25,
         engineLevel: frame.gain * tone.engine * scale,
-        detailLevel: tone.detail * (tone.electric ? .35 + pedal * .54 + motion * .10 : .63 + pedal * .39),
+        detailLevel: tone.detail * (tone.electric ? .35 + pedal * .54 + motion * .10 : .63 + pedal * .39 + wear * .72),
         bodyLevel: (tone.electric ? .13 : .24) * (.24 + load * .48 + frame.seal * .28),
         engineFilter: tone.electric ? frame.cutoff + 390 + 480 * charge : frame.cutoff,
         trimLevel: tone.trim * motion * (.034 + ragged * .115), cargoLevel: cargo * motion * (.060 + ragged * .38),
@@ -163,7 +165,8 @@ function createVehicleAudio(ctx, destination) {
             engine.gain.setTargetAtTime(drive * duck, at, .092);
             harmonics.gain.setTargetAtTime(road ? drive * frame.detailLevel * duck : 0, at, .11);
             body.gain.setTargetAtTime(road ? drive * frame.bodyLevel * duck : 0, at, .11);
-            motor.frequency.setTargetAtTime(train ? 62 + speed * 2 : frame.pitch, at, .10);
+            const flutter = (road?.engineWear ?? 0) * (.024*Math.sin(at*23) + .035*Math.sin(at*11));
+            motor.frequency.setTargetAtTime(train ? 62 + speed * 2 : frame.pitch * (1+flutter), at, .10);
             detail.frequency.setTargetAtTime(frame.detail, at, .115);
             shell.frequency.setTargetAtTime(frame.body, at, .12);
             filter.frequency.setTargetAtTime(frame.engineFilter, at, .155);

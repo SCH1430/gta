@@ -124,7 +124,7 @@ class ReplayRecorder {
         const fences = source.props?.filter(p => p.kind === 'picket' && (p.fence || p.broken)).map(p => ({
             id: p.id, x: round(p.x), z: round(p.z), broken: p.broken, fence: fenceDamage(p)
         }));
-        this.frames.push({ time: sampleTime, clock: clock % 1440, calendar: clock, tram: round(tram), wanted, power: power === 'normal' ? undefined : power, freight, roadTreatments: roadTreatments || undefined, hero: pose(hero), driven, transfer, cars, people, fences });
+        this.frames.push({ time: sampleTime, season:source.season, development:source.development, clock: clock % 1440, calendar: clock, tram: round(tram), wanted, power: power === 'normal' ? undefined : power, freight, roadTreatments: roadTreatments || undefined, hero: pose(hero), driven, transfer, cars, people, fences });
         let first = 0;
         while (this.frames[first].time < time - span)
             first++;

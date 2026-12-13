@@ -11,6 +11,7 @@ exports.ring = new T.TorusGeometry(1, .115, 5, 14);
 exports.solid = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
 exports.lit = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, toneMapped: false });
 exports.glass = new T.MeshStandardMaterial({ color: 0x7d9ea5, metalness: .19, roughness: .16, envMapIntensity: .95, transparent: true, opacity: .39, depthWrite: false, side: T.DoubleSide });
+const { roundedBlock, blendFacets } = require('./model-surfaces.js');
 const colors = new Map();
 function colorFor(s) {
     let c = colors.get(s);
@@ -45,6 +46,10 @@ class Batch {
         }
     }
     box(x, y, z, w, h, d, c, rot = [0, 0, 0]) { this.add(exports.box, [x, y, z], [w, h, d], c, rot); }
+    rounded(x, y, z, w, h, d, radius, c, rot = [0,0,0]) {
+        this.add(roundedBlock(w,h,d,radius,5), [x,y,z], [1,1,1], c, rot);
+    }
+    smooth(degrees) { return blendFacets(this,degrees); }
     ball(x, y, z, w, h, d, c, rot = [0, 0, 0]) { this.add(exports.oval, [x, y, z], [w, h, d], c, rot); }
     rod(a, b, r, c, square = false) {
         const delta = new T.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);

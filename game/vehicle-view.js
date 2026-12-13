@@ -11,7 +11,7 @@ const static_box_index_js_1 = require("./static-box-index.js");
 function applyCockpitCamera(camera, c, yaw, rear = false, lookPitch = 0) {
     const cabin = (0, vehicle_cabin_js_1.carCabin)(c.kind), s = vehicle_cabin_js_1.specs[c.kind], co = Math.cos(c.yaw), si = Math.sin(c.yaw);
     const x = (require('./culture-paths.js').passengerListen.has(c) ? 1 : -1) * cabin.seatX;
-    const z = cabin.seatZ + .027, offset = Math.atan2(Math.sin(yaw - c.yaw), Math.cos(yaw - c.yaw));
+    const z = c.kind==='motorcycle' ? -.124 : cabin.seatZ + .027, offset = Math.atan2(Math.sin(yaw - c.yaw), Math.cos(yaw - c.yaw));
     camera.position.set(c.x + x * co + z * si, c.y + Math.min(s.roof - .12, cabin.seatY + .78), c.z - x * si + z * co);
     camera.rotation.order = 'YXZ';
     const pitch = Math.max(-.17, Math.min(.72, lookPitch));
@@ -166,7 +166,7 @@ function createCabinGlass(canvas) {
         return { x, y, r: .58 + ((i * 37) % 11) * .13, phases: wiperPivots.map(pivot => wiperPhase(x, y, pivot)).filter(phase => phase !== null) };
     });
     return { hide() { layer.style.display = 'none'; visibleCar = null; }, update(sim, dt, weather, windshieldHidden) {
-            const c = sim.activeCar(), visible = !!c && sim.motorPool.cockpit && !sim.transition;
+            const c = sim.activeCar(), visible = !!c && c.kind!=='motorcycle' && sim.motorPool.cockpit && !sim.transition;
             layer.style.display = visible ? 'block' : 'none';
             if (!visible) {
                 visibleCar = null;
@@ -204,6 +204,11 @@ function createCabinGlass(canvas) {
                 clear.addColorStop(1, 'rgba(184,204,209,' + mist * .77 + ')');
                 g.fillStyle = clear;
                 g.fillRect(0, 0, glassWidth, glassHeight);
+                g.fillStyle='rgba(220,233,239,'+mist*.21+')';
+                for (let n=0;n<64;n++) {
+                    const x=(n%2===0 ? 0 : glassWidth)+(n%2===0 ? 1:-1)*((n*19)%84);
+                    g.fillRect(x, (n*83+sim.elapsed*(.4+n%4))%glassHeight, 1, 2+n%8);
+                }
             }
             const time = sim.elapsed, regain = 3.1 - (weather?.rain ?? 0) * 1.45;
             let sweep = wiped.get(c);

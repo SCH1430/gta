@@ -347,6 +347,9 @@ function animatePerson(role, variant, rig) {
         fabricYaw = T.MathUtils.damp(fabricYaw, windup, 7, dt);
         bagPitch = T.MathUtils.damp(bagPitch, clamp(-gait.acceleration * .010 - breath * .012 * move, -.112, .112) * free, 5, dt);
         bagRoll = T.MathUtils.damp(bagRoll, clamp(windup - fabricYaw * .40, -.14, .14), 6, dt);
+        const riding=pose.doorCabinKind==='motorcycle' ? seat : 0;
+        rig.hem.position.y=.008+.032*riding;
+        rig.hem.scale.set(1+.082*riding,1-.275*riding,1);
         rig.hem.rotation.set(hemSpring + wave * .023 * move, fabricYaw, clamp(-bank * .6, -.16, .16));
         if (rig.strap) {
             rig.strap.rotation.x = beltSpring;
@@ -489,14 +492,20 @@ function animatePerson(role, variant, rig) {
             const seatedThigh = driving?.thigh ?? seatedLegs?.thigh ?? (1.87 - i * .018);
             const seatedShin = driving?.shins[i] ?? seatedLegs?.shin;
             const seatedKnee = seatedShin === undefined ? -1.075 + i * .014 : seatedShin - seatedThigh;
+            hips[i].rotation.order = pose.doorCabinKind==='motorcycle' ? 'XYZ' : 'ZXY';
             hips[i].rotation.x = mix(mix(hx, 1.02 * bentKnee + .18 * rise, fall), seatedThigh, legSeat);
-            hips[i].rotation.z = mix(mix(Math.atan2(lateral, yDown), side * .29 + fallSide * .23, fall), side * (driving ? .065 : .083), legSeat);
+            hips[i].rotation.z = mix(mix(Math.atan2(lateral, yDown), side * .29 + fallSide * .23, fall), side * (pose.doorCabinKind==='motorcycle' ? .416 : driving ? .065 : .083), legSeat);
+            if (pose.mountSwing && side!==pose.doorSide) {
+                hips[i].rotation.z+=side*1.19*pose.mountSwing;
+                hips[i].rotation.x-=.5*pose.mountSwing;
+            }
             knees[i].rotation.x = mix(mix(kx, -1.39 * bentKnee - .12 * rise, fall), seatedKnee, legSeat);
             restQ.copy(pelvis.quaternion).multiply(hips[i].quaternion).multiply(knees[i].quaternion).invert();
             ankles[i].quaternion.copy(restQ).multiply(bootRotation[i]);
             (0, locomotion_poses_js_1.armPose)(gait.phase + i * .5, run, arm);
             const relaxed = (i === 0 ? -.072 : .043) + breath * .014;
-            const shoulderDrive = arm.swing * swingWeight * forward * (1 - gait.pivotAmount);
+            const pendulum=arm.swing*(1+.04*Math.sin(variant*1.8+side))+.028*Math.sin(clock*3.1+side)*swingWeight;
+            const shoulderDrive = pendulum * swingWeight * forward * (1 - gait.pivotAmount);
             shoulders[i].position.copy(shoulderRest[i]);
             if(pose.lateShift) shoulders[i].position.y-=.014*(1-run);
             shoulders[i].position.z -= shoulderDrive * (.014 + .012 * run);
@@ -504,9 +513,9 @@ function animatePerson(role, variant, rig) {
             shoulders[i].position.x -= side * shoulderDrive * .008;
             const driveArm = side !== gait.leadingSide;
             const jumpSwing = (driveArm ? 1.03 : -.49) * (1 - .69 * landingReach);
-            shoulders[i].rotation.set(mix(relaxed, arm.swing * forward, swingWeight * (1 - gait.pivotAmount)) + side * gait.turn * .019 * gait.pivotAmount * free + jump * jumpSwing - gait.landing * .18 * free, side * (.028 + (.078 + .07 * arm.swing) * run * swingWeight), side * ((i === 0 ? .103 : .065) + (.060 + .06 * Math.max(0, -arm.swing)) * run * swingWeight + jump * (.15 + .23 * landingReach) + gait.landing * .085 * free) -
+            shoulders[i].rotation.set(mix(relaxed, pendulum * forward, swingWeight * (1 - gait.pivotAmount)) + side * gait.turn * .019 * gait.pivotAmount * free + jump * jumpSwing - gait.landing * .18 * free, side * (.028 + (.078 + .07 * arm.swing) * run * swingWeight), side * ((i === 0 ? .103 : .065) + (.060 + .06 * Math.max(0, -arm.swing)) * run * swingWeight + jump * (.15 + .23 * landingReach) + gait.landing * .085 * free) -
                 gait.sideSpeed * .016 * swingWeight);
-            elbows[i].rotation.set(mix(i === 0 ? .19 : .15, arm.elbow, swingWeight) + jump * (driveArm ? .66 : .36) * (1 - .52 * landingReach), 0, -side * .048);
+            elbows[i].rotation.set(mix(i === 0 ? .19 : .15, arm.elbow+.035*Math.max(0,-pendulum), swingWeight) + jump * (driveArm ? .66 : .36) * (1 - .52 * landingReach), 0, -side * .048);
             if (role === 'vendor' && i === 1) {
                 target.set(0.165 + 0.028 * Math.sin(clock * 1.6), 0.26 + 0.017 * Math.sin(clock * 2.6), -0.285);
                 armTo(shoulders[i], elbows[i], target, side, 0.88 * working);
@@ -634,6 +643,13 @@ function animatePerson(role, variant, rig) {
                 target.set(side * 0.158 + (pose.steer ?? 0) * 0.035, 0.33 - side * (pose.steer ?? 0) * 0.093, -0.346);
                 if (driving) {
                     target.set(side * driving.gripX, driving.gripY, driving.gripZ);
+                    if (pose.doorCabinKind==='motorcycle') {
+                        const a=pose.barAngle??0, dx=side*driving.gripX;
+                        const z=dx*Math.sin(a)+.321*Math.cos(a)-.851, y=1.08-driving.hipY;
+                        target.set(dx*Math.cos(a)-.321*Math.sin(a),
+                            y*Math.cos(driving.backAngle)+z*Math.sin(driving.backAngle),
+                            z*Math.cos(driving.backAngle)-y*Math.sin(driving.backAngle));
+                    }
                     reachLean.subVectors(target, shoulders[i].position);
                     const extend = clamp(reachLean.length() - (.251 + forearmLength - .008), 0, .082) * seat * (pose.driverSeatWeight ?? 1);
                     shoulders[i].position.addScaledVector(reachLean.normalize(), extend);

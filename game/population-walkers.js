@@ -46,6 +46,21 @@ exports.ambientWalkways = [
     route([[44, 58.85], [44, 49], [43.75, 43], [39.24, 36.64], [38.72, 35.08], [39.3, 24], [38.4, 23.4, 4, 35.3, 22], [39.5, 18], [40.7, 9], [43, 2.2]]),
     route([[67, 48], [66, 38.4], [64.2, 36], [55.4, 36, 2.7, 55, 30], [50.5, 42.05], [47.3, 54], [45.3, 60.35]]),
 ];
+// Append routes so that the original route IDs in saved games stay valid.
+// Entrances flank the shop, and the pause is directed towards its display.
+for(const lot of world_layout_js_1.streetscape) {
+    if(lot.kind!=='shop')continue;
+    const {x,z,yaw}=lot,co=Math.cos(yaw),si=Math.sin(yaw);
+    const path=[];
+    for(const offset of [-26,-13,-3,1,4,13,26]){
+        const depth=Math.abs(offset)>4?(z===43?4.5:3.9):3.45;
+        const px=x+offset*co+depth*si,pz=z-offset*si+depth*co;
+        path.push(offset===1?[px,pz,4+lot.style,x,z]:[px,pz]);
+    }
+    const walk=route(path);
+    if(walk.points.every((point,i)=>!i||((0,collision_js_1.clearPath)(walk.points[i-1],point,.47,0,[]) &&
+        (0,world_layout_js_1.groundHeight)(point.x,point.z)===0)))exports.ambientWalkways.push(walk);
+}
 const maxWalkers = 44, walkerPrefix = 'ambient-walker-', walkerId = /^ambient-walker-(0|[1-9]\d?)$/;
 const legacyWalker = /^(?:(?:walker|local)-\d+|region-[a-z]+-walker-\d+)$/;
 const isAmbientWalker = (person) => walkerId.test(person.id);

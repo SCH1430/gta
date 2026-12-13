@@ -94,7 +94,16 @@ function headlampOptics(kind, emission, side) {
         const pupil = p(spot, 0, 1, .003);
         silver.ball(...pupil, Math.min(.062, lensW * .60), Math.min(.048, lensH * .65), .027, '#e9d5a1');
     }
-    return { reflector: named(silver, 'headlamp-reflector', metal), lens: named(glazing, 'headlamp-clear-shell', clear) };
+    for(const spot of projectors) {
+        const size=Math.min(lensH*.76,lensW*.405);
+        const point=(a,f,z)=>p(spot+size*Math.cos(a)*f/lensW,size*Math.sin(a)*f/lensH,1,z);
+        for(let i=0;i<24;i++) {
+            const a=i*Math.PI/12,b=a+Math.PI/12;
+            silver.quad(point(a,1.12,-.022),point(b,1.12,-.022),point(b,.925,-.024),point(a,.925,-.024),'#29383d',outward);
+            silver.quad(point(a,.925,-.024),point(b,.925,-.024),point(b,.835,-.027),point(a,.835,-.027),i<12?'#e4e5dc':'#8a9591',outward);
+        }
+    }
+    return { reflector: named(silver, 'headlamp-reflector', metal), lens: named(glazing.smooth(35), 'headlamp-clear-shell', clear) };
 }
 
 function chargingFlap(kind, s, skin) {

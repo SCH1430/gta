@@ -7,6 +7,7 @@ const world_textures_js_1 = require("./world-textures.js");
 const world_layout_js_1 = require("./world-layout.js");
 const tram_interior_js_1 = require("./tram-interior.js");
 const world_railway_js_1 = require("./world-railway.js");
+const { roundedBlock, groundShade } = require("./model-surfaces.js");
 function addTram(scene, b) {
     for (let m = 0; m < world_railway_js_1.trackLength - .01; m += 1.6) {
         const a = (0, world_railway_js_1.railAt)(m), c = (0, world_railway_js_1.railAt)(Math.min(world_railway_js_1.trackLength, m + 1.6)), vx = c.x - a.x, vz = c.z - a.z, ln = Math.hypot(vx, vz);
@@ -69,7 +70,7 @@ function addTram(scene, b) {
     const interior = (0, tram_interior_js_1.tramInterior)(vehicle);
     const car = new world_batch_js_1.Batches(exterior), panels = new world_batch_js_1.Panels(exterior);
     const doors = [];
-    const headlights = new THREE.InstancedMesh(new THREE.BoxGeometry(.36, .12, .06), new THREE.MeshBasicMaterial(), 4);
+    const headlights = new THREE.InstancedMesh(roundedBlock(.36, .12, .06, .029, 5), new THREE.MeshBasicMaterial(), 4);
     const transform = new THREE.Matrix4();
     for (let i = 0; i < 4; i++) {
         transform.makeTranslation(i % 2 ? .83 : -.83, 1.34, i < 2 ? 5.35 : -5.35);
@@ -88,19 +89,26 @@ function addTram(scene, b) {
             headlights.instanceColor.needsUpdate = true;
     }
     direction(false);
-    car.box(0, .74, 0, 2.28, .92, 10.4, '#244b58');
-    car.box(0, 1.3, 0, 2.40, .67, 10.55, '#cb7550');
-    car.box(0, 1.63, 0, 2.43, .17, 10.55, '#e9c797');
-    car.box(0, 2.11, 0, 2.27, 1.06, 10.1, '#243c49');
-    car.box(0, 2.8, 0, 2.41, .28, 10.35, '#bfcdc9');
-    car.box(0, 2.97, 0, 2.03, .15, 9.9, '#d9ded8');
-    car.box(0, 3.13, -1.1, 1.6, .26, 2.1, '#657784');
+    car.piece('coach', 0, .74, 0, 2.28, .92, 10.4, '#244b58');
+    car.piece('coach', 0, 1.3, 0, 2.40, .67, 10.55, '#cb7550');
+    car.piece('coach', 0, 1.63, 0, 2.43, .17, 10.55, '#e9c797');
+    car.piece('coach', 0, 2.11, 0, 2.27, 1.06, 10.1, '#243c49');
+    car.piece('coach', 0, 2.8, 0, 2.41, .28, 10.35, '#bfcdc9');
+    car.piece('coach', 0, 2.97, 0, 2.03, .15, 9.9, '#d9ded8');
+    car.piece('coach', 0, 3.13, -1.1, 1.6, .26, 2.1, '#657784');
+    exterior.add(groundShade(2.38,10.55));
+    for(let i=0;i<12;i++)
+        car.box(0,3.267,-1.94+i*.15,1.25,.034,.079,'#334451');
     for (const side of [-1, 1]) {
+        car.beam(side*.66,3.06,-2.88,side*.66,3.06,3.83,.055,'#798788');
+        car.piece('casing',side*.34,3.09,1.69,.27,.16,.64,'#3f4d54');
+        car.box(side*1.209,1.024,0,.035,.053,10.12,'#e6c49d');
+        car.box(side*1.212,2.691,0,.028,.056,10.11,'#778987');
         car.box(side * 1.17, 2.1, 0, .06, 1.05, 10.2, '#72838c');
         for (let i = 0; i < 9; i++) {
             const z = -4.44 + i * 1.12;
             const door = i === 1 || i === 7;
-            car.box(side * 1.207, door ? 1.77 : 2.15, z, .06, door ? 1.77 : .93, 1.03, door ? '#334b56' : '#223648');
+            car.piece('casing',side * 1.207, door ? 1.77 : 2.15, z, .06, door ? 1.77 : .93, 1.03, door ? '#334b56' : '#223648');
             if (door && side === 1) {
                 car.box(1.236, 1.14, z, .032, .073, .86, '#c49d67');
                 for (const sign of [-1, 1]) {
@@ -109,33 +117,60 @@ function addTram(scene, b) {
                     exterior.add(panel);
                     doors.push({ panel, z: center, sign });
                     leaf.box(1.258, 1.75, 0, .047, 1.69, .45, '#53727a');
-                    leaf.box(1.288, 2.13, 0, .022, .60, .355, '#91b3b5');
+                    leaf.piece('casing',1.283,2.13,0,.038,.69,.407,'#203844');
+                    leaf.piece('casing',1.299, 2.13, 0, .022, .60, .355, '#91b3b5');
                     leaf.box(1.29, 1.31, sign * .14, .025, .65, .035, '#c5b39a');
                     leaf.flush();
                 }
             }
             else {
-                car.box(side * 1.247, 2.16, z, .03, .66, .81, door ? '#6d989f' : (i % 3 === 0 ? '#e0bb82' : '#829da1'));
-                car.box(side * 1.269, 2.17, z, .03, .70, .038, '#566a74');
+                car.piece('casing',side*1.234,2.16,z,.062,.76,.935,'#192d3a');
+                car.piece('casing',side * 1.261, 2.16, z, .03, .66, .81, door ? '#6d989f' : (i % 3 === 0 ? '#e0bb82' : '#829da1'));
+                car.box(side*1.278,2.17,z,.025,.70,.034,'#435862');
+                car.box(side*1.279,2.357,z,.021,.034,.837,'#495d63');
+                car.box(side*1.272,1.788,z,.049,.039,.939,'#a0afac');
+                car.box(side*1.277,2.427,z,.009,.048,.755,i%3===0?'#be995f':'#65818a');
                 if (door)
                     car.box(side * 1.266, 1.29, z, .03, .9, .047, '#a79e84');
             }
         }
-        for (const z of [-3.5, -2.8, 2.8, 3.5])
-            car.piece('round', side * 1.02, .46, z, .72, .24, .72, '#303844', 0, Math.PI / 2);
+        for(const z of [-3.5,-2.8,2.8,3.5]) {
+            for(const [x,diam,depth,col] of [[1.035,.72,.24,'#303844'],[1.16,.54,.029,'#586367'],[1.18,.384,.04,'#323f49'],[1.214,.195,.06,'#87918d']])
+                car.piece('tank',side*x,.455,z,diam,depth,diam,col,0,Math.PI/2);
+        }
+        for(const end of [-1,1]) {
+            car.piece('casing',side*1.158,.58,3.15*end,.17,.135,1.49,'#434f53');
+            car.piece('casing',side*1.164,.566,1.14*end,.09,.28,1.69,'#424e52');
+            for(let i=0;i<3;i++)car.box(side*1.212,.492+.071*i,1.14*end,.02,.031,1.4,'#202f36');
+            car.beam(side*1.13,2.53,4.91*end,side*1.40,2.37,5.15*end,.039,'#394553');
+            car.piece('casing',side*1.41,2.26,5.16*end,.18,.357,.125,'#293844');
+        }
         car.box(side * 1.2, .76, 0, .08, .15, 9.8, '#89a5a4');
-        panels.place('line', () => (0, world_textures_js_1.signTexture)('ЛИНИЯ 07', 'ДЕПО · РЫНОК', '#292e29', '#dad4bf', 5.1), side * 1.274, 2.13, 0, 1.35, .31, side * Math.PI / 2);
+        panels.place('line', () => (0, world_textures_js_1.signTexture)('ЛИНИЯ 07', 'ДЕПО · РЫНОК', '#292e29', '#dad4bf', 5.1), side * 1.307, 2.13, 0, 1.35, .31, side * Math.PI / 2);
         panels.place('fleet-number', () => (0, world_textures_js_1.signTexture)('№ 407', 'КАНАЛЬСКОЕ ДЕПО', '#363e39', '#d1c6aa', 3.4),side*1.235,1.28,2.01,.76,.24,side*Math.PI/2);
-        panels.place('depot-sticker', () => (0, world_textures_js_1.signTexture)('ДЕПО 1', 'ОСМОТР ПРОЙДЕН', '#4d594b', '#bcbca2', 2),side*1.28,2.23,4.43,.29,.15,side*Math.PI/2);
+        panels.place('depot-sticker', () => (0, world_textures_js_1.signTexture)('ДЕПО 1', 'ОСМОТР ПРОЙДЕН', '#4d594b', '#bcbca2', 2),side*1.302,2.23,4.43,.29,.15,side*Math.PI/2);
     }
     for (const f of [-1, 1]) {
-        car.box(0, 2.14, f * 5.10, 2.23, .94, .11, '#1f3443');
-        car.box(0, 1.28, f * 5.27, 2.24, .54, .10, '#b65d41');
+        car.piece('casing',0,2.148,f*5.08,2.29,1.006,.176,'#213542');
+        for (const side of [-1,1]) {
+            const x=side*.539;
+            car.piece('casing',x,2.092,f*5.165,.974,.679,.073,'#61818c');
+            car.piece('casing',x,2.168,f*5.175,.93,.48,.064,'#7496a0');
+            car.beam(x+.19,1.736,f*5.22,x-.241,2.146,f*5.226,.028,'#192731');
+            car.beam(x+.128,1.962,f*5.232,x-.425,2.218,f*5.232,.025,'#25323a');
+            car.piece('panel',side*.83,1.34,f*5.32,.492,.232,.095,'#2f4148');
+            car.piece('panel',side*.83,1.34,f*5.353,.403,.166,.043,'#b4b7a9');
+            car.lamp(side*.97,1.12,f*5.325,.126,.052,.035,'#edb56e');
+            car.box(side*.87,.72,f*5.4,.145,.192,.08,'#252e37');
+        }
+        car.piece('casing',0,.501,f*5.271,.43,.256,.438,'#303940');
+        for (let i=0;i<4;i++) car.box(0,1.16+i*.083,f*5.332,.75,.036,.032,'#593e39');
+        car.piece('casing',0, 1.28, f * 5.246, 2.24, .54, .15, '#b65d41');
         car.box(0, 2.22, f * 5.18, .07, .9, .05, '#788588');
-        car.box(0, .66, f * 5.31, 1.85, .2, .16, '#4a5862');
+        car.piece('panel',0, .66, f * 5.306, 2.12, .227, .194, '#4a5862');
     }
-    panels.place('front', () => (0, world_textures_js_1.signTexture)('07  КАНАЛЬНЫЙ', '', '#ffd078', '#352e29', 5.8), 0, 2.58, 5.18, 1.55, .27, 0);
-    panels.place('back', () => (0, world_textures_js_1.signTexture)('07  КАНАЛЬНЫЙ', '', '#ffd078', '#352e29', 5.8), 0, 2.58, -5.18, 1.55, .27, Math.PI);
+    panels.place('front', () => (0, world_textures_js_1.signTexture)('07  КАНАЛЬНЫЙ', '', '#ffd078', '#352e29', 5.8), 0, 2.58, 5.211, 1.55, .27, 0);
+    panels.place('back', () => (0, world_textures_js_1.signTexture)('07  КАНАЛЬНЫЙ', '', '#ffd078', '#352e29', 5.8), 0, 2.58, -5.211, 1.55, .27, Math.PI);
     car.beam(-.34, 3.01, 1.7, -.34, 4.11, .3, .072, '#445864');
     car.beam(.34, 3.01, 1.7, .34, 4.11, .3, .072, '#445864');
     car.beam(-.34, 4.11, .3, -.34, 5.30, 1.6, .068, '#566979');

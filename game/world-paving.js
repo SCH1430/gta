@@ -187,7 +187,7 @@ function addRoadsideSnow(scene) {
 }
 function addPaving(scene) {
     addRoadsideSnow(scene);
-    const curb = new THREE.MeshBasicMaterial({ map: curbTexture() });
+    const curb = new THREE.MeshLambertMaterial({ map: curbTexture() });
     const batches = new Map();
     for (const strip of world_layout_js_1.pavedStrips) {
         const key = strip.curb ? strip.curb.axis + Math.sign(strip.curb.edge) : strip.surface;
@@ -216,7 +216,9 @@ function addPaving(scene) {
         geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
         geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
         geo.setIndex(indices);
-        const mesh = new THREE.Mesh(geo, strip.curb ? curb : new THREE.MeshBasicMaterial({ map: stripTexture(strip) }));
+        const mesh = new THREE.Mesh(geo, strip.curb ? curb : new THREE.MeshLambertMaterial({ map: stripTexture(strip) }));
+        geo.computeVertexNormals();
+        mesh.receiveShadow=true;
         mesh.name = strip.curb ? 'Тротуар и понижения' : strip.surface === 'metal' ? 'Настил рынка' : 'Пониженный бордюр у гаража';
         scene.add(mesh);
     }

@@ -13,11 +13,18 @@ const clockText = value => [Math.floor(value / 60) % 24, value % 60].map(n => St
 class ShiftJournal {
     constructor(saved) {
         this.opening = Number.isInteger(saved?.opening) ? Math.min(3, Math.max(0, saved.opening)) : 0;
+        this.clips = [];
+        if (Array.isArray(saved?.clips)) for (const item of saved.clips.slice(-24)) this.heard(item?.id,item?.text);
         this.restoreWalk = this.opening === 1 || this.opening === 2;
         this.messages = Array.isArray(saved?.messages) ? saved.messages.filter(m => m && typeof m.from === 'string' &&
             typeof m.text === 'string' && Number.isSafeInteger(m.time) && m.time >= 0)
             .slice(-40).map(m => ({ from: m.from.slice(0, 64), text: m.text.slice(0, 340), time: m.time, call: m.call === true })) : [];
         this.lastOrder = Number.isInteger(saved?.lastOrder) ? saved.lastOrder : -1;
+    }
+    heard(id,text) {
+        if (typeof id!=='string' || !/^[a-z0-9_-]{1,88}$/i.test(id) || typeof text!=='string' || !text) return;
+        this.clips=this.clips.filter(c=>c.id!==id).slice(-23);
+        this.clips.push({id,text:text.slice(0,250)});
     }
     add(from, text, time, call = false) {
         const last = this.messages.at(-1);
@@ -40,7 +47,7 @@ class ShiftJournal {
         }
         if (this.opening === 0 && Math.hypot(x - schoolOutside.x, z - schoolOutside.z) < 16) {
             this.opening = 1;
-            const text = 'Выходи на Канальную и иди к трамвайной остановке у «Спектра». Моё окно под полосатым навесом.';
+            const text = 'Выходи на Канальную и иди к трамвайной остановке у «Спектра». После 18:00 забери реле у окна «Выдача» под полосатым навесом.';
             this.add('Инна', text, time);
             return { text, route: true };
         }
@@ -55,7 +62,7 @@ class ShiftJournal {
             return { text, arrived: true };
         }
     }
-    save() { return { opening: this.opening, lastOrder: this.lastOrder, messages: this.messages.map(m => ({ ...m })) }; }
+    save() { return { clips:this.clips.map(c=>({...c})), opening: this.opening, lastOrder: this.lastOrder, messages: this.messages.map(m => ({ ...m })) }; }
 }
 
 function correspondence(messages, escape) {

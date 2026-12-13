@@ -131,5 +131,5 @@ function graphicsPanel(quality, renderer) {
     <p>${exports.graphicsModes[quality.mode].description}</p>
     <p>${renderer} · масштаб ${Math.round(quality.scale * 100)}% · эффекты ${quality.quality + 1} из 3</p>
     ${render ? `<p>Последний замер · <strong>${render.fps} кадр/с</strong> · ${render.longFrames}% кадров дольше 33 мс</p>` : '<p>Замер появится после нескольких секунд игры.</p>'}
-    <button class="k-job-btn" type="button" data-action="graphics-test">Проверить в ночной погоне</button></div>`;
+    <button class="k-job-btn" type="button" data-action="services">Диагностика и замеры</button></div>`;
 }

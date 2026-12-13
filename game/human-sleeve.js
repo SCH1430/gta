@@ -19,7 +19,9 @@ function tailor(rings, cut, fit) {
             const scapula = hill(y, .366, .087) * hill(x, .088, .056);
             const spine = hill(x, 0, .038) * hill(y, .306, .160);
             const lumbar = hill(y, .154, .067) * hill(x, .08, .045);
-            p[2] += rear * (.018 * scapula - .009 * spine + .008 * lumbar + fold * .008 * tension - .008 * hollow);
+            const wrinkle=hill(y,.176+.58*x,.018)-.72*hill(y,.209+.58*x,.020);
+            p[2]+=rear*(fold*.0055*wrinkle*flank+.003*hill(x,.052,.023)*hill(y,.284,.138));
+            p[2] += rear * (.013 * scapula - .007 * spine + .008 * lumbar + fold * .008 * tension - .008 * hollow);
         }
         else {
             const pectoral = hill(y, .326, .069) * hill(x, .077, .052);
@@ -42,7 +44,9 @@ function tailor(rings, cut, fit) {
         const yoke = hill(y, .36, .017) * back;
         const waist = hill(y, .155, .083) * hill(x, .107, .051);
         const blade = hill(y, .375, .088) * hill(x, .083, .057) * back;
-        return 1 - .25 * armpit - .07 * yoke - .10 * waist + .06 * blade;
+        const collar=hill(y,.475,.055)*hill(x,0,.136);
+        const seam=hill(x,0,.022)*hill(y,.346,.109)*back;
+        return 1 - .37*armpit - .12*yoke - .15*waist + .08*blade - .22*collar - .14*seam;
     }
     function vertex(row, k) {
         const [y, w, f, b, x = 0, z = 0] = rings[row], a = k * 2 * Math.PI / sections, c = Math.cos(a), s = Math.sin(a);
@@ -108,19 +112,20 @@ function setInSleeve(side, socket, shoulderX, arms, main, accent, hero, cut) {
         for (const [j, row] of [[4, 4], [5, 5], [6, 5], [7, 5], [8, 6], [9, 7]]) {
             const [y, r, f, b, dx = 0, dz = 0] = arms[row];
             const offset = j === 5 ? .013 : j === 6 ? .004 : j === 7 ? -.006 : 0;
-            const bulge = j === 9 ? 1 : 1 + .024 * Math.cos(i * 4 * Math.PI / segments) + (cut === 'quilted' ? .04 : 0);
+            const bulge = j === 9 ? 1 : 1 + .024 * Math.cos(i * 4 * Math.PI / segments) + (cut === 'quilted' ? .13 : hero ? .065 : 0);
             const underarmDrop = drop * clamp((y + .190) / .129);
             const p = [dx + side * r * signed(c, .90) * bulge, y + offset - underarmDrop + (j > 4 && j < 8 ? .007 * s : 0), dz + (s < 0 ? f : b) * signed(s, .90) * bulge];
             if (j === 4) {
                 for (let band = 1; band <= 3; band++) {
-                    const u = band / 4, across = 1 - (1 - u) ** 1.75;
-                    bands[band].push([smooth(root[0], p[0], across), smooth(root[1], p[1], u * (.74 + .26 * u)), smooth(root[2], p[2], across)]);
+                    const u = band / 4, across = 1 - (1 - u) ** 1.47;
+                    const dome=Math.sin(Math.PI*u)*Math.max(0,c);
+                    bands[band].push([smooth(root[0],p[0],across)+side*.006*dome, smooth(root[1],p[1],u)+.017*dome, smooth(root[2],p[2],across)+.005*s*dome]);
                 }
             }
             bands[j].push(p);
         }
     }
     const yoke = (0, human_cloth_js_1.tint)(main, hero ? .96 : 1);
-    const colors = [yoke, yoke, yoke, yoke, main, main, band ? (0, human_cloth_js_1.tint)(accent, .83) : main, main, main];
-    return sleeve.sleeve(bands, side, colors, colors.map(() => 1), [0, .18, .44, .72, .93, 1, 1, 1, 1, 1]).mesh('jacket-upper-sleeve');
+    const colors = hero ? ['#203b50','#28485f','#2e5671','#2e5671',main,'#e39237','#f5c779',main,main] : [yoke, yoke, yoke, yoke, main, main, band ? (0, human_cloth_js_1.tint)(accent, .83) : main, main, main];
+    return sleeve.sleeve(bands, side, colors, colors.map((_,i) => hero&&(i===5||i===6)?0:1), [0, .18, .44, .72, .93, 1, 1, 1, 1, 1]).mesh('jacket-upper-sleeve');
 }

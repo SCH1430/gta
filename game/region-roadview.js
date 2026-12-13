@@ -39,7 +39,7 @@ function landscapeTexture() {
     for (let z = z0; z < z1; z += tileSize)
         for (let x = x0; x < x1; x += tileSize)
             paintWindCrust(ctx, x, z, tileSize, tileSize, (0, world_textures_js_1.random)(Math.round(517 + 31 * x + 19 * z)), 26);
-    for (const s of [...region_layout_js_1.regionBuildings, ...region_layout_js_1.regionSites]) {
+    for (const s of [...region_layout_js_1.regionBuildings, ...region_layout_js_1.regionSites,...require('./world-layout.js').streetscape.filter(o=>o.kind==='block')]) {
         const margin = 3.6, left = s.x - s.w / 2 - margin, top = s.z - s.d / 2 - margin, w = s.w + 2 * margin, h = s.d + 2 * margin;
         ctx.fillStyle = s.district === 'dock' ? '#78838b' : s.district === 'quarry' ? '#80818a' : '#838d99';
         ctx.fillRect(left, top, w, h);
@@ -134,9 +134,11 @@ function addMesh(parent, data, mat, name) {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(data.position, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(data.uv, 2));
     geo.setIndex(data.index);
+    geo.computeVertexNormals();
     geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = name;
+    mesh.receiveShadow=true;
     mesh.userData.groundSurface = true;
     parent.add(mesh);
 }
@@ -156,7 +158,7 @@ function groundCell(parent, box, mat) {
     addMesh(parent, d, mat, 'Снежное покрытие округа');
 }
 function ground(parent) {
-    const mat = new THREE.MeshBasicMaterial({ map: landscapeTexture(), color: groundTint });
+    const mat = new THREE.MeshLambertMaterial({ map: landscapeTexture(), color: groundTint });
     const subdivide = (anchors) => anchors.slice(0, -1).flatMap((a, i) => {
         const b = anchors[i + 1], steps = Math.ceil((b - a) / 126);
         return Array.from({ length: steps }, (_, j) => a + (b - a) * j / steps);
@@ -270,7 +272,7 @@ function addRegionalBridgeDeck(parent, x) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(d.position, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2));
     g.setIndex(d.index);
-    const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: pavementSheet(), color: groundTint }));
+    const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: pavementSheet(), color: groundTint }));
     mesh.name = 'Асфальт мостового пролёта';
     parent.add(mesh);
 }
@@ -295,7 +297,7 @@ function junctions() {
     return [...seen.values()];
 }
 function roads(parent) {
-    const mat = new THREE.MeshBasicMaterial({ map: pavementSheet(), color: groundTint });
+    const mat = new THREE.MeshLambertMaterial({ map: pavementSheet(), color: groundTint });
     const cells = new Map();
     function quad(x0, z0, x1, z1, u0, v0, u1, v1, tile, horizontal) {
         const key = Math.floor((x0 + x1) / 210) + '/' + Math.floor((z0 + z1) / 210);

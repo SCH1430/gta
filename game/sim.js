@@ -38,14 +38,13 @@ const collision_js_3 = require("./collision.js");
 const world_layout_js_1 = require("./world-layout.js");
 const sim_navigation_js_1 = require("./sim-navigation.js");
 const names = vehicle_cabin_js_1.vehicleNames;
-const roadPace = { hatch: 6.8, sedan: 6.8, van: 5.1, suv: 6.3, pickup: 5.75, coupe: 7.6, taxi: 6.3, wagon: 6, towtruck: 4.8, utility: 4.5 };
+const roadPace = { motorcycle: 6.1, hatch: 6.8, sedan: 6.8, van: 5.1, suv: 6.3, pickup: 5.75, coupe: 7.6, taxi: 6.3, wagon: 6, towtruck: 4.8, utility: 4.5 };
 exports.campaign = [
     { title: 'Последний рейс', reward: 1800 },
     { title: 'Холодный пуск', reward: 2400 },
     { title: 'Чужая частота', reward: 3600 }
 ];
 const paintColors = ['#b9623f', '#638c88', '#a5b4bf', '#606a91', '#c1a14e'];
-const waterReserve = { x: 451.7, z: 43.8, yaw: 0 };
 const routes = [
     [{ x: 21, z: 24 }, { x: 39, z: 24 }, { x: 39, z: 36 }, { x: 20, z: 36 }],
     [{ x: -56, z: -35 }, { x: -56, z: -40 }, { x: -43, z: -40 }, { x: -43, z: -28 }],
@@ -59,78 +58,37 @@ const firstRegionalWalk = routes.length - region_traffic_js_1.regionalWalks.leng
 const finite = (n, fallback) => typeof n === 'number' && Number.isFinite(n) ? n : fallback;
 const copy = (value) => JSON.parse(JSON.stringify(value));
 const near = (a, b, r) => Math.abs(a.x - b.x) < r && Math.abs(a.z - b.z) < r && (0, sim_navigation_js_1.dist)(a, b) < r;
-function newCar(id, kind, x, z, yaw, color) {
-    return { id, kind, x, y: 0, z, yaw, color, speed: 0, steer: 0, health: 100, lights: true, braking: false, police: false, wheel: 0, vx: 0, vz: 0, auto: false, lane: 0, s: 0 };
-}
-function trafficCar(id, kind, lane, s, color, police = false) {
-    const p = sim_navigation_js_1.lanes[lane].at(s);
-    return { ...newCar(id, kind, p.x, p.z, p.yaw, color), lane, s, auto: true, police };
-}
-function startingCars() {
-    const bay = require("./canal-walk.js").marketBay;
-    const fleet = [
-        newCar('garage-hatch', 'hatch', -35.1, 39, 2.36, '#c56742'),
-        newCar('market-sedan', 'sedan', bay.parkedX, bay.centreZ, -Math.PI / 2, '#437c80'),
-        { ...newCar('service-van', 'van', world_layout_js_1.places.damaged.x, world_layout_js_1.places.damaged.z, -3.11, '#9bb3b3'), health: 42 },
-        trafficCar('traffic-1', 'sedan', 0, 91, '#6c7394'),
-        trafficCar('traffic-2', 'hatch', 1, 173, '#ceac65'),
-        trafficCar('traffic-3', 'van', 0, 213, '#7495a0'),
-        trafficCar('traffic-4', 'hatch', 1, 47, '#905867'),
-        trafficCar('patrol-1', 'sedan', 0, 137, '#d0d9d8', true),
-        trafficCar('patrol-2', 'sedan', 1, 293, '#b9cbcc', true),
-        trafficCar('patrol-3', 'sedan', 0, 310, '#c8d3d3', true)
-    ];
-    const displayFleet = [
-        ['fleet-taiga', 'suv', -28.7, 48.9, Math.PI / 2, '#748479'],
-        ['fleet-burevestnik', 'pickup', -825, -113, Math.PI / 2, '#aa8555'],
-        ['fleet-iskra', 'coupe', -30, -666, Math.PI / 2, '#ab594b'],
-        ['fleet-dam-taiga', 'suv', 815, -166, 0, '#526f6f'],
-        ['fleet-mill-burevestnik', 'pickup', 167, 678, Math.PI / 2, '#546985'],
-        ...vehicle_cabin_js_1.extraFleet
-    ];
-    for (const [id, kind, x, z, yaw, color] of displayFleet)
-        fleet.push(newCar(id, kind, x, z, yaw, color));
-    const disabled = newCar('fleet-story-bridge-hatch', 'hatch', 50.1, 98.5, 0, '#587681');
-    disabled.health = 24;
-    fleet.push(disabled);
-    Object.assign(fleet[8], { x: -1.6, z: -41.2, yaw: Math.PI / 2, auto: false });
-    Object.assign(fleet[9], { x: -8, z: -41.2, yaw: Math.PI / 2, auto: false });
-    for (let i = 2; i < sim_navigation_js_1.firstRegionalLane; i++) {
-        const kind = i % 3 === 0 ? 'van' : i % 3 === 1 ? 'sedan' : 'hatch';
-        fleet.push(trafficCar('outer-' + i, kind, i, sim_navigation_js_1.lanes[i].length * (i % 2 === 0 ? .38 : .71), ['#6d9b99', '#bd7c54', '#687ca0'][i % 3]));
-    }
-    for (let i = 0; i < region_traffic_js_1.regionalCircuits.length; i++) {
-        const lane = sim_navigation_js_1.firstRegionalLane + 2 * i, loop = sim_navigation_js_1.lanes[lane], district = region_traffic_js_1.regionalCircuitDistricts[i], site = region_layout_js_1.regionSites.find(site => site.id === district);
-        const start = site ? loop.nearest(site.stop).s : loop.length * .67;
-        const suburbKinds = ['coupe', 'pickup', 'suv', 'pickup', 'coupe'];
-        const kind = i < 5 ? (i === 0 || i === 2 ? 'hatch' : 'van') : suburbKinds[(i - 5) % suburbKinds.length];
-        const colors = ['#70a19e', '#b4925b', '#8f9ea1', '#6b8267', '#a16b52'];
-        fleet.push(trafficCar('region-' + district + '-out', kind, lane, loop.wrap(start - 38), colors[i % colors.length]));
-        const inbound = sim_navigation_js_1.lanes[lane + 1];
-        const inboundKind = i < 5 ? 'sedan' : suburbKinds[(i - 3) % suburbKinds.length];
-        fleet.push(trafficCar('region-' + district + '-in', inboundKind, lane + 1, inbound.wrap(inbound.nearest(loop.at(start)).s + 39), i < 5 ? '#a3725a' : colors[(i + 2) % colors.length]));
-        if (site)
-            fleet.push(trafficCar('region-' + district + '-patrol', 'sedan', lane, loop.wrap(start + 62), '#b8c8c9', true));
-    }
-    const beltLane = sim_navigation_js_1.firstRegionalLane + region_traffic_js_1.regionalCircuitDistricts.indexOf('belt') * 2;
-    const reserve = newCar('region-water-reserve', 'sedan', waterReserve.x, waterReserve.z, waterReserve.yaw, '#b6c7c7');
-    fleet.push({ ...reserve, police: true, lane: beltLane, s: sim_navigation_js_1.lanes[beltLane].nearest(reserve).s });
-    for (const item of city_timetables_js_1.trafficDuties) {
-        const { laneIndex, s } = (0, city_timetables_js_1.dutyLane)(item), lane = sim_navigation_js_1.lanes[laneIndex];
-        for (const offset of [0, -7, 7, 13, -13, 21, -21, 31, -31]) {
-            const candidate = trafficCar(item.id, item.kind, laneIndex, lane.wrap(s + offset), item.color);
-            if ((0, collision_js_3.hullFits)(candidate, candidate, fleet)) {
-                fleet.push(candidate);
-                break;
-            }
-        }
-    }
-    const workVan = fleet.find(car=>car.id==='service-van');
-    (0,vehicle_road_js_1.equipment)(workVan).dents.rearRight=.32;
-    return fleet;
-}
+const {newCar,trafficCar,startingCars}=require("./sim-fleet.js");
 function resident(id, role, p, yaw) {
     return { id, role, ...p, y: (0, world_layout_js_1.groundHeight)(p.x, p.z), yaw, speed: 0, route: 0, waypoint: 0, wait: 0 };
+}
+// Old saves can put a walker or a parked car on a newly developed plot.
+// Relocate only bodies actually intersecting the added geometry.
+function clearNewLots(sim) {
+    const {hullFits,clearDisc,insideStreetscape}=collision_js_3;
+    const onFoot=!sim.driven&&!sim.home.inside&&!sim.tramRider.onboard;
+    const people=sim.people.filter(p=>!p.onboard&&!p.cab);
+    if(onFoot)people.push(sim.hero);
+    function recover(body,vehicle){
+        if(!insideStreetscape(body,vehicle))return;
+        for(let r=.5;r<=24;r+=.5)for(let i=0;i<24;i++){
+            const a=i*Math.PI/12;
+            const p={x:body.x+r*Math.cos(a),z:body.z+r*Math.sin(a),yaw:body.yaw};
+            const y=world_layout_js_1.groundHeight(p.x,p.z);
+            if(y!==0)continue;
+            if(vehicle?!hullFits(body,p,sim.cars,people):
+                !clearDisc(p,.36,y,sim.cars)||people.some(q=>q!==body&&Math.hypot(p.x-q.x,p.z-q.z)<.72))continue;
+            Object.assign(body,{x:p.x,z:p.z,y,speed:0});
+            if(vehicle) {
+                body.vx=body.vz=0;
+                if(sim.driven===body.id)Object.assign(sim.hero,p,{y,speed:0});
+            }
+            if(body===sim.hero||sim.transition?.carId===body.id)sim.transition=null;
+            return;
+        }
+    }
+    for(const car of sim.cars)if(!car.carriedBy)recover(car,true);
+    for(const p of people)recover(p,false);
 }
 function startingPeople() {
     return [
@@ -238,7 +196,7 @@ class Simulation {
     get cityMinutes() { return Math.floor(((0, city_clock_js_1.districtMinutes)(this.elapsed) + this.clockOffset) % 1440); }
     iceTreatments;
     roadWeather(calendar = this.cityCalendarMinutes) {
-        return (0, weather_js_1.weatherAt)(this.elapsed, calendar % 1440, this.iceTreatments?.(calendar));
+        return (0, weather_js_1.weatherAt)(this.elapsed, calendar % 1440, this.iceTreatments?.(calendar),this.season);
     }
     lastSpeaker;
     patrolFoot = new foot_patrol_js_1.FootPatrols();
@@ -474,6 +432,16 @@ class Simulation {
         });
         this.cars.push(...this.populationTraffic.restoreVehicles(d.cars));
         (0, population_parking_js_1.restoreParking)(this.cars, savedCars);
+        // Repair only the two obstructed original bays, never a player's new parking spot.
+        for (const [id,oldX] of [['fleet-taiga',-28.7],['fleet-buran',-802]]) {
+            const c=this.cars.find(v=>v.id===id);
+            if (!c || c.x!==oldX || c.z!==(id==='fleet-taiga'?48.9:-115) || c.yaw!==Math.PI/2 ||
+                c.speed!==0 || c.carriedBy || d.driven===id || d.transition?.carId===id) continue;
+            const next={...c,x:id==='fleet-taiga'?-29.85:-803.5};
+            if (!(0,collision_js_3.hullFits)(c,c,[]) &&
+                (0,collision_js_3.hullFits)(c,next,this.cars,[this.hero,...(Array.isArray(d.people)?d.people:[])]))
+                c.x=next.x;
+        }
         const savedCarSpacing = this.cars.filter(c => !c.id.startsWith('fleet-') || savedCars.has(c.id));
         for (const car of this.cars) {
             if (!car.id.startsWith('fleet-') || savedCars.has(car.id))
@@ -564,6 +532,7 @@ class Simulation {
             Object.assign(this.hero, { x, z, yaw, y: (0, world_layout_js_1.groundHeight)(x, z), speed: 0 });
         }
         recoverSchoolSite(this);
+        clearNewLots(this);
     }
     drainEvents() { return this.events.splice(0); }
     emit(type, text, who, clip) { this.events.push({ type, text, who, clip }); }
@@ -845,7 +814,10 @@ class Simulation {
                         this.emit('toast', memory.reason + ' · ' + memory.district);
                     }
                     else if (familiar) {
-                        const greeting = p.role === 'walker' ? 'Мы уже встречались. Берегите ноги, у канала скользко.' : 'С возвращением. У вас ещё дело в районе?';
+                        const replies = ['Мы уже встречались. Вы сегодня надолго?', 'С возвращением. У вас ещё дело в районе?', 'Если к Инне, у неё ещё открыто окно выдачи.'];
+                        const greeting = this.mission>=3 ? 'Вагон на Восточной нашли благодаря вам. Спасибо!' :
+                            this.mission>=2 ? 'Тоня передавала спасибо за фургон.' : this.mission ? 'Седьмая линия снова работает. Отличная работа!' :
+                            replies[Math.floor(this.elapsed/9+p.id.length)%replies.length];
                         this.emit('speech', greeting, lines[p.role][0]);
                     }
                     else {
@@ -912,6 +884,8 @@ class Simulation {
         const stand = boarding.stand(c, side, open);
         if (!(0, collision_js_3.clearDisc)(stand, .30, c.y, this.cars, c) || people.some(p => near(p, stand, .55)))
             return false;
+        if (c.kind==='motorcycle')
+            return this.exitPathFree(c,(0,collision_js_3.toWorld)(c,0,cabin.seatZ),stand,people);
         const hinge = (0, collision_js_3.toWorld)(c, side * pivot, cabin.hingeZ);
         const tip = (0, collision_js_3.toWorld)(c, side * (pivot + Math.cos(a) * inset + Math.sin(a) * cabin.doorLength), cabin.hingeZ + Math.cos(a) * cabin.doorLength - Math.sin(a) * inset);
         if (!(0, collision_js_3.clearPath)(hinge, tip, .065, c.y, this.cars, c))
@@ -943,13 +917,16 @@ class Simulation {
         if (!(0, collision_js_3.clearDisc)(spot, .32, (0, world_layout_js_1.groundHeight)(spot.x, spot.z), this.cars, c))
             return null;
         let opening = 0;
-        for (let j = 0; j <= 16; j++) {
+        if (c.kind==='motorcycle') {
+            if (!this.doorSweepFree(c,side,0,people)) return null;
+            if (!entry) return {route:[spot],opening:0};
+        } else for (let j = 0; j <= 16; j++) {
             const open = j / 16;
             if (!this.doorSweepFree(c, side, open, people))
                 break;
             opening = open;
         }
-        if (opening < .47)
+        if (c.kind!=='motorcycle' && opening < .47)
             return null;
         opening = Math.min(opening, Math.asin(Math.min(.90, 1.10 / cabin.doorLength)) / 1.117);
         if (!entry) {
@@ -977,11 +954,11 @@ class Simulation {
                 continue;
             const { route, opening } = door;
             const cabin = (0, vehicle_cabin_js_1.carCabin)(c.kind);
-            const travelTime = boarding.duration(cabin, entry);
+            const mount=c.kind==='motorcycle', travelTime = mount ? .96 : boarding.duration(cabin, entry);
             const walkLength = route.slice(1).reduce((sum, b, i) => sum + (0, sim_navigation_js_1.dist)(route[i], b), 0);
-            const passengerExit = !entry && side === 1;
-            const crossing = side === 1 ? seatCrossingTime : 0;
-            this.transition = { carId: c.id, kind, side, t: 0, route, opening, travelTime, crossing, duration: travelTime + (entry ? walkLength / 2.85 : 0) + crossing,
+            const passengerExit = !mount && !entry && side === 1;
+            const crossing = !mount && side === 1 ? seatCrossingTime : 0;
+            this.transition = { carId: c.id, kind, side, mount, t: 0, route, opening, travelTime, crossing, duration: travelTime + (entry ? walkLength / 2.85 : 0) + crossing,
                 seated: entry ? 0 : 1, doorOpen: 0, reach: 0, doorDuck: 0, doorStep: 0, insideHandle: !entry, startYaw: this.hero.yaw };
             if (passengerExit) {
                 this.emit('toast', 'Выход через пассажирскую дверь');
@@ -1004,7 +981,7 @@ class Simulation {
             this.updateTransition(0);
             return;
         }
-        this.emit('toast', entry ? 'У дверей нет свободного места' : 'Подъедьте к свободному месту');
+        this.emit('toast', entry ? c.kind==='motorcycle' ? 'Рядом с мотоциклом нет места' : 'У дверей нет свободного места' : 'Подъедьте к свободному месту');
     }
     enter(c) {
         if (this.mission === 1 && this.stage < 3 && c.id === 'service-van') {
@@ -1126,7 +1103,7 @@ class Simulation {
         tx.opening ??= 1;
         const previousOpen = tx.doorOpen, previousPhase = tx.phase ?? 0;
         boarding.cycle(tx, phase);
-        if (!tx.blocked && Math.abs(tx.doorOpen - previousOpen) > .001 && !this.doorSweepFree(c, tx.side, tx.doorOpen, this.streetBodies())) {
+        if (!tx.blocked && (tx.mount && phase>0 || Math.abs(tx.doorOpen - previousOpen) > .001) && !this.doorSweepFree(c, tx.side, tx.doorOpen, this.streetBodies())) {
             boarding.cycle(tx, previousPhase);
             tx.t = before;
             tx.blocked = true;

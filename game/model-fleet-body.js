@@ -10,6 +10,19 @@ const tailoredBody = (kind) => kind === 'suv' || kind === 'pickup' || kind === '
 exports.tailoredBody = tailoredBody;
 function dressFleet(kind, { paint, body, lamps, tails }) {
     const s = vehicle_cabin_js_1.specs[kind], w = s.w, f = s.front, r = s.rear, h = s.belt;
+    if (kind==='suv'||kind==='pickup') {
+        // The grille and the wraparound corners join the raised bonnet to the bumper.
+        const pickup=kind==='pickup', y=pickup?.976:.961;
+        body.rounded(0,y,f+.009,w*1.78,pickup?.193:.251,.104,.043,'#263038');
+        body.rounded(0,.716,f+.005,w*1.65,.136,.094,.037,'#2d393d');
+        for(let i=0;i<3;i++)body.box(0,.672+i*.042,f-.047,w*1.44,.012,.019,'#616968');
+        for(const side of [-1,1]){
+            body.rounded(side*w*.836,.723,f+.013,.193,.292,.154,.043,bumper);
+            body.rounded(side*w*.837,.768,f-.055,.132,.084,.038,.018,'#c48444');
+            paint.rounded(side*w*.869,.855,f+.103,.097,.313,.162,.046,'#eef0e9',[0,side*.29,0]);
+            body.box(side*w*.663,.585,f-.045,.122,.022,.127,steel);
+        }
+    }
     if (kind === 'coupe') {
         body.box(0, .383, f - .038, 1.74 * w, .05, .202, '#242b2d');
         body.box(0, .524, f - .011, w * .92, .159, .085, '#242c31');
@@ -85,13 +98,15 @@ function fleetSignals(kind, { body, lamps, tails }) {
             body.add(model_geometry_js_1.tube, [x, .975, f - .033], [.301, .078, .301], '#2b3532', [Math.PI / 2, 0, 0]);
             body.add(model_geometry_js_1.tube, [x, .975, f - .080], [.231, .038, .231], steel, [Math.PI / 2, 0, 0]);
             lamp.add(model_geometry_js_1.tube, [x, .975, f - .101], [.158, .018, .158], '#fff3cc', [Math.PI / 2, 0, 0]);
-            body.box(x, 1.054, r + .021, .159, .346, .071, bumper);
-            body.box(x, .996, r + .064, .123, .218, .022, '#7b3f38');
-            tails.box(x, 1.029, r + .079, .095, .152, .014, '#f25943');
+            body.rounded(x, 1.054, r + .021, .181, .355, .091, .037, bumper);
+            body.rounded(x,.996,r+.067,.144,.226,.038,.014,'#783a34');
+            body.rounded(x,1.168,r+.069,.145,.085,.041,.015,'#ad7845');
+            body.box(x,.925,r+.088,.113,.031,.012,'#b9b4a7');
+            tails.box(x, 1.029, r + .088, .095, .152, .014, '#f25943');
         }
         else if (kind === 'pickup') {
             for (const offset of [-.058, .058]) {
-                body.box(x + offset, .975, f - .039, .102, .132, .070, '#364349');
+                body.rounded(x + offset, .975, f - .039, .102, .132, .070, .022, '#364349');
                 lamp.box(x + offset, .984, f - .082, .076, .085, .020, '#fff0c5');
             }
             body.box(side * w * .809, h - .247, r + .026, .130, .297, .095, '#343638');

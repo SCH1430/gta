@@ -8,7 +8,7 @@ const sites={
 };
 exports.sites=sites;
 const near=(p,a,r)=>Math.hypot(p.x-a[0],p.z-a[1])<r;
-const carCapacity={hatch:[.95,70],coupe:[.88,50],sedan:[1.24,95],taxi:[1.2,75],wagon:[2.2,220],van:[2.65,570],pickup:[2.35,460],suv:[1.7,185],utility:[1.45,240],towtruck:[1.6,190]};
+const carCapacity={motorcycle:[.34,8],hatch:[.95,70],coupe:[.88,50],sedan:[1.24,95],taxi:[1.2,75],wagon:[2.2,220],van:[2.65,570],pickup:[2.35,460],suv:[1.7,185],utility:[1.45,240],towtruck:[1.6,190]};
 const parcels=[
     {id:'beam',label:'Направляющая для депо',length:1.85,kg:42,to:'depot',close:22,pay:92},
     {id:'chairs',label:'Столярный ящик для кафе',length:.82,kg:34,to:'cafe',close:23,pay:74}

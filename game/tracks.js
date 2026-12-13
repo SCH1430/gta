@@ -11,11 +11,12 @@ const levels = [.12, .28, .46, .64];
 const { canal } = require("./world-expansion-layout.js");
 const clampUnit = n => Math.max(0, Math.min(1, n));
 const ground = world_layout_js_1.groundHeight;
-function snowUnder(x, z) {
+function snowField(x, z) {
     if (z >= canal.north + 2 && z <= canal.south - 2) return false;
     return world_layout_js_1.surfaceAt(x, z) === 'snow';
 }
 const tyreTypes = {
+    motorcycle:['sedan', .129],
     hatch: ['hatch', .188], sedan: ['sedan', .224], patrol: ['sedan', .224],
     van: ['van', .267], suv: ['offroad', .252], pickup: ['offroad', .266],
     coupe: ['sedan', .241], taxi: ['sedan', .221], wagon: ['sedan', .222],
@@ -157,6 +158,8 @@ class Marks {
 }
 const axleOffset = (spec, wheel) => wheel < 2 ? spec.fw : spec.rw;
 function createTracks(scene) {
+    let frozen=true;
+    const snowUnder=(x,z)=>frozen&&snowField(x,z);
     const group = new THREE.Group();
     group.name = 'Следы на снегу';
     scene.add(group);
@@ -311,8 +314,8 @@ function createTracks(scene) {
                 const sa = Math.sin(ya), ca = Math.cos(ya), sb = Math.sin(yb), cb = Math.cos(yb);
                 const forward = dx * sb + dz * cb < 0, sideways = Math.abs(car.vx * cb - car.vz * sb);
                 const straight = Math.abs(angle) < .028 && Math.abs(car.steer) < .11 && sideways < .45;
-                for (let wheel = 0; wheel < 4; wheel++) {
-                    const u = (wheel % 2 === 0 ? -1 : 1) * (spec.w - .073), v = axleOffset(spec, wheel);
+                for (let wheel = 0; wheel < 4; wheel += car.kind==='motorcycle' ? 2 : 1) {
+                    const u = car.kind==='motorcycle' ? 0 : (wheel % 2 === 0 ? -1 : 1) * (spec.w - .073), v = axleOffset(spec, wheel);
                     const ax = last.x + dx * t0 + u * ca + v * sa, az = last.z + dz * t0 - u * sa + v * ca;
                     const bx = last.x + dx * t1 + u * cb + v * sb, bz = last.z + dz * t1 - u * sb + v * cb;
                     const steer = wheel < 2 ? (last.steer + (car.steer - last.steer) * (t0 + t1) * .5) * .48 : 0;
@@ -342,6 +345,8 @@ function createTracks(scene) {
         root: group, footprint, clear,
         get activeCount() { return pools.reduce((n, p) => n + p.count, 0); },
         update(time, focus, cars, quality = 2, weather) {
+            const cold=!weather?.season||weather.season==='winter';
+            if(cold!==frozen){clear(); frozen=cold;}
             rewind(time);
             snowfall = exposureAt(time);
             fillRate = weather ? .23 + (weather.snow ?? 0) * (.95 + (weather.wind ?? 0) * .72 + (weather.wetSnow ?? 0) * .28) + (weather.rain ?? 0) * 1.34 : 1;

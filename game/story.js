@@ -121,7 +121,10 @@ class DistrictJobs {
     requirements(id) { return (0, story_city_js_1.difficultUnlock)(id).filter(j => !this.receipt(j)).map(j => (0, story_catalog_js_1.districtJob)(j).title); }
     canAccept(id, f) {
         return !!(0, story_catalog_js_1.districtJob)(id) && !this.receipt(id) && (!this.active || this.active.id === id) &&
-            (id !== 70 || this.recorded.length >= 2) && (id !== story_night_layout_js_1.finaleNightId || (f?.campaignMission ?? 0) >= 3) &&
+            (id !== 70 || this.recorded.length >= 2) &&
+            (!f?.orderedStory || this.active?.id===id ||
+                (id!==95 || f.campaignMission>=3) && (id!==94 || !!this.receipt(95))) &&
+            (id !== story_night_layout_js_1.finaleNightId || (f?.campaignMission ?? 0) >= 3) &&
             !this.requirements(id).length && (!(0, story_city_js_1.isEvent)(id) || !!f && (0, story_city_js_1.canStartEvent)(id, f));
     }
     cityRuntime(s, f) {

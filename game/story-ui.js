@@ -104,7 +104,8 @@ function jobBoard(jobs, f) {
         const locked = jobs.requirements(j.id);
         const reason = a ? 'Сначала завершите или отложите «' + (0, story_catalog_js_1.districtJob)(a.id).title + '».' :
             locked.length ? 'Сначала завершите заказы · ' + locked.join(', ') + '.' :
-                (0, story_city_js_1.isEvent)(j.id) ? 'Выйдите к месту происшествия.' : j.id === story_night_layout_js_1.finaleNightId ? 'Сначала завершите три основных заказа из телефона.' :
+                (0, story_city_js_1.isEvent)(j.id) ? 'Выйдите к месту происшествия.' : j.id === 94 && f.orderedStory && !jobs.receipt(95) ? 'Сначала завершите четвёртую главу «Город на слух».' :
+                j.id === 95 || j.id === story_night_layout_js_1.finaleNightId ? 'Сначала завершите три основных заказа из телефона.' :
                     'Для редакции нужны два записанных сюжета. Подойдут дела о доме, ночной смене, тепле, свете, воде, письме или старом объявлении.';
         goal = `<p class="k-job-requirement">${esc(reason)}</p>`;
     }

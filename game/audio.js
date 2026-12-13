@@ -173,8 +173,11 @@ class GameAudio {
     disposed = false;
     paused = false;
     pendingVoice;
-    get isSpeaking() { return !!this.line; }
-    get playingSpeech() { return this.speech && this.line ? (this.line.foreground ? 1 : .52) : 0; }
+    dispatchPreview = [];
+    localSpeech = null;
+    localSpeechQueue = [];
+    get isSpeaking() { return !!(this.line || this.localSpeech); }
+    get playingSpeech() { return this.speech && this.line ? (this.line.foreground ? 1 : .52) : this.localSpeech ? .52 : 0; }
     elapsed = 0;
     audioTick = 0;
     steps = new Map();
@@ -214,6 +217,7 @@ class GameAudio {
             }
             this.ctx = ctx;
             const mix = this.mix = (0, sound_mix_js_1.createSoundMix)(ctx, this.soundProfile, this.volume);
+            mix.setLevels(this.levels);
             const master = this.master = mix.master;
             this.roomAudio = new interior_audio_js_1.InteriorAudio(ctx, mix.world);
             this.noise = noiseBuffer(ctx);
@@ -236,8 +240,8 @@ class GameAudio {
             this.wind.loop = true;
             this.wind.connect(this.windFilter);
             this.wind.start();
-            this.vehicleAudio = (0, vehicle_audio_js_1.createVehicleAudio)(ctx, master);
-            this.roadEcho = gainNode(ctx, master);
+            this.vehicleAudio = (0, vehicle_audio_js_1.createVehicleAudio)(ctx, mix.engine);
+            this.roadEcho = gainNode(ctx, mix.engine);
             for (const [seconds, level] of [[.048, .64], [.103, .33]]) {
                 const tap = ctx.createDelay(.2);
                 tap.delayTime.value = seconds;
@@ -266,6 +270,10 @@ class GameAudio {
             this.voice(voice.id, voice.actor, voice.scene);
         else if (this.programme.length && !this.isSpeaking)
             this.nextSegment();
+    }
+    setLevels({musicVolume,engineVolume,ambientVolume,voiceVolume}) {
+        this.levels={musicVolume,engineVolume,ambientVolume,voiceVolume};
+        this.mix?.setLevels(this.levels);
     }
     setVolume(value) {
         this.volume = Math.max(0, Math.min(1, Number.isFinite(value) ? value : .78));
@@ -303,10 +311,12 @@ class GameAudio {
         this.music = undefined;
         if (music) {
             try {
-                music.stop();
+                const now = this.ctx.currentTime;
+                this.musicEnvelope?.gain.setTargetAtTime(0,now,.042);
+                music.stop(now+.24);
             }
             catch { }
-            music.disconnect();
+            this.musicEnvelope = undefined;
         }
     }
     stopStation() {
@@ -314,22 +324,14 @@ class GameAudio {
             return;
         this.stationSpeaking = false;
         this.programme = [];
-        if (this.line?.station)
+        if (this.line?.station) {
             this.clearSpeech();
+            this.nextSegment();
+        }
     }
     async clip(name) {
-        if (!this.ctx)
-            throw new Error('Audio device has not been opened');
-        const ctx = this.ctx;
-        let pending = this.clips.get(name);
-        if (!pending) {
-            pending = name === 'dk-metal-theme'
-                ? Promise.resolve().then(() => require('./venues-music.js').createMetalTheme(ctx, 'radio'))
-                : (0, local_assets_js_1.decodeAudioAsset)(ctx, 'audio/' + name + (name.startsWith('canal-weather-') || ['fm-vodosbros', 'shift-siding', 'canal-lost-keys', 'dispatch-yard-call', 'dispatch-yard-reply'].includes(name) ? '.wav' : '.mp3'));
-            this.clips.set(name, pending);
-            pending.catch(() => this.clips.delete(name));
-        }
-        return pending;
+        if (!this.ctx) throw new Error('Audio device has not been opened');
+        return require('./audio-library.js').loadClip(this.ctx,this.clips,name);
     }
     async startMusic() {
         if (this.musicLoading || this.music || !this.ctx || !this.musicGain)
@@ -344,9 +346,12 @@ class GameAudio {
                 return;
             const source = this.ctx.createBufferSource();
             source.buffer = buffer;
-            source.connect(this.musicGain);
+            const envelope = this.musicEnvelope = gainNode(this.ctx,this.musicGain);
+            source.connect(envelope);
+            envelope.gain.setTargetAtTime(1,this.ctx.currentTime,.075);
             source.onended = () => {
                 source.disconnect();
+                envelope.disconnect();
                 if (this.music === source) {
                     this.music = undefined;
                     this.breakDue = true;
@@ -374,7 +379,7 @@ class GameAudio {
         this.tyreFilter.frequency.setTargetAtTime(drive.tyreHz, at, .15);
         const flatThump = drive.cyclical * (1 + Math.sin(this.elapsed * speed * 3.2)) * .5;
         this.tyreGain.gain.setTargetAtTime((drive.tyreGain + flatThump) * (speaking ? .43 : 1), at, .15);
-        const radioCutoff = 7800 - drive.seal * 1900;
+        const radioCutoff = 8000 - drive.seal * ({van:3300,sedan:1400,hatch:2150,coupe:1100}[road?.kind] ?? 1900);
         this.radioGate.frequency.setTargetAtTime(radioCutoff, at, .22);
         this.radioMusicGate.frequency.setTargetAtTime(radioCutoff, at, .22);
         const distance = state.pursuit?.distance ?? Infinity;
@@ -413,14 +418,106 @@ class GameAudio {
         this.stationSpeaking = fromCar;
         this.nextSegment();
     }
+    stationRecording(id, fromCar, onComplete) {
+        if (!this.ctx || !this.voiceGain || this.isSpeaking || this.disposed || this.paused)
+            return false;
+        this.stationSpeaking = fromCar;
+        this.say(id, .75, { dedication: true, onComplete });
+        return true;
+    }
+    cancelStationRecording() {
+        if (this.line?.dedication) {
+            this.stationSpeaking = false;
+            this.clearSpeech();
+            this.nextSegment();
+        }
+    }
+    previewDispatch(variant) {
+        if (variant !== 'a' && variant !== 'b') return false;
+        this.stopDispatchPreview();
+        this.unlock();
+        if (!this.ctx || !this.voiceGain || this.disposed) return false;
+        this.stopStation();
+        this.cancelStationRecording();
+        this.dispatchPreview = [...broadcasts_js_1.dispatchCalls[variant]];
+        if (!this.isSpeaking) this.nextSegment();
+        return true;
+    }
+    stopDispatchPreview() {
+        this.dispatchPreview = [];
+        if (this.line?.preview) {
+            this.clearSpeech();
+            this.nextSegment();
+        }
+    }
+    queueLocalSpeech(start, stop) {
+        if (!this.ctx || this.disposed) return null;
+        const handle = { start, stop };
+        this.localSpeechQueue.push(handle);
+        if (!this.isSpeaking && !this.programme.length && !this.dispatchPreview.length)
+            this.startLocalSpeech();
+        return handle;
+    }
+    startLocalSpeech() {
+        if (this.isSpeaking || this.disposed) return;
+        const handle = this.localSpeechQueue.shift();
+        if (!handle) return;
+        this.localSpeech = handle;
+        this.mix?.setVoice(.52);
+        try {
+            handle.start(() => this.finishLocalSpeech(handle));
+        } catch {
+            this.finishLocalSpeech(handle);
+        }
+    }
+    finishLocalSpeech(handle) {
+        if (this.localSpeech !== handle) return;
+        this.localSpeech = null;
+        handle.finished = true;
+        this.mix?.setVoice(0);
+        this.nextSegment();
+    }
+    interruptLocalSpeech() {
+        const handle = this.localSpeech;
+        if (!handle) return;
+        this.localSpeech = null;
+        handle.finished = true;
+        this.mix?.setVoice(0);
+        handle.stop();
+    }
+    cancelLocalSpeech(handle) {
+        this.localSpeechQueue = this.localSpeechQueue.filter(item => item !== handle);
+        if (this.localSpeech !== handle && !handle.finished) {
+            handle.finished = true;
+            handle.stop();
+        }
+        if (this.localSpeech === handle) {
+            this.interruptLocalSpeech();
+            this.nextSegment();
+        }
+    }
+    clearLocalSpeech() {
+        for (const handle of this.localSpeechQueue) {
+            handle.finished = true;
+            handle.stop();
+        }
+        this.localSpeechQueue = [];
+        this.interruptLocalSpeech();
+    }
     nextSegment() {
-        if (!this.ctx)
+        if (!this.ctx || this.localSpeech)
             return;
         const next = this.programme.shift();
         if (next)
             this.say(next, this.programmeLevel, { foreground: !this.stationSpeaking });
-        else
+        else {
             this.stationSpeaking = false;
+            const preview = this.dispatchPreview.shift();
+            if (preview)
+                this.say(preview, .75, { station: true, preview: true });
+            else
+                this.startLocalSpeech();
+        }
     }
     voice(id, actorId, scene = {}) {
         if (!this.ctx) {
@@ -428,7 +525,7 @@ class GameAudio {
             return;
         }
         const delivery = (0, dialogue_js_1.dialogueDelivery)(id, scene);
-        if (delivery.incidental && this.line?.foreground)
+        if (delivery.incidental && (this.line?.foreground || this.localSpeech))
             return;
         const actor = actorId ?? delivery.actor;
         if (!this.dialogueNoise.accept(id, actor, this.ctx.currentTime))
@@ -454,19 +551,24 @@ class GameAudio {
     }
     resetDialogue() {
         this.pendingVoice = undefined;
+        this.dispatchPreview = [];
         this.programme = [];
         this.stationSpeaking = false;
         this.dialogueNoise.reset();
+        this.clearLocalSpeech();
         this.clearSpeech();
     }
     say(id, level, options = {}) {
         if (!this.ctx || !this.voiceGain || options.incidental && this.isSpeaking)
             return;
+        this.interruptLocalSpeech();
+        if (this.line?.preview && !options.preview)
+            this.dispatchPreview.unshift(this.line.id);
         this.clearSpeech();
         const line = {
-            id, actor: options.actor, subtitle: options.subtitle, pan: options.pan, level, station: this.stationSpeaking,
-            foreground: options.foreground ?? false, yielding: options.yielding ?? !!options.incidental,
-            offset: 0, started: 0, resumed: false
+            id, actor: options.actor, subtitle: options.subtitle, pan: options.pan, level, station: options.station ?? this.stationSpeaking,
+            foreground: options.foreground ?? false, yielding: options.yielding ?? !!options.incidental, preview: !!options.preview,
+            offset: 0, started: 0, resumed: false, dedication: !!options.dedication, onComplete: options.onComplete
         };
         this.line = line;
         let buffer = this.clip(id);
@@ -534,7 +636,8 @@ class GameAudio {
             positional.connect(voiceGain);
         }
         const source = ctx.createBufferSource(), fade = gainNode(ctx, positional ?? voiceGain);
-        if (line.station && this.station === 'dispatch' && !line.resumed) {
+        const dispatchCue = line.station && (this.station === 'dispatch' || line.preview) && !line.resumed;
+        if (dispatchCue) {
             this.burst(1850,.040,.062,0,.75,this.radioGate);
             this.tone(1240,810,.031,.031,'square',.019,this.radioGate);
         }
@@ -542,7 +645,10 @@ class GameAudio {
         this.speechFade = fade;
         source.buffer = line.buffer;
         source.connect(fade);
-        line.started = at + (line.foreground ? .045 : .015);
+        // Leave a short gap after the dispatch click before the first word.
+        if (!line.resumed && line.subtitle && !line.yielding && !line.preview)
+            this.onHeard?.(line.id,line.subtitle);
+        line.started = at + (dispatchCue ? .085 : line.foreground ? .045 : .015);
         fade.gain.setValueAtTime(0, line.started);
         fade.gain.linearRampToValueAtTime(line.level, line.started + .024);
         source.onended = () => {
@@ -555,11 +661,12 @@ class GameAudio {
             this.speechFade = undefined;
             this.line = undefined;
             this.mix?.setVoice(0);
+            line.onComplete?.();
             this.nextSegment();
         };
         this.mix?.setVoice(this.playingSpeech);
         source.start(line.started, line.offset);
-        if (line.station && !line.resumed && radio_stations_js_1.streetBulletins[line.id])
+        if ((line.station || line.dedication) && !line.preview && !line.resumed && radio_stations_js_1.streetBulletins[line.id])
             this.onDistrictBulletin?.(radio_stations_js_1.streetBulletins[line.id]);
         if (line.resumed) {
             line.resumed = false;

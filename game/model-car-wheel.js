@@ -30,7 +30,7 @@ function sidewallStamp(batch, point, side, width, radius) {
 function buildWheel(radius, side, kind) {
     const tyre = new Batch(), rim = new Batch(), brake = new Batch(), mount = new Batch();
     const cast = kind === 'coupe' || kind === 'sedan', ladoga = kind === 'hatch';
-    const count = cast ? 5 : ladoga ? 8 : 6, slices = 24;
+    const count = cast ? 5 : ladoga ? 8 : 6, slices = 32;
     const ring = cast ? .735 : kind === 'suv' || kind === 'pickup' ? .57 : .64;
     const { width, crown, shoulder, steps, rows } = tyreProfile(kind);
     const sidewall = Math.max(width, .129), bead = sidewall - .006;
@@ -48,6 +48,9 @@ function buildWheel(radius, side, kind) {
         }
         tyre.tri(point(-width * .92, 0, a), point(-width * .94, .83, a), point(-width * .94, .83, next), '#2e3234', [-side, 0, 0]);
         const edge = sidewall + .016, lip = ring - .079;
+        const lipX = sidewall + .002;
+        tyre.quad(point(lipX,.82,a),point(lipX,.82,next),point(lipX,.795,next),point(lipX,.795,a),'#424748',[side,0,0]);
+        rim.quad(point(edge+.001,ring,a),point(edge+.001,ring,next),point(edge+.001,ring-.021,next),point(edge+.001,ring-.021,a),'#d3d8d3',[side,0,0]);
         rim.quad(point(bead, ring + .028, a), point(bead, ring + .028, next), point(edge, ring, next), point(edge, ring, a), cast ? '#bdc8c3' : '#949e99', [side, 0, 0]);
         rim.quad(point(edge, ring, a), point(edge, ring, next), point(.117, lip, next), point(.117, lip, a), '#677170', [side, 0, 0]);
         rim.tri(point(.165, 0, a), point(.154, .225, a), point(.154, .225, next), cast ? '#a3aca8' : '#a6ada5', [side, 0, 0]);
@@ -72,9 +75,17 @@ function buildWheel(radius, side, kind) {
             rim.box(...point(.165, .163, (j + .5) * Math.PI / 2), .011, .023, .023, '#bbc0b0');
 
     const disc = radius * (cast ? .565 : .47), dir = [0, 0, -side * Math.PI / 2];
-    brake.add(tube, [side * .087, 0, 0], [disc * 2.05, .031, disc * 2.05], '#454b4d', dir);
-    brake.add(tube, [side * .106, 0, 0], [disc * 1.98, .011, disc * 1.98], cast ? '#8f9695' : '#5d6869', dir);
-    brake.add(tube, [side * .114, 0, 0], [disc * .94, .019, disc * .94], '#555d60', dir);
+    const barrel=new T.CylinderGeometry(.5,.5,1,32);
+    rim.add(barrel,[side*.165,0,0],[radius*.25,.012,radius*.25],cast?'#3f4a4d':'#707b7a',dir);
+    rim.add(barrel,[side*.172,0,0],[radius*.154,.008,radius*.154],'#bbc3be',dir);
+    if (!ladoga) for(let bolt=0;bolt<count;bolt++) {
+        const a=(bolt+.5)*Math.PI*2/count;
+        rim.add(tube,point(.162,.171,a),[.022,.011,.022],'#293336',dir);
+        rim.add(tube,point(.168,.171,a),[.013,.008,.013],'#c5c7be',dir);
+    }
+    brake.add(barrel, [side * .087, 0, 0], [disc * 2.05, .031, disc * 2.05], '#454b4d', dir);
+    brake.add(barrel, [side * .106, 0, 0], [disc * 1.98, .011, disc * 1.98], cast ? '#8f9695' : '#5d6869', dir);
+    brake.add(barrel, [side * .114, 0, 0], [disc * .94, .019, disc * .94], '#555d60', dir);
     if (kind === 'coupe')
         for (let i = 0; i < 10; i++) {
             const a = (i + .19) * Math.PI / 5;
@@ -124,7 +135,7 @@ function buildWheel(radius, side, kind) {
     sidewallStamp(engraving, point, side, sidewall, radius);
     const roller = new T.Group();
     roller.name = 'wheel-roller';
-    const tireSkin = tyre.mesh(rubber), rimSkin = rim.mesh(alloy), tread = engraving.mesh(rubber), discMesh = brake.mesh(alloy), caliper = mount.mesh(alloy);
+    const tireSkin = tyre.smooth(49).mesh(rubber), rimSkin = rim.smooth(34).mesh(alloy), tread = engraving.mesh(rubber), discMesh = brake.mesh(alloy), caliper = mount.mesh(alloy);
     tireSkin.name = 'wheel-rubber';
     tread.name = 'tyre-tread-and-marking';
     rimSkin.name = 'wheel-rim';

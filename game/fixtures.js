@@ -50,5 +50,5 @@ function brokenCircuits(broken) {
     }
     return dark;
 }
-const breakSpeed = (kind, f) => (f.kind === 'signal' ? 4.25 : 5.15) * ({ hatch: 1, sedan: .90, van: .79, suv: .82, pickup: .77, coupe: 1.04, taxi: .90, wagon: .91, towtruck: .72, utility: .69 }[kind]);
+const breakSpeed = (kind, f) => (f.kind === 'signal' ? 4.25 : 5.15) * ({ hatch: 1, sedan: .90, van: .79, suv: .82, pickup: .77, coupe: 1.04, taxi: .90, wagon: .91, towtruck: .72, utility: .69, motorcycle: 1.29 }[kind]);
 exports.breakSpeed = breakSpeed;

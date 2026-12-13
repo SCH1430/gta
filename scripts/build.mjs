@@ -3,6 +3,7 @@ import { mkdir, readFile, readdir, writeFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/* Shared build for web and single-file releases. */
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (name, encoding) => readFile(path.join(root, name), encoding);
 const hash = data => createHash('sha256').update(data).digest('hex');
@@ -13,7 +14,8 @@ const modules = new Map();
 const types = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.webp': 'image/webp',
     '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const standalone = process.argv.includes('--standalone');
-const buildAtRoot = process.argv.includes('--root');
+const checking = process.argv.includes('--check');
+const buildAtRoot = checking || process.argv.includes('--root');
 
 async function list(dir) {
     const result = [];
@@ -71,7 +73,8 @@ if (standalone) {
             const prefix = name === 'runtime.js' ? '<!-- ' + notices + ' -->\n' + json('k77-local-assets', packed) + '\n' + json('k77-local-integrity', integrity) + '\n' : '';
             return prefix + '<script>\n' + output.get(name).replace(/<\/script/gi, '<\\/script') + '\n</script>';
         });
-    const target = path.join(root, 'Kontur-77-3.3.html');
+    const version = JSON.parse(await read('package.json','utf8')).version.split('.').slice(0,2).join('.');
+    const target = path.join(root, 'Kontur-77-' + version + '.html');
     const tmp = target + '.' + process.pid + '.tmp';
     await writeFile(tmp, html);
     await rename(tmp, target);
@@ -87,6 +90,11 @@ if (standalone) {
     for (const [name, data] of output) {
         if (buildAtRoot && (name.startsWith('assets/') || name.startsWith('licenses/'))) continue;
         const target = path.join(root, directory, name);
+        if (checking) {
+            if (!(await readFile(target)).equals(Buffer.from(data)))
+                throw Error('Неактуальная сборка ' + name + '. Выполните node scripts/build.mjs --root');
+            continue;
+        }
         await mkdir(path.dirname(target), { recursive: true });
         await writeFile(target, data);
     }

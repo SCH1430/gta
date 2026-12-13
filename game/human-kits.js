@@ -6,20 +6,20 @@ exports.residentCuts = ['crop', 'bob', 'curl', 'knot', 'buzz', 'tail', 'part', '
 exports.streetUniform = id => regionalOutfits[id];
 exports.addKit = addKit;
 exports.jobs = {
-    hero: { cut: 'field', kit: 'courier', main: '#705447', shade: '#503e39', accent: '#c7a36b', shirt: '#c2cbc7', pants: '#89867b', scale: 1, build: .16 },
-    vendor: { cut: 'quilted', kit: 'repair', main: '#356763', shade: '#243f44', accent: '#a9b8a1', shirt: '#758779', pants: '#494852', scale: .939, build: -.42 },
-    dispatcher: { cut: 'wool', kit: 'dispatch', main: '#465865', shade: '#313e4b', accent: '#d6b679', shirt: '#77726b', pants: '#414b4c', scale: 1.051, build: .68 },
-    mechanic: { cut: 'workwear', kit: 'garage', main: '#884c43', shade: '#59363a', accent: '#d1a477', shirt: '#3e4f59', pants: '#304651', scale: .995, build: .36 },
-    courier: { cut: 'quilted', kit: 'messenger', scarf: '#8a7566', main: '#667564', shade: '#3e4941', accent: '#c1a37b', shirt: '#836e57', pants: '#393d3e', scale: 1.025, build: -.56 }
+    hero: { cut: 'field', kit: 'courier', main: '#26516a', shade: '#162d40', accent: '#f3b758', shirt: '#d3c1a1', pants: '#454e57', scale: 1, build: .16 },
+    vendor: { cut: 'quilted', kit: 'repair', main: '#a84356', shade: '#602637', accent: '#f3b779', shirt: '#c7c5b1', pants: '#404052', scale: .939, build: -.42 },
+    dispatcher: { cut: 'wool', kit: 'dispatch', main: '#293b56', shade: '#1b293d', accent: '#e4ae55', shirt: '#77726b', pants: '#414b4c', scale: 1.051, build: .68 },
+    mechanic: { cut: 'workwear', kit: 'garage', main: '#d6882d', shade: '#873d25', accent: '#f6da8b', shirt: '#3e4f59', pants: '#304651', scale: .995, build: .36 },
+    courier: { cut: 'quilted', kit: 'messenger', scarf: '#b63e33', main: '#337695', shade: '#243653', accent: '#f7c475', shirt: '#836e57', pants: '#393d3e', scale: 1.025, build: -.56 }
 };
 const heroJacket = exports.jobs.hero;
-exports.courierCanvas = { body: '#46595b', reinforcement: '#2e3b42', flap: '#a77853', tape: '#f0d6a5' };
+exports.courierCanvas = { body: '#ac622c', reinforcement: '#3a2c23', flap: '#cf7b33', tape: '#f0d6a5' };
 exports.courierBackStripes = [
     [[.067, .091, .353], [.098, .122, .384], [.133, .156, .418]],
     [[.109, .133, .353], [.140, .164, .384], [.174, .195, .418]]
 ];
 exports.heroCoats = [
-    { name: 'Табачная куртка', dyes: [heroJacket.main, heroJacket.shade, heroJacket.accent] },
+    { name: 'Штормовая куртка', dyes: [heroJacket.main, heroJacket.shade, heroJacket.accent] },
     { name: 'Еловая куртка', dyes: ['#477a72', '#365b53', '#c4c892'] },
     { name: 'Синяя рабочая куртка', dyes: ['#4b627d', '#36475d', '#b7c3ba'] }
 ];

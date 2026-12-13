@@ -106,7 +106,14 @@ function paintMap(svg, state) {
     if (!previousPins || previousPins.marks !== marks || previousPins.destinations !== destinations) {
         pinsShown.set(pins, { marks, destinations });
         const glyph = { car: 'M-1.9-3.3h3.8l-.45-1.5h-2.85Z', place: 'm0-5 1.5 1.6L0-2l-1.5-1.4Z', return: 'm-.9-4.8 2.3 1.5-2.3 1.5Z' };
-        const activities = (destinations ?? []).map(p => `<g transform="translate(${p.x} ${p.z})" class="${p.walk?'k-map-winter':''}" data-map-place="${escapeLabel(p.label)}" style="cursor:pointer"><title>${escapeLabel(p.label)}</title><g class="k-map-symbol"><circle r="${p.walk?3.6:5}" fill="#28362e" stroke="#f1d48d" stroke-width="1.1"/><path d="M0-2.9 2.9 0 0 2.9-2.9 0Z" fill="#f1d48d"/></g></g>`).join('');
+        const zoom=state.atlasZoom??0;
+        const unit=exports.zoomWidths[zoom]/(svg.clientWidth||400);
+        const show = (destinations??[]).filter(p=>!p.walk||zoom>=2);
+        const groups = zoom<4 ? require('./atlas-index.js').clusters(show,unit) : show.map(p=>({items:[p]}));
+        const activities = groups.map(({items,x,z}) => {
+            if (items.length>1) return '<g transform="translate('+x+' '+z+')" data-cluster="'+x+','+z+'" style="cursor:zoom-in"><title>Приблизить · '+items.length+'</title><g class="k-map-symbol"><circle r="10" fill="#24445a" stroke="#fff4d9"/><text font-size="10" font-weight="bold" fill="white" text-anchor="middle" y="3.5">'+items.length+'</text></g></g>';
+            const p=items[0];
+            return  `<g transform="translate(${p.x} ${p.z})" class="${p.walk?'k-map-winter':''}" data-map-place="${escapeLabel(p.label)}" style="cursor:pointer"><title>${escapeLabel(p.label)}</title><g class="k-map-symbol"><circle r="${p.walk?3.6:5}" fill="#28362e" stroke="#f1d48d" stroke-width="1.1"/><path d="M0-2.9 2.9 0 0 2.9-2.9 0Z" fill="#f1d48d"/></g></g>`; }).join('');
         pins.innerHTML = activities + (marks ?? []).map(m => `<g transform="translate(${m.x} ${m.z}) scale(${large ? 1 : .70})" fill="${ui_navigation_js_1.markColors[m.kind]}" stroke="#172923" stroke-width=".8"><title>${escapeLabel(m.label || ui_navigation_js_1.markNames[m.kind])}</title><g class="k-map-symbol"><path d="M0 2.8C-1.5 .6-3.6-1.4-3.6-3.5a3.6 3.6 0 1 1 7.2 0C3.6-1.4 1.5 .6 0 2.8Z"/><path d="${glyph[m.kind]}" fill="#22332b" stroke="none"/></g></g>`).join('');
     }
     const search = one('.k-search-circle');
@@ -138,6 +145,7 @@ const regionalStops = region_layout_js_1.regionLandmarks.map(p => {
     const site = region_layout_js_1.regionSites.find(s => s.stop.x === p.x && s.stop.z === p.z);
     return site ? { ...p, area: region_layout_js_1.regionDistrictNames[site.district] } : p;
 });
+const busStops77=require('./city-career.js').stops.map(p=>({...p,area:'Автобус № 77',label:'Остановка · '+p.label}));
 function atlasPlaces(state) {
     const points = [{ x: state.x, z: state.z, label: 'Моя позиция' }];
     const target = objectiveOnPlan(state);
@@ -147,7 +155,7 @@ function atlasPlaces(state) {
         return [...points, ...(state.interiorPlan?.labels ?? house_layout_js_1.housePlan.labels).map(l => ({ ...l, label: l.name }))];
     const destinations = state.districtDestinations ?? [];
     const names = new Set(destinations.map(place => place.label));
-    const landmarks = [...regionalStops, { ...house_layout_js_1.houseEntry, label: 'Дом № 23' }, { ...world_layout_js_1.places.market, label: 'Рынок «Спектр»' }, { ...world_layout_js_1.places.depot, label: 'Трамвайное депо' }, { ...world_layout_js_1.places.garage, label: 'Канальные гаражи' }, ...world_expansion_layout_js_1.expansionLandmarks, ...ui_map_streets_js_1.lifeStops];
+    const landmarks = [...regionalStops, ...busStops77, { ...house_layout_js_1.houseEntry, label: 'Дом № 23' }, { ...world_layout_js_1.places.market, label: 'Рынок «Спектр»' }, { ...world_layout_js_1.places.depot, label: 'Трамвайное депо' }, { ...world_layout_js_1.places.garage, label: 'Канальные гаражи' }, ...world_expansion_layout_js_1.expansionLandmarks, ...ui_map_streets_js_1.lifeStops];
     return [...points, ...destinations, ...landmarks.filter(place => !names.has(place.label)), ...(state.marks ?? []).map(m => ({ ...m, label: m.label || ui_navigation_js_1.markNames[m.kind] }))];
 }
 exports.zoomWidths = [maxX - minX + 8, 1050, 470, 225, 100];

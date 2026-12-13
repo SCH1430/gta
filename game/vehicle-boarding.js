@@ -10,6 +10,12 @@ exports.duration = (c, entering) => (entering ? 1.88 : 1.74) + Math.max(0, c.sil
 function cycle(tx, phase) {
     const entry = tx.kind === 'enter', p = entry ? phase : 1 - phase;
     tx.phase = phase;
+    if (tx.mount) {
+        tx.seated=smooth(p,.37,.87);
+        tx.doorOpen=tx.doorDuck=tx.reach=0;
+        tx.driverSeatWeight=1;
+        return;
+    }
     tx.doorOpen = tx.opening * hold(p, .105, .34, .755, .94);
     tx.insideHandle = p >= .57;
     tx.reach = tx.insideHandle ? hold(p, .66, .755, .938, 1) : hold(p, .01, .095, .24, .37);
@@ -23,12 +29,14 @@ function cycle(tx, phase) {
 }
 exports.cycle = cycle;
 function stand(car, side, open) {
+    if(car.kind==='motorcycle') return toWorld(car,side*.79,.125);
     const s = cabin.carCabin(car.kind), angle = Math.abs(cabin.doorAngle(side, open));
     // A half-step beside the rear edge of the swinging door keeps the body out of its arc.
     return toWorld(car, side * (s.halfWidth + .40 + .39 * Math.sin(angle)), s.handleZ + .33 - .32 * (1 - Math.cos(angle)));
 }
 exports.stand = stand;
 function passage(car, tx, p) {
+    if(car.kind==='motorcycle')return toWorld(car,tx.side*.79*(1-smooth(p,.34,.865)),.125);
     const s = cabin.carCabin(car.kind), side = tx.side;
     const t = smooth(p, .326, .746), u = 1 - t;
     const angle = Math.abs(cabin.doorAngle(side, tx.opening));
@@ -46,6 +54,8 @@ function actorPose(car, tx, floor) {
     const s = cabin.carCabin(car.kind), side = tx.side, entry = tx.kind === 'enter';
     const phase = tx.phase ?? (entry ? tx.seated : 1 - tx.seated);
     const p = entry ? phase : 1 - phase;
+    if (car.kind==='motorcycle') return {seated:tx.seated,doorCabinKind:car.kind,doorSide:side,
+        driverSeatWeight:1, mountSwing:hold(p,.24,.52,.60,.879), doorEntry:entry};
     const plant = toWorld(car, side * (s.halfWidth + .49), s.handleZ + .32);
     plant.y = floor(plant.x, plant.z);
     const highStep = smooth(s.sillY, .40, .58);

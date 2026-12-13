@@ -64,6 +64,11 @@ function buildSteering(kind) {
         column.box(side*.162,.021,-.058,.044,.022,.024,'#363e3d',[0,0,side*.17]);
     }
     const columnTemplate = column.mesh();
+    for (let k=0; k<36; k++) {
+        const a=k*Math.PI/18;
+        rim.rod([.158*Math.cos(a),.158*Math.sin(a),.012],
+            [.169*Math.cos(a+.022),.169*Math.sin(a+.022),.014],.00125,'#917e66',true);
+    }
     const wheelTemplate = rim.mesh();
     return function create(id) {
         const cockpit = new T.Group(), socket = new T.Group(), wheel = new T.Group();
@@ -75,6 +80,7 @@ function buildSteering(kind) {
         cockpit.add(socket);
         const variant = ({ hatch: 5, sedan: 2, van: 8, patrol: 4, suv: 11, pickup: 7, coupe: 13, taxi: 10, wagon: 12, towtruck: 9, utility: 8 }[kind] + vehicle_cabin_js_1.vehicleIdentity(id)) % 15;
         const hips = new T.Vector3(-c.seatX, c.drivingPose.hipY, c.seatZ);
+        let passenger;
         let medium, mediumRole = null, mediumCoat = -1, detail = 'close';
         let occupant = null, driver, head, spine;
         let flap, parcel;
@@ -217,7 +223,16 @@ function buildSteering(kind) {
             detail = next;
             return close;
         }
-        return { root: cockpit, dispose() { setDriver(null); }, update(dt, speed, steer, role, hasBlock = false, coat = 0, cameraDistance = 0) {
+        return { root: cockpit, dispose() { setDriver(null); }, update(dt, speed, steer, role, hasBlock = false, coat = 0, cameraDistance = 0, riding = false) {
+                if(riding && !passenger) {
+                    const t=model_distance_js_1.distantAppearance('resident',(variant+4)%15);
+                    passenger=t.rest.clone();
+                    passenger.name='Пассажир рейса';
+                    passenger.geometry=t.geometry(0,false,0,1,0);
+                    passenger.position.set(c.seatX,c.drivingPose.hipY-.618,c.seatZ);
+                    cockpit.add(passenger);
+                }
+                if(passenger)passenger.visible=riding && cameraDistance<28;
                 const close = showDriver(role, cameraDistance, coat);
                 const oldAngle = wheelAngle;
                 if (cameraDistance <= 34) {

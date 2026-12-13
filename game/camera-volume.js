@@ -37,7 +37,7 @@ function height(o) {
     return o.z === 42.3 ? 2.03 : 2.65;
 }
 const solids = [
-    ...placeRoofs,
+    ...placeRoofs, ...world_layout_js_1.streetCanopies,
     ...world_expansion_layout_js_1.expansionOverheads,
     ...[world_layout_js_1.buildings.garage, world_layout_js_1.buildings.garage2].flatMap(world_layout_js_1.garageRoofSections),
     ...market_quarter_layout_js_1.quarterFloors, ...market_quarter_layout_js_1.quarterRoofs, ...market_quarter_layout_js_1.quarterSupports, ...market_quarter_layout_js_1.quarterWalls,

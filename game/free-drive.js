@@ -38,8 +38,8 @@ const button = (id, value, name, selected = false) => `<button class="k-job-btn$
 function freeDrivePanel(selection, playing) {
     if (playing)
         return '<div class="k-tour"><p>Свободная поездка идёт в отдельной сессии.</p><button type="button" class="k-job-btn is-main" data-action="free-return">Вернуться к кампании</button></div>';
-    return `<div class="k-tour"><p>Выберите машину, район и время для отдельной свободной поездки.</p>
-    <h3>Машина</h3><div class="k-job-choices">${Object.entries(vehicle_cabin_js_1.vehicleNames).map(([id, name]) => button('car', id, name, selection.kind === id)).join('')}</div>
+    return `<div class="k-tour"><p>Выберите транспорт, район и время для отдельной свободной поездки.</p>
+    <h3>Транспорт</h3><div class="k-job-choices">${Object.entries(vehicle_cabin_js_1.vehicleNames).map(([id, name]) => button('car', id, name, selection.kind === id)).join('')}</div>
     <h3>Место старта</h3><div class="k-job-choices">${exports.startLocations.map((point, i) => button('place', String(i), point.name, selection.location === i)).join('')}</div>
     <h3>Время</h3><div class="k-job-choices">${exports.times.map((time, i) => button('time', String(i), time.label, selection.time === i)).join('')}</div>
     <button type="button" class="k-job-btn is-main" data-action="free-start">Начать поездку</button></div>`;

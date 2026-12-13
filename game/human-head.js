@@ -42,9 +42,9 @@ function makeHairMaterial(color, id, cut, variant) {
             const t = v / (h - 1), grain = .5 + .5 * Math.sin(u * 57.21 + v * 29.78 + 1.9 * Math.cos(u * 13.7 - v));
             const photo = scalpStudy.charCodeAt(id * w * h + v * w + u) / 115;
             const direction = u * 2.7 + v * 1.37 * Math.sin(a + .8) + .9 * Math.cos(a * 7 + t * 5);
-            const fiber = .023 * Math.cos(direction) + .014 * Math.cos(direction * 2.41);
+            const fiber = .044 * Math.cos(direction) + .027 * Math.cos(direction * 2.41);
             const strand = 1 + (photo - 1) * contrast + .03 * (grain - .5) + fiber;
-            const nape = 1 - .11 * (1 - t) ** 3, at = 4 * (v * w + u), shift = Math.max(0, strand - 1);
+            const nape = 1 - .17 * (1 - t) ** 3, at = 4 * (v * w + u), shift = Math.max(0, strand - 1);
             const py = rim + (.269 - rim) * Math.sin(t * pi * .5);
             const iy = Math.round(T.MathUtils.clamp((human_albedo_js_1.faceTop - py) / human_albedo_js_1.faceHeight, 0, 1) * (portrait.height - 1));
             const offset = 4 * (iy * portrait.width + ix);
@@ -75,14 +75,14 @@ const { residentCuts } = require('./human-kits.js');
 const styles = {
     fade: { height: .009, rim: .005, crest: -.01, sweep: .23, wave: .0013 },
     part: { height: .016, rim: .007, crest: -.48, sweep: .66, wave: .0017 },
-    wave: { height: .019, rim: -.003, crest: .24, sweep: -.58, wave: .0035 },
+    wave: { height: .031, rim: -.003, crest: .24, sweep: -.58, wave: .0035 },
     slick: { height: .010, rim: .008, crest: .29, sweep: .41, wave: .0012 },
     knot: { height: .011, rim: -.001, crest: -.26, sweep: .46, wave: .0014 },
     tail: { height: .010, rim: -.003, crest: .12, sweep: -.54, wave: .0013 },
     buzz: { height: .002, rim: .010, crest: 0, sweep: .025, wave: .0005 },
-    curl: { height: .022, rim: -.002, crest: .13, sweep: -.15, wave: .0075 },
+    curl: { height: .033, rim: -.002, crest: .13, sweep: -.15, wave: .0075 },
     crop: { height: .012, rim: .002, crest: -.25, sweep: .37, wave: .0021 },
-    bob: { height: .016, rim: -.002, crest: .28, sweep: .43, wave: .0041 }
+    bob: { height: .024, rim: -.002, crest: .28, sweep: .43, wave: .0041 }
 };
 function haircut(id, variant) { return variant ? residentCuts[(variant - 1) % residentCuts.length] : roleCuts[id]; }
 function hairline(id, variant, a) {
@@ -93,6 +93,7 @@ function hairline(id, variant, a) {
     const l = hairlines[k - 1], r = hairlines[k];
     let rim = l[1] + (r[1] - l[1]) * (m - l[0]) / (r[0] - l[0]);
     const temple = gauss((m - .81) / .27);
+    rim += .0018*Math.sin(13*a+variant)*Math.cos(4*a)*gauss(m/1.55);
     rim += style.rim * gauss(m / 1.03) + .006 * style.sweep * Math.sin(3 * a) * Math.max(0, Math.cos(a));
     rim += (haircut(id, variant) === 'part' ? .014 : haircut(id, variant) === 'buzz' ? .007 : .002) * temple;
     const sideburn = gauss((m - 1.24) / .16);
@@ -109,7 +110,8 @@ function hairline(id, variant, a) {
     if (haircut(id, variant) === 'wave' && !variant && id === 0)
         rim -= .009 * gauss((a - .23) / .54);
     rim += .0021 * Math.sin(5 * a + .6) * gauss(m / .85) + .0010 * Math.sin(17 * a + .5) + .0007 * Math.cos(31 * a);
-    return rim;
+    const nape = T.MathUtils.smoothstep(m, 2.08, 2.91);
+    return rim - nape * (.008 + .002 * Math.cos(11*a) + .0013 * Math.cos(23*a));
 }
 function hairForm(id, variant, a, t, hat) {
     const cut = haircut(id, variant), style = styles[cut];
@@ -130,7 +132,8 @@ function hairForm(id, variant, a, t, hat) {
     const ridge = cut === 'curl' ? .0024 * Math.cos(17 * a + 4 * t) * crest : 0;
     const thick = (.0012 + style.height * (.40 + .23 * swept) * crest * (1 - .72 * sideFade)) * fade + bobThickness + .66 * lift + ridge;
     const x = p.x + thick * Math.sin(a) + .004 * style.sweep * crest - .35 * lift;
-    const z = p.z - thick * Math.cos(a) + .0014 * swept * crest;
+    const nape = T.MathUtils.smoothstep(Math.abs(a), 2.22, 2.91) * (1 - T.MathUtils.smoothstep(y,.078,.132));
+    const z = p.z - thick * Math.cos(a) + .0014 * swept * crest + nape * .009;
     const height = y + crown + wave + lift + .0027 * swept * crest * (cut === 'buzz' ? .10 : 1);
     if (!hat || hat === 'earband')
         return { x, y: height, z };
@@ -153,6 +156,7 @@ function looseLocks(id, variant, cut, hat, color) {
     const sides = variant ? 4 : 6, rows = variant ? 4 : 5;
     for (const side of [-1, 1]) {
         for (let n = 0; n < starts.length; n++) {
+            if (!hat && !longer && starts[n] < 1.25) continue;
             const theta = side * starts[n] + across * (n < 2 ? 1 : .28);
             const fringe = hat === 'knit' && n < 2;
             const y0 = fringe ? .201 : hairline(id, variant, theta) + .023 + (n % 2) * .006;
@@ -188,24 +192,26 @@ function beardFiber() {
         for (let x = 0; x < w; x++) {
             const offset = (y * w + x) * 4, row = y / (h - 1);
             const hash = Math.imul(x + 11, 1597334677) ^ Math.imul(y + 63, 1640531513);
-            const hair = .51 + .34 * Math.cos(x * 2.76 + y * .66) + .15 * ((hash >>> 18) & 3) / 3;
-            const edge = (1 - T.MathUtils.smoothstep(row, .73, .98)) * (.83 + .17 * Math.sin(x * 1.9));
+            const noise=((hash>>>7)&255)/255;
+            const hair = .33 + .12*Math.cos(x*2.76+y*.66)+.54*noise;
+            const edge = T.MathUtils.smoothstep(row,0,.18)*(1-T.MathUtils.smoothstep(row,.58,.98))*
+                (.84+.16*Math.sin(x*1.9+y*.42));
             data[offset] = data[offset + 1] = data[offset + 2] = 150 + 91 * hair;
             data[offset + 3] = 255 * edge * (.53 + .47 * hair);
         }
     }
     const map = (0, human_albedo_js_1.rgbaTexture)(data, w, h);
     map.wrapS = T.RepeatWrapping;
-    beardMaterial = new T.MeshPhongMaterial({ map, vertexColors: true, alphaTest: .34, side: T.DoubleSide, specular: '#211e1a', shininess: 16 });
+    beardMaterial = new T.MeshPhongMaterial({ map, vertexColors: true, transparent:true, depthWrite:false, opacity:.44, alphaTest: .025, side: T.FrontSide, specular: '#211e1a', shininess: 16 });
     return beardMaterial;
 }
 function facialHair(id, variant, color) {
-    const strength = (0, human_head_shapes_js_1.beardFor)(id, variant);
+    const strength = id===0&&!variant ? .92 : (0, human_head_shapes_js_1.beardFor)(id, variant);
     if (strength < .20)
         return;
     const b = new human_head_shapes_js_1.Surface(), base = new T.Color(color), ink = new T.Color();
     const full = T.MathUtils.smoothstep(strength, .38, .87), old = (0, human_head_shapes_js_1.facialAge)(id, variant);
-    const columns = variant ? 24 : 36, rows = variant ? 6 : 8;
+    const columns = variant ? 32 : 48, rows = variant ? 10 : 14;
     for (let j = 0; j <= rows; j++) {
         const t = j / rows;
         for (let i = 0; i <= columns; i++) {
@@ -215,7 +221,7 @@ function facialHair(id, variant, color) {
             const y = T.MathUtils.lerp(lower, upper, t), p = (0, human_head_shapes_js_1.skull)(id, theta, y, variant);
             const mane = gauss((a - .34) / .53) * (.31 + .68 * Math.sin(Math.PI * t));
             const grain = .75 + .23 * Math.cos(i * .92 + t * 3) ** 2;
-            const coat = .0006 + full * (.0027 + .0069 * mane) * grain;
+            const coat = .00065 + full * (.0028 + .0054 * mane) * grain;
             const point = p.y - full * .0045 * (1 - t) ** 3 * gauss(a / .67);
             ink.copy(base).lerp(silverHair, .28 * T.MathUtils.smoothstep(old, .48, .85) * grain).multiplyScalar(.80 + .23 * grain);
             const k = b.vertex(p.x + s * coat, point, p.z - c * coat, i / columns * 2, t, ink);
@@ -240,7 +246,9 @@ function facialHair(id, variant, color) {
             }
         }
     }
-    const result = new T.Mesh(b.build(), beardFiber());
+    const fiber=beardFiber().clone();
+    fiber.opacity=.16+.69*strength;
+    const result = new T.Mesh(b.build(),fiber);
     result.name = full > .50 ? 'sculpted-beard-and-moustache' : 'textured-stubble';
     return result;
 }
@@ -264,6 +272,38 @@ function plait(color) {
     braid.name = 'winter-plait';
     return braid;
 }
+// Tapered, swept locks follow the skull, with darker roots and split tips.
+function sweptLocks(id,variant,color,cut) {
+    const b=new human_head_shapes_js_1.Surface();
+    const hero=cut==='wave',curl=cut==='curl',bob=cut==='bob',rows=hero?10:7,cols=hero?9:6;
+    const count=hero?38:22;
+    for(let j=0;j<count;j++){
+        const front=j<(hero?22:10);
+        const a0=front?(-.96+1.99*j/(hero?21:9)):Math.PI*2*j/(count-1);
+        const start=front ? .80-.31*(j%4)/4 : .57+.17*Math.cos(21*j);
+        const length=front?.005+.005*Math.sin(j*17):bob?.028:.006;
+        const sign=front?-1:(a0>Math.PI?-1:1);
+        const width=front?.086+.031*Math.cos(j*5):.121;
+        for(let n=0;n<=rows;n++){
+            const u=n/rows,mid=Math.sin(Math.PI*u),t=start*(1-u)+.03+.084*(1+Math.sin(j*4))+(front?0:.07);
+            const sweep=sign*(hero?1.12:.43)*(u-.55)+.135*Math.sin(u*5+.2*j);
+            const arc=(hero?.007:.006)*mid+(curl?.006*Math.sin(u*9):0)-.0015+.002*u**2;
+            for(let k=0;k<=cols;k++){
+                const phi=2*pi*k/cols;
+                const spread=(.09+.95*Math.sin((.15+.85*u)*pi)**.72);
+                const a=a0+sweep+width*spread*Math.sin(phi);
+                const p=hairForm(id,variant,Math.atan2(Math.sin(a),Math.cos(a)),Math.min(t,.998));
+                const depth=arc+spread*.005*Math.cos(phi);
+                const fall=length*u**3;
+                const index=b.vertex(p.x+depth*Math.sin(a),p.y+.48*depth-fall,p.z-depth*Math.cos(a),.5+a/(2*pi),.13+t*.74);
+                if(k&&n)b.quad(index-cols-2,index-1,index,index-cols-1,true);
+            }
+        }
+    }
+    const mesh=new T.Mesh(b.build(),makeHairMaterial(color,id,cut,variant));
+    mesh.name='swept-layered-locks';
+    return mesh;
+}
 function hairSurface(role, id, variant, color, indoor, kit) {
     const b = new human_head_shapes_js_1.Surface(), cut = haircut(id, variant), hat = indoor ? undefined : (0, human_headwear_js_1.wearableHeadwear)(role, variant, kit)?.cut;
     const covered = hat && hat !== 'earband', lead = role !== 'resident', rows = covered ? 8 : lead ? 15 : 10, cols = covered ? 42 : lead ? 68 : 46;
@@ -276,6 +316,7 @@ function hairSurface(role, id, variant, color, indoor, kit) {
         }
     const mat = makeHairMaterial(color, id, cut, variant), hair = new T.Mesh(b.build(), mat);
     hair.name = 'scalp-hair';
+    if(!covered&&['wave','bob','curl','part'].includes(cut))hair.add(sweptLocks(id,variant,color,cut));
     const locks = looseLocks(id, variant, cut, hat, color);
     if (locks)
         hair.add(locks);
@@ -355,10 +396,10 @@ function earSurface(id, variant) {
     return ears;
 }
 function neckSurface(id, variant) {
-    const b = new human_head_shapes_js_1.Surface(), n = 24;
+    const b = new human_head_shapes_js_1.Surface(), n = 36;
     const fit = (0, human_head_shapes_js_1.neckFit)(id, variant), ink = new T.Color();
     const rings = [[-.073, .082, .060, .016], [-.054, .073, .055, .017], [-.034, .064, .051, .018], [-.015, .056, .047, .018],
-        [.005, .051, .044, .018], [.026, .047, .043, .018], [.049, .044, .041, .019], [.075, .048, .049, .021], [.105, .052, .057, .020]];
+        [.005, .055, .048, .016], [.020, .052, .046, .017], [.038, .048, .044, .018], [.054,.046,.045,.020], [.068,.046,.047,.021], [.082, .049, .047, .020], [.105, .052, .049, .017]];
     for (let j = 0; j < rings.length; j++)
         for (let i = 0; i <= n; i++) {
             const a = (i / n - .5) * 2 * pi, [y, w, d, c] = rings[j], s = Math.sin(a), f = Math.cos(a);
@@ -366,17 +407,24 @@ function neckSurface(id, variant) {
             const larynx = (id % 2 === 0 ? .0028 : .0011) * gauss(s / .24) * gauss((y - .034) / .013);
             const fold = fit.old * Math.max(0, f) * (.003 * gauss((y - .010) / .012) + .0015 * gauss((y - .039) / .009));
             const shape = 1 - T.MathUtils.smoothstep(Math.abs(y - .016), .063, .091);
-            const x = s * (w + tendon) * T.MathUtils.lerp(1, fit.width, shape), z = c - f * (d * T.MathUtils.lerp(1, fit.depth, shape) + tendon + larynx + fold);
-            const collarShade = .12 * (1 - T.MathUtils.smoothstep(y,-.05,.014)) * (.88 - .12*f);
-            const shade = 1 - collarShade - fit.old * Math.max(0, f) * .14 * gauss((y - .024) / .008);
+            const x = s * (w + tendon) * (1+.112*gauss((y-.035)/.045)) * T.MathUtils.lerp(1, fit.width, shape), z = c - f * (d * T.MathUtils.lerp(1, fit.depth, shape) + tendon + larynx + fold);
+            const collarShade = .29 * (1 - T.MathUtils.smoothstep(y,.013,.056)) * (.88 - .12*f);
+            const shade = 1 - (.14+.38*Math.max(0,-f))*gauss((y-.084)/.035) - collarShade - fit.old * Math.max(0, f) * .14 * gauss((y - .024) / .008);
             ink.setRGB(shade, shade * (1 - .02 * fit.old), shade);
-            const k = b.vertex(x, y + .0034 * Math.max(0, -f) * gauss((y - .054) / .036), z, i / n, (.11 - y) / .15, ink);
+            const k = b.vertex(x, y + .0034 * Math.max(0, -f) * gauss((y - .054) / .036), z, i/n, .12 + (.11 - y) / .24, ink);
             if (i && j)
                 b.quad(k - n - 2, k - 1, k, k - n - 1);
         }
     const material = (0, human_complexion_js_1.complexion)(id, true, variant).clone();
     material.vertexColors = true;
-    const neck = new T.Mesh(b.build(), material);
+    const geometry = b.build(), normals = geometry.attributes.normal;
+    const normal = new T.Vector3(), other = new T.Vector3();
+    for (let j=0; j<rings.length; j++) {
+        const k=j*(n+1);
+        normal.fromBufferAttribute(normals,k).add(other.fromBufferAttribute(normals,k+n)).normalize();
+        for (const i of [k,k+n]) normals.setXYZ(i,normal.x,normal.y,normal.z);
+    }
+    const neck = new T.Mesh(geometry, material);
     neck.name = 'cervical-muscles';
     return neck;
 }
@@ -399,7 +447,8 @@ function humanHead(role, variant = 0, skin = '#be8f76', hair, indoor = false, ki
                 const nose = gauss(x / .016) * gauss((y - .121) / .013);
                 const lips = gauss(x / .023) * gauss((y - .096) / .0065);
                 const flush = .12 * cheek + .16 * nose + (role === 'mechanic' || role === 'courier' ? .17 * lips : 0);
-                const shade = visor ? 1 - .12 * gauss((y - .19) / .019) * gauss(x / .078) : 1;
+                const eyeSocket=gauss((Math.abs(x)-.034)/.023)*gauss((y-.151)/.010);
+                const shade = 1-.059*eyeSocket-(visor ? .12 * gauss((y - .19) / .019) * gauss(x / .078) : 0);
                 colors.setXYZ(i, shade * colors.getX(i) * (1 + flush * .38), shade * colors.getY(i) * (1 - flush), shade * colors.getZ(i) * (1 - flush * .75));
             }
         }

@@ -76,6 +76,26 @@ function paintSkin(source, w, h, id, clearEyes) {
         }
     return out;
 }
+// Small, tileable height variations. Mipmaps filter the pores at street distance.
+let skinDetail;
+function skinSurface() {
+    if(skinDetail) return skinDetail;
+    const size=128, pixels=new Uint8Array(size*size);
+    let seed=7927;
+    for(let i=0;i<pixels.length;i++) {
+        seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+        const value=(seed>>>8)/16777216;
+        pixels[i]=Math.round(171+value*43-116*value**16);
+    }
+    skinDetail=new T.DataTexture(pixels,size,size,T.RedFormat);
+    skinDetail.wrapS=skinDetail.wrapT=T.RepeatWrapping;
+    skinDetail.repeat.set(6,3);
+    skinDetail.magFilter=T.LinearFilter;
+    skinDetail.minFilter=T.LinearMipmapLinearFilter;
+    skinDetail.generateMipmaps=true;
+    skinDetail.needsUpdate=true;
+    return skinDetail;
+}
 function complexion(id, neck = false, variant, clearEyes = false) {
     const mapKey = [neck ? 'neck' : clearEyes ? 'orbital-head' : 'head', id].join('/');
     const key = [mapKey, variant ?? 0].join('/');
@@ -90,12 +110,22 @@ function complexion(id, neck = false, variant, clearEyes = false) {
         if (neck)
             for (let j = 0; j < h; j++)
                 out.set(data.subarray((y + j) * human_profile_data_js_1.portraitWidth * 4, ((y + j) * human_profile_data_js_1.portraitWidth + w) * 4), j * w * 4);
+        // Ease the baked portrait shading into the procedural neck muscles.
+        if (neck) {
+            const mean=[0,0,0];
+            for(let i=0;i<out.length;i+=4)
+                for(let c=0;c<3;c++)mean[c]+=out[i+c]/(w*h);
+            for(let i=0;i<out.length;i+=4) {
+                const u=(i/4%w)/w, blend=.36*Math.sin(Math.PI*u)**2;
+                for(let c=0;c<3;c++)out[i+c]=Math.round(T.MathUtils.lerp(mean[c],out[i+c],blend));
+            }
+        }
         map = (0, human_albedo_js_1.rgbaTexture)(paintSkin(out, w, h, id, clearEyes && !neck), w, h);
         map.wrapS = T.RepeatWrapping;
         maps.set(mapKey, map);
     }
     const tone=(0, exports.skinTint)(variant ?? 0);
-    material = new T.MeshPhongMaterial({ map, color:tone, emissiveMap:map, emissive:tone, emissiveIntensity:.026, specular:'#161312', shininess:15 });
+    material = new T.MeshPhongMaterial({ map, color:tone, emissiveMap:map, emissive:tone, emissiveIntensity:.043, specular:'#332923', shininess:29, bumpMap:skinSurface(), bumpScale:neck?.000045:.000095 });
     skin.set(key, material);
     return material;
 }

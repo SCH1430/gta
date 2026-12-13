@@ -129,15 +129,16 @@ function neckFit(id, variant) {
 const profileColumns = [1, 2, 3, 4];
 const warmth = [.75, .55, .48, .78, .60, .72, .61, .52, .57, .65, .41, .85, .73, .70, .38, .87];
 const vertexTint = new T.Color();
+const lipTone=new T.Color();
 function faceInk(id, variant, theta, x, y, result) {
     const profile = variant - 1, side = Math.abs(x), forward = Math.max(0, Math.cos(theta));
     const exposed = .72 * gauss((side - .049) / .026) * gauss((y - .141) / .015) + .54 * gauss(x / .022) * gauss((y - .134) / .010);
     const red = exposed * (variant ? warmth[profile] : [.39, .32, .23, .62][id]) * forward;
-    const stubble = beardFor(id, variant);
-    const jaw = 1 - T.MathUtils.smoothstep(y, .097 + side * .52, .112 + side * .52);
+    const stubble = !variant&&id===0 ? .89 : beardFor(id, variant);
+    const jaw = 1 - T.MathUtils.smoothstep(y, .071 + side * .58, .092 + side * .69);
     const mouth = gauss(x / .033) * gauss((y - .090) / .021);
     const temple = Math.sin(theta) ** 2 * .6 * gauss((y - .139) / .039);
-    const fuzz = (.93 + .065 * Math.sin(x * 1470 + y * 83) + .042 * Math.cos(y * 1290 + x * 86));
+    const fuzz = (.82 + .065 * Math.sin(x * 1470 + y * 83) + .042 * Math.cos(y * 1290 + x * 86));
     const dark = stubble * (jaw * (1 - mouth) * (.86 + .11 * gauss(x / .032)) + .42 * temple) * fuzz * (.52 + .48 * forward);
     const years = facialAge(id, variant), old = T.MathUtils.smoothstep(years, .46, .97);
     const bruising = .61 * years * gauss((side - .039) / .022) * gauss((y - .149) / .008) * forward;
@@ -146,7 +147,16 @@ function faceInk(id, variant, theta, x, y, result) {
         : !variant && id === 3 ? .21 * gauss((x - .042) / .0032) * gauss((y - .156) / .0031) * forward : 0;
     const wind = !variant && id === 3 ? .092 * exposed * forward : 0;
     const flush = .07 * gauss((side - .048 - .007 * asymmetry(id, variant)) / .027) * gauss((y - .132) / .021) * forward;
-    return result.setRGB(1 - .46 * dark - .053 * bruising + red * .045 - lines - mole - wind * .32 + flush * .12, 1 - .54 * dark - .071 * bruising - red * .15 - lines - mole - wind - flush, 1 - .53 * dark - .031 * bruising - red * .067 - lines * .9 - mole * .9 - wind * .76 - flush * .63);
+    const nostril=gauss((side-.011)/.004)*gauss((y-.124)/.0029)*forward;
+    const line=gauss((y-.096+.0014*gauss((side-.021)/.007))/.0017)*gauss(x/.023)*forward;
+    const underside=gauss(x/.023)*gauss((y-.083)/.003)*forward;
+    const lips=gauss((y-.096)/.0064)*gauss(x/.022)*forward;
+    const browArch=.178+.005*gauss((side-.045)/.013)+.0015*Math.sign(x)*asymmetry(id,variant);
+    const brow=gauss((y-browArch)/(id%2?.003:.0045))*gauss((side-.032)/.021)*forward;
+    const beard = !variant&&id===0 ? gauss((y-.11+.004*(side/.023)**2)/.005)*gauss(x/.024)*forward : 0;
+    const socket=gauss((side-.032)/.026)*gauss((y-.17)/.013)*forward;
+    const ambient=1-.47*nostril-.35*line-.095*underside-.31*brow-.12*socket-.43*beard;
+    return result.setRGB(1 - .46 * dark - .053 * bruising + red * .045 - lines - mole - wind * .32 + flush * .12, 1 - .54 * dark - .071 * bruising - red * .15 - lines - mole - wind - flush, 1 - .53 * dark - .031 * bruising - red * .067 - lines * .9 - mole * .9 - wind * .76 - flush * .63).multiplyScalar(ambient).multiply(lipTone.setRGB(1+.046*lips,1-.137*lips,1-.087*lips));
 }
 function skullRow(y) {
     let i = 1;
@@ -161,7 +171,7 @@ function skullRow(y) {
 function skullWidth(id, y, width, form, shape) {
     const male = id === 0 || id === 2;
     const jaw = gauss((y - .082) / .035);
-    return width * (male ? 1 + .023 * jaw : .971 - .058 * jaw) * (1 + form.jaw * jaw +
+    return width * (male ? 1 - .115 * jaw : .970 - .132 * jaw) * (1 + form.jaw * jaw * .54 +
         form.cheek * gauss((y - shape.cheekY) / .020) + form.temple * gauss((y - .204) / .025));
 }
 function sideBreadth(width, theta, y, shape, asymmetry) {
@@ -169,12 +179,15 @@ function sideBreadth(width, theta, y, shape, asymmetry) {
     const masseter = gauss((y - shape.cornerY) / .024) * gauss((side - 1.16) / .61);
     const templeHollow = gauss((y - .188) / .026) * gauss((side - 1.31) / .34);
     const cheek = .0031 * asymmetry * Math.sin(theta) * gauss((y - shape.cheekY) / .024) * gauss((side - .86) / .46);
-    return Math.sin(theta) * (width + 1.35 * shape.mandible * masseter - .0028 * templeHollow + cheek) +
+    return Math.sin(theta) * (width + .51 * shape.mandible * masseter - .0028 * templeHollow + cheek) +
         .0021 * asymmetry * Math.max(0, Math.cos(theta)) * gauss((y - .091) / .043);
 }
 function skull(id, theta, y, variant) {
     const [w, f, b, center] = skullRow(y), male = id === 0 || id === 2, form = sculpt(id, variant), shape = bones(id, variant);
-    const width = skullWidth(id, y, w, form, shape);
+    // Narrow the lower jaw independently of the temples, keeping the eye
+    // sockets registered to the moving eyelids. The beard uses this same surface.
+    const jawTaper=(!variant?[.042,.122,.027,.058][id]:.015+.019*(variant%5));
+    const width = skullWidth(id, y, w, form, shape)*(1-jawTaper*gauss((y-.078)/.031));
     const c = Math.cos(theta), older = facialAge(id, variant);
     const young = 1 - T.MathUtils.smoothstep(older, .05, .25), individual = asymmetry(id, variant);
     const x = sideBreadth(width, theta, y, shape, individual);
@@ -185,10 +198,10 @@ function skull(id, theta, y, variant) {
     z += Math.max(0, -c) * shape.occiput * gauss((y - .207) / .039);
     if (c > 0) {
         const ax = Math.abs(x);
-        const eyeSocket = .0077 * gauss((ax - form.eye) / browWidth) * gauss((y - .165) / .0089);
+        const eyeSocket = .0058 * gauss((ax - form.eye) / browWidth) * gauss((y - .165) / .0089);
         const brow = ((male ? .0050 : .0038) + shape.brow) * gauss((ax - form.eye - .002) / .021) * gauss((y - .178) / .0075);
         const sideOffset = Math.sign(x) * individual;
-        const malar = (.008 + form.cheek * .040 + older * .0007 + .00145 * sideOffset + .0022 * young) * gauss((ax - .048) / .020) * gauss((y - shape.cheekY - .0049 * sideOffset) / .012);
+        const malar = (.0071 + form.cheek * .035 + older * .0007 + .00145 * sideOffset + .0022 * young) * gauss((ax - .048) / .020) * gauss((y - shape.cheekY - .0049 * sideOffset) / .012);
         const muzzle = (.005 - .0014 * older) * gauss(x / .034) * gauss((y - .106) / .022);
         const sag = .0026 * older * gauss((ax - .054) / .017) * gauss((y - .084) / .017);
         const crease = older * .002 * gauss((ax - .020 - (.127 - y) * .40) / .0038) * gauss((y - .107) / .018);
@@ -199,17 +212,23 @@ function skull(id, theta, y, variant) {
         const bridge = (.0132 + shape.bridge) * gauss(crooked / dorsum) * gauss((y - .150) / .024);
         const septum = .0032 * gauss(crooked / .0046) * gauss((y - .127) / .0054);
         const hook = shape.hook * gauss(crooked / .0094) * gauss((y - .146) / .010);
-        const nose = (.0168 + form.nose - .0014 * young) * gauss(tipAxis / shape.tipWidth) * gauss((y - shape.tipY) / .0080);
+        const nose = (.0146 + form.nose - .0014 * young) * gauss(tipAxis / shape.tipWidth) * gauss((y - shape.tipY) / .0080);
         const wing = (.0081 + form.nostrils * .41) * gauss((ax - .0125 - form.nostrils) / .006) * gauss((y - .128) / .0048);
         const dip = .0051 * gauss((ax - .010 - form.nostrils) / .0038) * gauss((y - .124) / .0030);
         const philtrum = .0023 * gauss((ax - .004) / .0024) * gauss((y - .113) / .006);
-        const lips = .0038 * gauss(x / .021) * (gauss((y - .100) / .0038) + .85 * gauss((y - .092) / .0039));
-        const chin = (.006 + form.chin - .0021 * young) * gauss(x / shape.chinBreadth) * gauss((y - .065) / .011);
-        const infraMalar = (.0027 + older * .0023 - .0014 * young) * gauss((ax - .050) / .014) * gauss((y - .119) / .018);
+        const bow=.0014*gauss((ax-.005)/.004) - .0013*gauss(x/.003);
+        const lipLine=.096+.0007*sideOffset*gauss((ax-.016)/.012)-.0019*gauss((ax-.021)/.007);
+        const lips = gauss(x/.020)*(.0041*gauss((y-lipLine-.0036-bow)/.0033)+
+            .0043*gauss((y-lipLine+.0042)/.0041)-.00155*gauss((y-lipLine)/.0016));
+        const fold = .00165*gauss((ax-.022)/.005)*gauss((y-.094)/.005);
+        const lid = (.0009+older*.0014)*gauss((ax-form.eye)/.016)*gauss((y-.153)/.0045);
+        const hollow = .0015*gauss((ax-.041)/.017)*gauss((y-.148)/.0033);
+        const chin = ((id===0?.0081:.006) + form.chin - .0021 * young) * gauss(x / shape.chinBreadth) * gauss((y - .065) / .011);
+        const infraMalar = (.0035 + older * .0023 - .0014 * young) * gauss((ax - .050) / .014) * gauss((y - .119) / .018);
         const mentolabial = .0036 * gauss(x / .022) * gauss((y - .082) / .006);
         const subnasal = .0028 * gauss(x / .008) * gauss((y - .122) / .0032);
         const frontalPlane = shape.forehead * gauss((y - .217) / .038) * gauss(x / .062);
-        z += c * (eyeSocket + dip + infraMalar + mentolabial + subnasal + crease - brow - malar - muzzle - bridge - nose - wing - septum - hook - philtrum - lips - chin - sag - lowerOrbit - frontalPlane);
+        z += c * (eyeSocket + fold + hollow - lid + dip + infraMalar + mentolabial + subnasal + crease - brow - malar - muzzle - bridge - nose - wing - septum - hook - philtrum - lips - chin - sag - lowerOrbit - frontalPlane);
     }
     const side = Math.min(1, Math.max(0, (Math.abs(theta) - .87) / 1.02));
     const texX = (1 - side) * x + side * Math.sign(theta) * .105;
@@ -266,10 +285,12 @@ class Surface {
 exports.Surface = Surface;
 const crownAngles = [0, .048, .091, .138, .186, .237, .295, .359, .428, .503, .586, .670, .759, .854, .951, 1.06, 1.19, 1.32, 1.47, 1.64, 1.87, 2.12, 2.38, 2.64, 2.9, Math.PI];
 const mirrorAngles = (half) => [...half.slice(1).reverse().map(t => -t), ...half];
-const closeAngles = mirrorAngles(crownAngles);
-const closeY = [.042, .045, .049, .055, .060, .065, .071, .078, .084, .090, .094, .098, .102, .107, .112, .118, .122, .125, .129, .132, .135, .139, .144, .149, .154, .159, .164, .169, .173, .178, .184, .190, .201, .213, .225, .236, .246, .254, .261, .266, .269];
-const streetAngles = mirrorAngles(crownAngles.filter((a, i) => (a > .18 && a < .82) || i % 2 === 0 || i === crownAngles.length - 1));
-const streetY = [.042, .052, .065, .078, .092, .099, .106, .122, .135, .149, .157, .165, .173, .182, .201, .224, .245, .261, .269];
+// Sample the bridge, nostrils and eyelids more densely than the back of the skull.
+const closeAngles=mirrorAngles(crownAngles.flatMap((a,i,arr)=>
+    a<.85?[a,(a+arr[i+1])*.5]:[a]));
+const closeY = [.042, .045, .049, .055, .060, .065, .071, .078, .084, .088, .090, .092, .094, .096, .098, .100, .102, .105, .107, .112, .118, .121, .123, .125, .127, .129, .132, .135, .139, .144, .148, .151, .154, .157, .159, .162, .164, .167, .169, .171, .173, .178, .184, .190, .201, .213, .225, .236, .246, .254, .261, .266, .269];
+const streetAngles = mirrorAngles(crownAngles.filter((a, i) => (a < .87) || i % 2 === 0 || i === crownAngles.length - 1));
+const streetY = [.042, .046, .052, .059, .065, .073, .082, .089, .092, .096, .099, .102, .106, .114, .121, .124, .127, .130, .133, .140, .149, .157, .161, .165, .169, .173, .182, .194, .208, .224, .235, .245, .256, .261, .269];
 const distantAngles = mirrorAngles([0, .238, .51, .88, 1.48, 2.25, Math.PI]);
 const distantY = [.042, .061, .099, .130, .151, .172, .205, .240, .269];
 function facialGeometry(id, variant, detail = 'close') {

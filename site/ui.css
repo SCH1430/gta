@@ -1583,3 +1583,48 @@
 svg:not([data-zoom]) .k-map-winter,
 svg[data-zoom="0"] .k-map-winter,
 svg[data-zoom="1"] .k-map-winter { display: none; }
+
+/* Live radio comparison stays available while the game runs. */
+.k-dispatch-compare{position:absolute;z-index:7;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:5px;padding:5px 7px;border:1px solid var(--k-edge);border-radius:8px;background:var(--k-hud-panel);box-shadow:var(--k-hud-depth);white-space:nowrap}
+.k-dispatch-compare span{font-size:12px;color:var(--k-mint);padding:0 4px}
+.k-ui .k-dispatch-compare button{min-width:35px;min-height:35px;border:1px solid var(--k-edge);border-radius:5px;background:var(--k-panel-raised);font-weight:700}
+.k-modal-on .k-dispatch-compare{visibility:hidden}
+
+/* Shared controls for the handset and atlas. */
+.k-logo-off .k-brand .k-title,.k-logo-off .k-brand .k-emblem {display:none}
+.k-help-section {margin:12px 0;color:#bed1d9}
+.k-help-section summary {cursor:pointer;padding:8px 0}
+.k-atlas-filter {display:flex;gap:6px;margin-bottom:8px}
+.k-atlas-filter input,.k-atlas-filter select {min-width:0;flex:1;padding:7px 10px;border:1px solid #496170;color:#f4f5ec;background:#192f3d;font:inherit;border-radius:2px}
+.k-atlas-filter input {flex:2}
+.k-atlas-filter select {max-width:200px}
+.k-ui .k-job-btn,.k-ui .k-job-link,.k-ui .field-desk button {min-height:42px;padding:8px 11px;border:1px solid #536c78;background:#233b49;color:#eef5f7;font:inherit}
+.k-ui .k-job-link:hover,.k-ui .k-job-btn:hover {background:#38566a}
+.k-ui .k-job-btn.is-main,.k-ui .k-job-link[aria-pressed=true] {background:#364855;border-color:var(--k-signal);color:#ffe5c6}
+.k-dialog[data-panel="district-jobs"] {width:min(860px,100%)}
+.k-ui .k-job-list {max-height:64dvh;overflow:auto;align-self:start}
+.k-ui .k-job-list > small {padding:8px 0}
+.k-ui .k-job-sheet {padding:6px 9px}
+.k-ui .k-route-actions button[aria-pressed=true] {color:var(--k-amber)}
+.k-ui .k-atlas-index button {min-height:36px}
+@media(max-width:560px) {
+ .k-ui .k-job-layout {grid-template-columns:1fr}
+ .k-ui .k-job-list {max-height:24dvh;border:0;padding:0}
+ .k-ui .k-job-sheet {padding:4px}
+ .k-atlas-filter input {flex:1.15}
+}
+
+.k-phone-apps{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:5px;margin:8px 0}
+.k-phone-apps .k-panel-row{font-size:14px;text-align:left}
+.k-career{display:grid;gap:12px}
+.k-career .k-job-card{border-left:3px solid #d69859;background:#1a2a36;padding:12px 16px}
+.k-career h3,.k-career p,.k-career figure{margin:3px 0 8px}
+.k-career img{display:block;width:100%;max-height:45vh;object-fit:contain;margin-bottom:8px}
+.k-career a{color:#ffcf94}
+.k-photo[hidden],#hud[hidden]{display:none!important}
+.k-photo{position:fixed;inset:0;z-index:130;color:white;font:14px system-ui;display:flex;flex-direction:column;align-items:center;pointer-events:auto;touch-action:none}
+.k-photo-turn{width:100%;flex:1;cursor:grab}
+.k-photo-pad{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;padding:10px;background:#10222be6;margin-bottom:max(14px,env(safe-area-inset-bottom))}
+.k-photo-pad input{width:82px;vertical-align:middle;accent-color:#f2ae70}
+.k-photo-pad button{background:#354958;border:1px solid #748792;color:white;min-width:38px;min-height:40px;cursor:pointer}
+.k-photo-pad .k-shutter{color:#112333;background:#fac38d;padding:0 20px;font-weight:bold}

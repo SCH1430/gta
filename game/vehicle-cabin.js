@@ -7,7 +7,7 @@ exports.doorAngle = doorAngle;
 exports.doorPullLocal = doorPullLocal;
 exports.doorHandleWorld = doorHandleWorld;
 exports.ladogaSeries = ladogaSeries;
-exports.vehicleNames = { hatch: 'Ладога 04', sedan: 'Вектор С', van: 'Ток-6', suv: 'Тайга 8', pickup: 'Буревестник', coupe: 'Искра GT', taxi: 'Маяк 21', wagon: 'Волна 12', towtruck: 'Строп Э4', utility: 'Буран 62' };
+exports.vehicleNames = { hatch: 'Ладога 04', sedan: 'Вектор С', van: 'Ток-6', suv: 'Тайга 8', pickup: 'Буревестник', coupe: 'Искра GT', taxi: 'Маяк 21', wagon: 'Волна 12', towtruck: 'Строп Э4', utility: 'Буран 62', motorcycle: 'Ветер 350' };
 function vehicleIdentity(id) {
     if (typeof id !== 'string' || !id)
         return 0;
@@ -22,9 +22,9 @@ exports.extraFleet = [
     ['fleet-mayak', 'taxi', -44, 20, Math.PI / 2, '#ddb450'],
     ['fleet-volna', 'wagon', 84, 39, Math.PI, '#8b9391'],
     ['fleet-strop', 'towtruck', 40, 141, 0, '#cd683f'],
-    ['fleet-buran', 'utility', -802, -115, Math.PI / 2, '#b98b52']
+    ['fleet-buran', 'utility', -803.5, -115, Math.PI / 2, '#b98b52']
 ];
-exports.specs = {
+exports.carSpecs = {
     hatch: { w: .86, front: -1.89, rear: 1.82, belt: .94, roof: 1.52, a: -1.05, b: -.45, c: .83, d: 1.42, fw: -1.18, rw: 1.14, r: .325, color: '#d56535', number: 'М217К' },
     sedan: { w: .965, front: -2.56, rear: 2.51, belt: 1.00, roof: 1.47, a: -1.14, b: -.53, c: .88, d: 1.70, fw: -1.53, rw: 1.5, r: .37, color: '#496673', number: 'Т405М' },
     patrol: { w: .965, front: -2.56, rear: 2.51, belt: 1.00, roof: 1.47, a: -1.14, b: -.53, c: .88, d: 1.70, fw: -1.53, rw: 1.5, r: .37, color: '#d4ded5', number: 'А077К' },
@@ -36,6 +36,10 @@ exports.specs = {
     wagon: { w: .93, front: -2.21, rear: 2.44, belt: 1.05, roof: 1.74, a: -1.12, b: -.65, c: 1.89, d: 2.21, fw: -1.42, rw: 1.53, r: .374, color: '#959d96', number: 'В142М' },
     towtruck: { w: 1.14, front: -3.35, rear: 3.74, belt: 1.30, roof: 2.38, a: -2.96, b: -2.44, c: -.91, d: -.79, fw: -2.37, rw: 2.04, r: .447, color: '#cf6a40', number: 'М804Р' },
     utility: { w: 1.13, front: -2.95, rear: 3.15, belt: 1.34, roof: 2.31, a: -2.30, b: -1.82, c: -.37, d: -.18, fw: -1.82, rw: 1.86, r: .455, color: '#bd8b4f', number: 'А617К' }
+};
+exports.specs = { ...exports.carSpecs,
+    motorcycle: { w:.406, front:-1.058, rear:1.083, roof:1.704, belt:.81, fw:-.726, rw:.742, r:.329,
+        a:-.52,b:-.46,c:.36,d:.84, color:'#934531', number:'В350Т' }
 };
 const seatGeometry = {
     hatch: { latchZ: .35, seatZ: -.11, seatY: .64, sillY: .39 },
@@ -69,6 +73,13 @@ function doorRoofEdge(kind, end) {
 const steeringRim = { gripX: .151, gripY: .067, tilt: -.4 };
 exports.steeringRim = steeringRim;
 function dimensions(kind) {
+    if (kind === 'motorcycle') {
+        const s=exports.specs.motorcycle;
+        return {halfWidth:s.w,front:s.front,rear:s.rear,seatY:.773,seatX:0,seatZ:.125,
+            beltY:.81,sillY:.29,handleZ:-.398,handleY:1.082,hingeZ:-.48,doorLength:0,
+            drivingPose:{hipY:.844,backAngle:-.29,thigh:1.276,shins:[-.375,-.375],
+                wheelZ:-.398,wheelY:1.082,gripX:.326,gripY:.382,gripZ:-.431}};
+    }
     const s = exports.specs[kind], { latchZ, seatZ, seatY, sillY } = seatGeometry[kind], hingeZ = s.a + .095;
     const hipY = seatY - (kind === 'coupe' ? .060 : .022), backAngle = -.20;
     const thigh = kind === 'van' || kind === 'towtruck' || kind === 'utility' ? 1.80 : kind === 'coupe' ? 2.04 : kind === 'suv' || kind === 'pickup' ? 1.92 : 2.065;

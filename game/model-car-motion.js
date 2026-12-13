@@ -176,12 +176,12 @@ function makeVehicleMotion(kind, root, shell, wheels, doors, bumpers) {
         const [fl, fr, rl, rr] = wheelY;
         const grade = (fl + fr - rl - rr) * .5 / axle, crossfall = (fr + rr - fl - rl) * .5 / track;
         distance = (distance + Math.abs(speed) * dt) % 1000;
-        const ripple = .003 * Math.min(1, Math.abs(speed) * .4) * (Math.sin(distance * 2.8) + .5 * Math.sin(distance * 4.2));
+        const ripple = .0045 * Math.min(1, Math.abs(speed) * .4) * (Math.sin(distance * 2.8) + .5 * Math.sin(distance * 4.2));
         const lateral = steer * Math.min(8.8, speed * speed * .085);
         const supported = (visual.systems?.load ?? 0) + (visual.systems?.towedMass ?? 0) * .48;
         const load = supported * (visual.systems?.reinforcedSuspension ? .60 : 1), high = visual.systems?.high ?? false;
-        shell.rotation.x = pitch.step(grade + accel * tune.dive + load * .000028 + (visual.impactLean?.pitch ?? 0), dt, tune.hz, tune.damping, visual.snapshotPose);
-        shell.rotation.z = roll.step(crossfall + lateral * tune.roll * (1 + load / 900 + (high ? .40 : 0)) + (visual.impactLean?.roll ?? 0), dt, tune.hz, tune.damping, visual.snapshotPose);
+        shell.rotation.x = pitch.step(grade + accel * tune.dive * 1.14 + load * .000028 + (visual.impactLean?.pitch ?? 0), dt, tune.hz, tune.damping, visual.snapshotPose);
+        shell.rotation.z = roll.step(crossfall + lateral * tune.roll * 1.12 * (1 + load / 900 + (high ? .40 : 0)) + (visual.impactLean?.roll ?? 0), dt, tune.hz, tune.damping, visual.snapshotPose);
         shell.position.y = lift.step((fl + fr + rl + rr) * .25 + ripple - load * .00014, dt, tune.hz, tune.damping, visual.snapshotPose);
         doors.forEach((d, i) => {
             const side = i === 0 ? -1 : 1;

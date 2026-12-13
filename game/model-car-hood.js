@@ -85,7 +85,7 @@ function buildHood(kind, spec, cabin, hood, hardware) {
     liner.box(w * .28, low + .107, middle + .09, .13, .009, .062, '#c6b68b');
 
     foldedEdge(hood);
-    const skin = hood.mesh(), ribs = liner.mesh(), bay = compartment.mesh();
+    const skin = hood.smooth(48).mesh(), ribs = liner.mesh(), bay = compartment.mesh();
     const ray=new T.Raycaster(), down=new T.Vector3(0,-1,0), origin=new T.Vector3();
     for(const side of [-1,1]) {
         let last;

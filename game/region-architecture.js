@@ -589,6 +589,14 @@ function addRegionalArchitecture(parent) {
     for (const label of ['ПОДВАЛ','ПГ','ОСТОРОЖНО, СХОД СНЕГА']) names.set(label,'northpark');
     const atlas = (0, region_architecture_atlas_js_1.regionalAtlas)(names,new Set(streets.keys()));
     const masonry = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const trimMaterial=masonry.clone(), reach={value:140};
+    trimMaterial.onBeforeCompile = shader=>{
+        shader.uniforms.trimReach=reach;
+        shader.vertexShader='varying float detailDepth;\n'+shader.vertexShader.replace('#include <project_vertex>',
+            '#include <project_vertex>\n detailDepth=length(mvPosition.xyz);');
+        shader.fragmentShader='varying float detailDepth;uniform float trimReach;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',
+            '#include <clipping_planes_fragment>\n float screenNoise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))); if (smoothstep(trimReach-26.,trimReach,detailDepth)>screenNoise) discard;');
+    };
     const frameGeometry = cottageWindowGeometry(masonry), windowMatrix=new THREE.Matrix4();
     const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
     const court = (0, outer_court_art_js_1.courtAtlas)();
@@ -672,7 +680,7 @@ function addRegionalArchitecture(parent) {
         const g = writers(true);
         for (const draw of cell.plans)
             draw(g);
-        cell.trim = g.trim.mesh(masonry);
+        cell.trim = g.trim.mesh(trimMaterial);
         cell.signs = g.text.mesh(letters);
         cell.baked = true;
         if (cell.trim)
@@ -680,7 +688,7 @@ function addRegionalArchitecture(parent) {
         if (cell.signs)
             cell.detail.add(cell.signs);
         if (g.windowFrames.length) {
-            const frames=new THREE.InstancedMesh(frameGeometry,masonry,g.windowFrames.length);
+            const frames=new THREE.InstancedMesh(frameGeometry,trimMaterial,g.windowFrames.length);
             frames.name='cottage-window-frames';
             g.windowFrames.forEach(([x,z,angle],i) => {
                 windowMatrix.makeRotationY(angle).setPosition(x,0,z);
@@ -707,7 +715,8 @@ function addRegionalArchitecture(parent) {
     const queue = [];
     return (camera, quality = 2, daylight = 1) => {
         skyLight.value = daylight;
-        const trimDistance = quality < 1 ? 58 : quality < 2 ? 87 : 118;
+        const trimDistance = quality < 1 ? 70 : quality < 2 ? 104 : 148;
+        reach.value=trimDistance;
         pos.setFromMatrixPosition(camera.matrixWorld);
         camera.getWorldDirection(forward);
         forward.y = 0;

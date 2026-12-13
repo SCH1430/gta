@@ -29,7 +29,10 @@ function createSoundMix(ctx, profile, volume) {
     limiter.release.value = .22;
     master.connect(bass).connect(presence).connect(treble).connect(limiter).connect(output).connect(ctx.destination);
     const world = ctx.createGain(), media = ctx.createGain(), voice = ctx.createGain();
-    for (const bus of [world, media, voice])
+    const engine = ctx.createGain();
+    let levels = {};
+    const level = key => Number.isFinite(levels[key]) ? Math.min(1,Math.max(0,levels[key])) : 1;
+    for (const bus of [world, media, voice, engine])
         bus.connect(master);
     let current = profile, priority = 0;
     function sync(smooth) {
@@ -47,13 +50,15 @@ function createSoundMix(ctx, profile, volume) {
         apply(limiter.knee, p.knee);
         apply(limiter.ratio, p.ratio);
         apply(output.gain, p.output);
-        apply(voice.gain, p.voice);
+        apply(voice.gain, p.voice * level('voiceVolume'));
+        apply(engine.gain, level('engineVolume'));
         const release = priority === 0 ? .26 : .035;
-        apply(world.gain, p.world * (1 - .31 * priority), release);
-        apply(media.gain, p.media * (1 - .44 * priority), release);
+        apply(world.gain, p.world * level("ambientVolume") * (1 - .31 * priority), release);
+        apply(media.gain, p.media * level("musicVolume") * (1 - .44 * priority), release);
     }
     sync(false);
-    return { master, world, media, voice,
+    return { master, world, media, voice, engine,
+        setLevels(next = {}) { levels = {...next}; sync(true); },
         setProfile(next) {
             if (next !== current) {
                 current = next;

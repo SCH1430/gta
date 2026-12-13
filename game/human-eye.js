@@ -12,7 +12,7 @@ const apertures = [
     { width: .0149, upper: .0054, lower: .0032 }
 ];
 const irises = [[101, 78, 59], [97, 106, 86], [85, 101, 111], [96, 72, 53]];
-const sclera = [165, 153, 142], corners = [135, 103, 92], darkPupil = [38, 31, 28], light = [209, 198, 183];
+const sclera = [195, 186, 171], corners = [135, 103, 92], darkPupil = [38, 31, 28], light = [209, 198, 183];
 const eyeMaterials = new Map();
 const lidMaterials = new Map();
 const mix = T.MathUtils.lerp;
@@ -22,7 +22,7 @@ const globeWidth = .038, globeHeight = .021;
 const cols = 16, line = cols + 1, eyeRows = 6;
 const lidRows = [0, .10, .29, .56, 1];
 const corneaMaterial = new T.MeshPhongMaterial({ color: '#a8b9be', specular: '#b6c4c9', shininess: 117,
-    transparent: true, opacity: .13, depthWrite: false, side: T.DoubleSide });
+    transparent: true, opacity: .062, depthWrite: false, side: T.DoubleSide });
 const glintMaterial = new T.MeshBasicMaterial({ color: '#f3dcb7', transparent: true, opacity: .8, depthWrite: false, side: T.DoubleSide });
 const glintShape = new T.CircleGeometry(.00062, 7);
 function eyeMaterial(id) {
@@ -36,18 +36,18 @@ function eyeMaterial(id) {
             for (let i = 0; i < tileWidth; i++) {
                 const x = (i / (tileWidth - 1) - .5) * globeWidth, y = (j / (h - 1) - .5) * globeHeight;
                 const radius = Math.hypot(x, y), a = Math.atan2(y, x);
-                const iris = 1 - smooth(radius, .0048, .0059), pupil = 1 - smooth(radius, .0020, .0026);
+                const iris = 1 - smooth(radius, .0049, .0060), pupil = 1 - smooth(radius, .00225, .00287);
                 const edge = smooth(radius, .00405, .0057);
                 const rays = .54 * Math.sin(a * 37 + radius * 185) + .31 * Math.sin(a * 59 - radius * 340) + .15 * Math.cos(a * 81);
                 const warmth = .80 * smooth(Math.abs(x), .0045, .016);
                 const shade = .73 + .27 * smooth(y, -.0026, .0029);
-                const highlight = (1 - smooth(Math.hypot((x + .00145) * .82, y + .0015), .00022, .00074)) * .27;
+                const highlight = (1 - smooth(Math.hypot((x + .00145) * .82, y + .0015), .00036, .00108)) * .84;
                 const soft = (1 - smooth(Math.hypot(x - .0019, y + .0006), .00026, .00132)) * .08;
                 const catchlight = Math.min(1, highlight + soft), p = (j * w + side * tileWidth + i) * 4;
                 const [cx, cy] = human_complexion_js_1.eyeCenters[id][side];
                 const px = cx + x * 2250, py = cy + y * 1250, ix = Math.floor(px), iy = Math.floor(py);
                 const src = (iy * reference.width + ix) * 4, below = src + reference.width * 4;
-                const photographic = .62 * (1 - smooth(Math.abs(y), .0018, .0041)) * (1 - smooth(Math.abs(x), .0063, .0108));
+                const photographic = .23 * (1 - smooth(Math.abs(y), .0018, .0041)) * (1 - smooth(Math.abs(x), .0063, .0108));
                 for (let c = 0; c < 3; c++) {
                     const white = mix(sclera[c], corners[c], warmth) * shade;
                     const rim = mix(colors[c] + rays * 15, colors[c] * .66, edge) * shade;
@@ -58,7 +58,8 @@ function eyeMaterial(id) {
                 }
                 data[p + 3] = 255;
             }
-    mat = new T.MeshLambertMaterial({ map: (0, human_albedo_js_1.rgbaTexture)(data, w, h), vertexColors: true });
+    const map=(0,human_albedo_js_1.rgbaTexture)(data,w,h);
+    mat = new T.MeshPhongMaterial({map,vertexColors:true,emissiveMap:map,emissive:0xffece2,emissiveIntensity:.17,specular:0x282420,shininess:62});
     eyeMaterials.set(id, mat);
     return mat;
 }
@@ -82,8 +83,8 @@ function articulatedEyes(face, id, variant) {
     function contours(side, fraction) {
         const taper = Math.max(0, 1 - fraction * fraction) ** .70;
         const mid = iris.y - .00065 + side * (clamp(fraction, -1, 1) * skew + .0010 * iris.asymmetry);
-        const upper = mid + shape.upper * taper * (1 - side * fraction * .12 - older * .13);
-        const lower = mid - shape.lower * taper * (1 + side * fraction * .08 + older * .085);
+        const upper = mid + 1.18 * shape.upper * taper * (1 - side * fraction * .12 - older * .13);
+        const lower = mid - 1.13 * shape.lower * taper * (1 + side * fraction * .08 + older * .085);
         return { lower, upper, taper, seam: mix(lower, upper, .19) };
     }
     const bulge = (t, taper) => .00012 + .00078 * taper * Math.sin(Math.PI * t) ** 1.45;
@@ -94,9 +95,9 @@ function articulatedEyes(face, id, variant) {
                 const across = i / cols * 2 - 1, dx = across * shape.width, x = cx + dx, t = row / eyeRows;
                 const { lower, upper, taper, seam } = contours(side, across);
                 const y = mix(lower, upper, t), center = iris.y - .0001;
-                const dome = .00056 + .00080 * Math.sin(Math.PI * t) * taper;
+                const dome = .0011 + .00120 * Math.sin(Math.PI * t) * taper;
                 const z = depth(x, y) - dome, seamZ = depth(x, seam) - dome;
-                const occlusion = 1 - .38 * t ** 4 - .15 * (1 - t) ** 4 - .25 * Math.abs(across) ** 3;
+                const occlusion = 1 - .28 * t ** 4 - .13 * (1 - t) ** 4 - .25 * Math.abs(across) ** 3;
                 tint.setRGB(occlusion, occlusion * .98, occlusion * .965);
                 const u = .5 + side * .25 + dx / (2 * globeWidth);
                 const k = data.vertex(x, y, z, u, .5 + (center - y) / globeHeight, tint);
@@ -114,7 +115,7 @@ function articulatedEyes(face, id, variant) {
                     const y = edge + direction * (direction > 0 ? .0115 : .0090) * t;
                     const closed = mix(seam, edge, sideBlend) + direction * (direction > 0 ? .0115 : .0090) * t;
                     const pad = (direction > 0 ? .00060 : .00025) * Math.sin(t * Math.PI);
-                    const raised = .00095 * (1 - t) + pad * taper;
+                    const raised = .00146 * (1 - t) + pad * taper;
                     const z = depth(x, y) - raised - .00022, closedZ = depth(x, closed) - raised - .00022;
                     const theta = (0, human_head_shapes_js_1.faceTheta)(id, x, y, variant);
                     (0, human_head_shapes_js_1.faceInk)(id, variant, theta, x, y, tint);

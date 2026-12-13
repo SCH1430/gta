@@ -11,7 +11,7 @@ const clamp = (a) => Math.min(1, Math.max(0, a));
 const atRest = (vehicle) => Math.abs(vehicle.speed) < .35 && Math.hypot(vehicle.vx, vehicle.vz) < .55;
 const angular = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const validPose = (p) => !!p && [p.x, p.y, p.z, p.yaw].every(Number.isFinite);
-const chaseMass = { hatch: 960, sedan: 1450, van: 1870, suv: 1790, pickup: 1930, coupe: 1150, taxi: 1370, wagon: 1430, towtruck: 2950, utility: 3550 };
+const chaseMass = { motorcycle: 184, hatch: 960, sedan: 1450, van: 1870, suv: 1790, pickup: 1930, coupe: 1150, taxi: 1370, wagon: 1430, towtruck: 2950, utility: 3550 };
 function fitsFlatbed(car) {
     const s = vehicle_cabin_js_1.specs[car.kind];
     return !car.police && car.kind !== 'towtruck' && car.kind !== 'utility' && s.w < 1.095 && s.rear - s.front < 5.28;

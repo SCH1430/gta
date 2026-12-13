@@ -2,13 +2,43 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Panels = exports.Batches = void 0;
 const THREE = require("../engine/three.module.min.js");
+const { roundedBlock } = require('./model-surfaces.js');
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
-const round = new THREE.CylinderGeometry(.5, .5, 1, 10);
+const round = new THREE.CylinderGeometry(.5, .5, 1, 14);
 const ball = new THREE.IcosahedronGeometry(.5, 0);
 const taper = new THREE.ConeGeometry(.5, 1, 12);
 const base = new THREE.MeshLambertMaterial({ color: 0xffffff });
 const lit = new THREE.MeshBasicMaterial({ color: 0xffffff });
-const shapes = { box: unitBox, round, stone: ball, taper };
+// One mesh per profile. Normalize before instancing to keep every object's
+// dimensions (and the original collision and culling bounds) unchanged.
+function profile(w,h,d,r) {
+    return roundedBlock(w,h,d,r).scale(1/w,1/h,1/d);
+}
+const shapes = { box: unitBox, round, stone: ball, taper,
+    coach:profile(2.4,1.1,10.45,.17), casing:profile(1,1,1,.115),
+    panel:profile(2,.22,.55,.064), tank:new THREE.CylinderGeometry(.5,.5,1,32),
+    dome:new THREE.SphereGeometry(.5,24,14) };
+const masonry = new THREE.MeshLambertMaterial({color:0xffffff});
+masonry.onBeforeCompile = shader => {
+    // Distance to the two edges lying in this face, in metres. Thin details
+    // and sub-pixel edges fade out instead of shimmering at a distance.
+    const vary = 'varying vec3 blockPoint, blockSize; varying float blockLight;\n';
+    shader.vertexShader = vary+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+        blockPoint = position*(1.-abs(normal));
+        blockSize = vec3(1.);
+        #ifdef USE_INSTANCING
+            blockSize = vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+        #endif
+        blockSize += abs(normal)*10.;
+        blockLight = position.y+.5;`);
+    shader.fragmentShader = vary+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+        vec3 toEdge = (.5-abs(blockPoint))*blockSize;
+        float gap=min(toEdge.x,min(toEdge.y,toEdge.z));
+        float footprint=fwidth(gap);
+        float rim=(1.-smoothstep(0.,.022,gap))*(1.-smoothstep(.008,.045,footprint));
+        diffuseColor.rgb*=.89+.115*blockLight;
+        diffuseColor.rgb+=rim*(vec3(.018,.019,.018)+diffuseColor.rgb*.15);`);
+};
 const axis = new THREE.Vector3(0, 1, 0);
 class Batches {
     target;
@@ -46,9 +76,11 @@ class Batches {
     }
     flush() {
         for (const { shape, glow, entries } of this.lists.values()) {
-            const mesh = new THREE.InstancedMesh(shapes[shape], glow ? lit : base, entries.length);
+            const mesh = new THREE.InstancedMesh(shapes[shape], glow ? lit : shape === "box" ? masonry : base, entries.length);
             entries.forEach((e, i) => { mesh.setMatrixAt(i, e.m); mesh.setColorAt(i, e.c); });
             mesh.computeBoundingSphere();
+            mesh.receiveShadow=!glow;
+            mesh.castShadow=!glow && shape==='box';
             this.visibility?.register(mesh);
             this.target.add(mesh);
         }

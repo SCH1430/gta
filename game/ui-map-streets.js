@@ -68,7 +68,7 @@ function streetPlan(large) {
     return `<rect x="${minX}" y="${minZ}" width="${maxX - minX}" height="${maxZ - minZ}" fill="#dce3df" stroke="#6e8894"/>
     <path d="${mapGrid()}" fill="none" stroke="#aebec4" stroke-width=".8"/>
     <rect x="${minX}" y="${world_expansion_layout_js_1.canal.north}" width="${maxX - minX}" height="${world_expansion_layout_js_1.canal.south - world_expansion_layout_js_1.canal.north}" fill="#89b1c2"/>
-    <path d="${[...world_layout_js_1.apartments, ...Object.values(world_layout_js_1.buildings), ...world_expansion_layout_js_1.expansionBuildings, ...region_layout_js_1.regionBuildings].map(box).join('')}" fill="#a4afb0" stroke="#758892" stroke-width=".57"/>
+    <path d="${[...world_layout_js_1.apartments, ...Object.values(world_layout_js_1.buildings), ...world_expansion_layout_js_1.expansionBuildings, ...region_layout_js_1.regionBuildings, ...world_layout_js_1.streetscape.filter(o=>o.kind==='block'||o.kind==='shop')].map(box).join('')}" fill="#a4afb0" stroke="#758892" stroke-width=".57"/>
     <path d="${require("./school-site.js").schoolShell.map(box).join('')}" fill="#b1bfc4" stroke="#6a8796" stroke-width=".65"/>
     <path d="${region_layout_js_1.regionSites.map(box).join('')}" fill="#a9babe" stroke="#728897" stroke-width="1.25"/>
     <g fill="none" stroke="#f6f2e5" stroke-linecap="butt">${lanes()}</g>

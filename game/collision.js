@@ -49,6 +49,7 @@ function rect({ x, z, w, d }) {
 }
 const walls = world_layout_js_1.obstacles.map(box => {
     const s = rect(box);
+    if(box.streetscape)s.streetscape=true;
     s.fixture = (0, fixtures_js_1.fixtureAt)(box.x, box.z);
     if (s.fixture || box.h !== undefined && box.h > 1.8 && Math.min(box.w, box.d) < .38)
         s.surface = 'metal';
@@ -160,12 +161,16 @@ function propShape(p) {
     propShapes.set(p, { x: p.x, z: p.z, damaged, s });
     return s;
 }
+const shopRoofs=world_layout_js_1.streetCanopies.map(o=>Object.assign(rect(o),{bottom:o.bottom}));
+const localRoofs=(0,static_box_index_js_1.indexStaticBoxes)(shopRoofs,world_layout_js_1.bounds,s=>s,16,8);
 function headRoom(x, z, y = 0) {
-    if (Math.abs(x - vehicle_road_js_1.canopy.x) < vehicle_road_js_1.canopy.w / 2 + .02 && Math.abs(z - vehicle_road_js_1.canopy.z) < vehicle_road_js_1.canopy.d / 2 + .02)
+    if (Math.abs(x - vehicle_road_js_1.canopy.x) < vehicle_road_js_1.canopy.w / 2 + .10 && Math.abs(z - vehicle_road_js_1.canopy.z) < vehicle_road_js_1.canopy.d / 2 + .02)
         return vehicle_road_js_1.canopy.bottom;
     if (Math.abs(x + 19.55) < 2.17 && Math.abs(z - 10) < 3.58)
         return 4.1;
     let ceiling = Infinity;
+    for(const s of localRoofs(x,z,x,z))
+        if(x>s.minX&&x<s.maxX&&z>s.minZ&&z<s.maxZ)ceiling=Math.min(ceiling,s.bottom);
     if (x >= -2.5 && x <= 14.45 && z >= -8.9 && z <= 92.42)
         for (const s of localQuarter(x, z, x, z)) {
             if (s.bottom > y + .06 && x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ)
@@ -174,7 +179,7 @@ function headRoom(x, z, y = 0) {
     return ceiling;
 }
 const canopyPosts = [-1, 1].map(side => rect({ x: vehicle_road_js_1.canopy.x + side * (vehicle_road_js_1.canopy.w / 2 + .04), z: vehicle_road_js_1.canopy.z + .78, w: .085, d: .09 }));
-const canopyRoof = rect(vehicle_road_js_1.canopy);
+const canopyRoof = rect({...vehicle_road_js_1.canopy,w:vehicle_road_js_1.canopy.w+.16});
 const midX = (world_layout_js_1.bounds.minX + world_layout_js_1.bounds.maxX) / 2, midZ = (world_layout_js_1.bounds.minZ + world_layout_js_1.bounds.maxZ) / 2;
 const edgeW = world_layout_js_1.bounds.maxX - world_layout_js_1.bounds.minX + 16, edgeD = world_layout_js_1.bounds.maxZ - world_layout_js_1.bounds.minZ + 16;
 const edges = [
@@ -197,7 +202,12 @@ function toLocal(c, p) {
 function footprint(c, pose = c) {
     const { halfWidth: w, front, rear } = (0, vehicle_cabin_js_1.carCabin)(c.kind), f = front - (c.kind === 'utility' ? .41 : .06), r = rear + .06;
     const hw = w + .03, corner = c.kind === 'van' || c.kind === 'pickup' || c.kind === 'towtruck' || c.kind === 'utility' ? .18 : c.kind === 'coupe' ? .38 : .31;
-    const offsets = [[-hw + corner, f], [hw - corner, f], [hw, f + corner * 1.38], [hw, r - corner],
+    // A convex profile around the tyres, bars, engine and saddle. Narrow ends
+    // let a pedestrian reach the bike without walking into the front wheel.
+    const offsets = c.kind==='motorcycle' ? [
+        [-.084,front],[.084,front],[hw,-.45],[hw,-.255],[.224,.73],[.115,rear],
+        [-.115,rear],[-.224,.73],[-hw,-.255],[-hw,-.45]
+    ] : [[-hw + corner, f], [hw - corner, f], [hw, f + corner * 1.38], [hw, r - corner],
         [hw - corner, r], [-hw + corner, r], [-hw, r - corner], [-hw, f + corner * 1.38]];
     const s = shape(offsets.map(([x, z]) => toWorld(pose, x, z)));
     s.car = c;
@@ -206,11 +216,14 @@ function footprint(c, pose = c) {
 const carCache = new WeakMap();
 function carShape(c) {
     const o = carCache.get(c);
-    if (o && c.x === o.x && c.z === o.z && c.yaw === o.yaw)
+    if (o && c.kind === o.kind && c.x === o.x && c.z === o.z && c.yaw === o.yaw)
         return o.s;
     const s = footprint(c);
-    carCache.set(c, { x: c.x, z: c.z, yaw: c.yaw, s });
+    carCache.set(c, { kind:c.kind, x: c.x, z: c.z, yaw: c.yaw, s });
     return s;
+}
+function roofHeight(kind) {
+    return vehicle_cabin_js_1.specs[kind].roof+(kind==='suv'?.21:kind==='van'?.16:.05);
 }
 function candidates(a, b, r, y, cars, ignore, vehicle = false, alsoIgnore) {
     const minX = Math.min(a.x, b.x) - r, maxX = Math.max(a.x, b.x) + r, minZ = Math.min(a.z, b.z) - r, maxZ = Math.max(a.z, b.z) + r;
@@ -255,9 +268,11 @@ function candidates(a, b, r, y, cars, ignore, vehicle = false, alsoIgnore) {
         for (const foot of fallenFeet.get(cars) ?? [])
             if (overlaps(foot))
                 list.push(foot);
-    if (vehicle && ignore && (ignore.kind === 'hatch' ? 1.46 : vehicle_cabin_js_1.specs[ignore.kind].roof + (ignore.kind === 'suv' ? .21 : ignore.kind === 'van' ? .16 : .05)) > vehicle_road_js_1.canopy.bottom && Math.abs(a.x - vehicle_road_js_1.canopy.x) < 5 && Math.abs(a.z - vehicle_road_js_1.canopy.z) < 5) {
-        if (overlaps(canopyRoof))
-            list.push(canopyRoof);
+    if (vehicle && ignore) {
+        const top=roofHeight(ignore.kind);
+        if (top > vehicle_road_js_1.canopy.bottom && overlaps(canopyRoof)) list.push(canopyRoof);
+        if(top>2.48)for(const s of localRoofs(minX,minZ,maxX,maxZ))
+            if(top>s.bottom&&overlaps(s))list.push(s);
     }
     const lift = repairBodies.get(cars)?.body;
     if (lift && overlaps(lift))
@@ -520,6 +535,15 @@ function overlapsSchool(p, car) {
         : p.y < wall.top - .005 && discDistance(p, wall).distance < radius - .00001));
 }
 exports.overlapsSchool = overlapsSchool;
+exports.insideStreetscape = function(p,vehicle) {
+    const radius=vehicle?carReach(p):.31;
+    const hull=vehicle?footprint(p,p):null;
+    if(vehicle&&roofHeight(p.kind)>2.48&&
+        localRoofs(p.x-radius,p.z-radius,p.x+radius,p.z+radius).some(s=>
+            roofHeight(p.kind)>s.bottom&&sweepHull(hull,s,0,0)))return true;
+    return localWalls(p.x-radius,p.z-radius,p.x+radius,p.z+radius).some(s=>
+        s.streetscape && (vehicle ? sweepHull(hull,s,0,0) : discDistance(p,s).distance<radius-1e-5));
+};
 function hullFits(c, p, cars, people = [], alsoIgnore) {
     const s = footprint(c, p), reach = carReach(c);
     return candidates(p, p, reach, 0, cars, c, true, alsoIgnore).concat(peopleShapes(p, p, people, reach + .2, (0, world_layout_js_1.groundHeight)(p.x, p.z), vehicle_cabin_js_1.specs[c.kind].roof)).every(b => !sweepHull(s, b, 0, 0));

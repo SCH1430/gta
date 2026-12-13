@@ -39,7 +39,7 @@ const melter=scene(11,'Снегоплавильный пункт','Посмот�
 function nextStormEnd(a) {
     let inside=false;
     for(let offset=0;offset<=920;offset+=5){
-        const type=weatherAt(a.elapsed+offset,(a.minutes+Math.floor(offset/2))%1440).id;
+        const type=weatherAt(a.elapsed+offset,(a.minutes+Math.floor(offset/2))%1440,0,a.c.weather?.season).id;
         if(type==='snow'||type==='wind')inside=true;
         else if(inside)return offset;
     }

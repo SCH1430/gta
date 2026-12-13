@@ -284,6 +284,24 @@ function surfaceAt(x, z) {
     return 'snow';
 }
 exports.lowBarriers = [{ x: -29, z: -18.9, w: 2.7, d: .48 }, { x: 14.5, z: 23, w: 2.4, d: .5 }];
+exports.streetscape = require('./streetscape-layout.js').planStreets(exports.obstacles);
+exports.obstacles.push(...exports.streetscape);
+exports.streetCanopies=exports.streetscape.filter(o=>o.kind==='shop').map(o=>{
+    const awning=o.style===0||o.style===3, length=awning?1.03:1.19;
+    const offset=2.3+length*.5, width=awning?7.74:8.1, flat=o.w>o.d;
+    return {x:o.x+Math.sin(o.yaw)*offset,z:o.z+Math.cos(o.yaw)*offset,
+        w:flat?width:length,d:flat?length:width,bottom:awning?2.48:2.735,top:3.04};
+});
+const nearbyLots = (0,static_box_index_js_1.indexStaticBoxes)(exports.streetscape,exports.bounds,
+    o=>({minX:o.x-o.w/2,maxX:o.x+o.w/2,minZ:o.z-o.d/2,maxZ:o.z+o.d/2}),16,8);
+exports.nearbyLots=nearbyLots;
+exports.restByStreet=({x,z})=>nearbyLots(x-3,z-3,x+3,z+3).some(o=>{
+    if(o.kind==='bench')return (o.x-x)**2+(o.z-z)**2<6.25;
+    if(o.kind!=='shop'||o.style!==0&&o.style!==2)return false;
+    const side=(x-o.x)*Math.cos(o.yaw)-(z-o.z)*Math.sin(o.yaw);
+    const front=(x-o.x)*Math.sin(o.yaw)+(z-o.z)*Math.cos(o.yaw);
+    return Math.abs(side)<4.1&&front>=2.3&&front<4.8;
+});
 const nearbyObstacles = (0, static_box_index_js_1.indexStaticBoxes)(exports.obstacles, exports.bounds, o => ({
     minX: o.x - o.w * .5, maxX: o.x + o.w * .5, minZ: o.z - o.d * .5, maxZ: o.z + o.d * .5
 }), 12, 8);

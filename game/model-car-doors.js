@@ -10,10 +10,10 @@ const { paintFleetDoor } = require("./model-fleet-identity.js");
 const glazing = model_geometry_js_1.glass.clone();
 glazing.vertexColors = true;
 glazing.color.setHex(0xffffff);
-glazing.opacity = .44;
-const glassBase = new T.Color('#81989a'), glassSky = new T.Color('#b9cdd2');
+glazing.opacity = .51;
+const glassBase = new T.Color('#425964'), glassSky = new T.Color('#a2bfcd');
 function glazedMesh(batch, low, high) {
-    const mesh = batch.mesh(glazing), pos = mesh.geometry.attributes.position, ink = mesh.geometry.attributes.color;
+    const mesh = batch.smooth(32).mesh(glazing), pos = mesh.geometry.attributes.position, ink = mesh.geometry.attributes.color;
     const shade = new T.Color();
     for (let i = 0; i < pos.count; i++) {
         const t = T.MathUtils.clamp((pos.getY(i) - low) / (high - low), 0, 1);
@@ -25,20 +25,21 @@ function glazedMesh(batch, low, high) {
 // Shared shader program; each vehicle owns its weather uniforms and glass finish.
 function vehicleGlass(kind, identity) {
     const s = vehicle_cabin_js_1.specs[kind], material = glazing.clone();
-    const weather = { value: new T.Vector4() };
+    const weather = { value: new T.Vector4() }, daylightMix={value:.7};
     const bounds = { value: new T.Vector4(s.w, s.belt, s.roof, s.a) };
     const slope = { value: new T.Vector2(s.b - s.a, Math.hypot(s.b - s.a, s.roof - s.belt)) };
     const chipSpot = { value: new T.Vector2((identity & 1 ? -.51 : .53) * s.w,.17 + ((identity >>> 1) % 9) * .057) };
     const parkingPass = { value:new T.Vector2(s.c,identity && ['sedan','taxi','wagon','coupe'].includes(kind) ? identity%5 : 0) };
     material.onBeforeCompile = shader => {
         shader.uniforms.fleetWeather = weather;
+        shader.uniforms.paneDay=daylightMix;
         shader.uniforms.windowSize = bounds;
         shader.uniforms.windowSlope = slope;
         shader.uniforms.chipSpot = chipSpot;
         shader.uniforms.parkingPass = parkingPass;
         shader.vertexShader = 'varying vec3 panePoint;\n' + shader.vertexShader.replace('#include <begin_vertex>',
             '#include <begin_vertex>\npanePoint = position;');
-        shader.fragmentShader = `varying vec3 panePoint; uniform vec4 fleetWeather; uniform vec4 windowSize; uniform vec2 windowSlope; uniform vec2 chipSpot, parkingPass;
+        shader.fragmentShader = `varying vec3 panePoint; uniform float paneDay; uniform vec4 fleetWeather; uniform vec4 windowSize; uniform vec2 windowSlope; uniform vec2 chipSpot, parkingPass;
             float wiperArc(vec2 p) {
                 float r = length(p), a = atan(p.y, p.x);
                 return smoothstep(.065,.096,r)*(1.-smoothstep(.42,.47,r))*smoothstep(-.04,.06,a)*(1.-smoothstep(1.12,1.23,a));
@@ -87,13 +88,25 @@ function vehicleGlass(kind, identity) {
             float sidePane=smoothstep(.79,.92,u);
             vec3 distantTint=mix(vec3(.0976,.1529,.1812),vec3(.0612,.1046,.1274),sidePane);
             diffuseColor.rgb=mix(diffuseColor.rgb,distantTint,distanceBlend*.94);
-            diffuseColor.a=mix(diffuseColor.a,.96,distanceBlend);`);
+            diffuseColor.a=mix(diffuseColor.a,.96,distanceBlend);
+            diffuseColor.a+=.115*(1.-distanceBlend)*max(sidePane,smoothstep(.68,1.,v));
+            `).replace('#include <opaque_fragment>',`
+                vec3 eye=normalize(vViewPosition);
+                vec3 ray=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
+                float fresnel=1.-clamp(abs(dot(eye,normal)),0.,1.);
+                float horizon=smoothstep(-.06,.13,ray.y)*(1.-smoothstep(.16,.74,ray.y));
+                float band=1.-smoothstep(.015,.084,abs(ray.y-.19+.034*ray.x));
+                vec3 skyTint=vec3(.62,.81,.97);
+                outgoingLight+=skyTint*(.051*horizon+.055*band+.092*fresnel*fresnel)*(1.-distanceBlend)*(.36+paneDay);
+                #include <opaque_fragment>
+            `);
     };
     let cleared = 0;
     return { material, update(snow, damp, daylight, wipers, dt, damage) {
         cleared = T.MathUtils.damp(cleared, wipers ? 1 : 0, wipers ? 4.5 : snow * .12, dt);
         weather.value.set(snow, damp, T.MathUtils.smoothstep(damage,.22,.77), cleared);
-        material.envMapIntensity = .34 + .61 * daylight;
+        daylightMix.value=daylight;
+        material.envMapIntensity = .47 + .61 * daylight;
     } };
 }
 exports.vehicleGlass = vehicleGlass;
@@ -106,7 +119,7 @@ function buildDoor(kind, side, series = 0) {
     const lower = c.sillY + .055;
     const out = [side, 0, 0];
     const point = (x, y, z) => [side * x, y, z];
-    const arch = s.r + (van ? .078 : .055), cuts = [z0, z1];
+    const arch = s.r + (van ? .078 : .055), cuts = [z0, z1, ...[.12,.30,.50,.70,.88].map(t=>z0+(z1-z0)*t)];
     const foot = z => {
         const d = Math.abs(z - s.fw);
         return d < arch ? Math.max(lower, s.r + Math.sqrt(arch * arch - d * d)) : lower;
@@ -120,7 +133,7 @@ function buildDoor(kind, side, series = 0) {
     const innerX = w - .095;
     const skin = z => {
         const base = foot(z);
-        const t = (z - z0) / (z1 - z0), bow = Math.sin(Math.PI * t) * .011;
+        const t = (z - z0) / (z1 - z0), bow = Math.sin(Math.PI * t) * .014;
         return [point(w * .909, base, z), point(w * .984 + bow, base + (h - .14 - base) * .62, z),
             point(w * .995 + bow * .4, h - .143, z), point(sideW, h + .009, z)];
     };
@@ -257,13 +270,14 @@ function buildDoor(kind, side, series = 0) {
         mirrorTrim.rod([0, .39, .03], [mirrorX, mirrorY + .087, .05], .023, '#26333b');
     if (late) {
         mirrorSkin.ball(mirrorX, mirrorY, .059, .111, .064, .111, '#ffffff');
-        mirrorTrim.box(mirrorX, mirrorY, .139, .184, mirrorH - .029, .017, '#354349');
+        mirrorTrim.rounded(mirrorX, mirrorY, .139, .184, mirrorH - .029, .025, .012, '#354349');
         mirrorTrim.ball(mirrorX, mirrorY, .152, .088, .047, .012, '#acc4c7');
     }
     else {
         const width = early ? .149 : .199, z = early ? .130 : .155;
-        (early ? mirrorTrim : mirrorSkin).box(mirrorX, mirrorY, .056, width, mirrorH, early ? .13 : .19, early ? '#31454c' : '#ffffff');
-        mirrorTrim.box(mirrorX, mirrorY, z, width - .031, mirrorH - .037, .014, '#a2bac1');
+        (early ? mirrorTrim : mirrorSkin).rounded(mirrorX, mirrorY, .056, width, mirrorH, early ? .13 : .19, van ? .045 : .042, early ? '#31454c' : '#ffffff');
+        mirrorTrim.rounded(mirrorX, mirrorY, z - .018, width - .009, mirrorH - .009, .04, .019, '#2b383e');
+        mirrorTrim.rounded(mirrorX, mirrorY, z - .006, width - .029, mirrorH - .03, .018, .009, '#a2bac1');
     }
     const mirrorBody = mirrorSkin.mesh(), mirrorFrame = mirrorTrim.mesh();
     const beads = new model_geometry_js_1.Batch(), mirrorZ = late ? .165 : early ? .141 : .168;
@@ -273,7 +287,7 @@ function buildDoor(kind, side, series = 0) {
     drops.name = 'mirror-water-drops';
     drops.visible = false;
     const hingeX = side * (w - vehicle_cabin_js_1.doorHingeInset), hingeZ = c.hingeZ;
-    const external = paint.mesh(), surrounding = trim.mesh(), window = glazedMesh(panes, h, H);
+    const external = paint.smooth(52).mesh(), surrounding = trim.mesh(), window = glazedMesh(panes, h, H);
     window.name = 'side-window';
     window.add(glassEdge([lb, rb, rt, lt], side));
     for (const m of [external, surrounding, window])

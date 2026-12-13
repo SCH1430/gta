@@ -86,8 +86,8 @@ function foldedHood(surface, fit) {
 }
 function collarLining(fit) {
     const knit = new human_cloth_js_1.Surface('knit', -.516), { look, cut } = fit;
-    const top = cut === 'quilted' ? .557 : .548;
-    knit.loft([[.522, .070, .063, .069, 0, .007], [.532, .066, .060, .064, 0, .007], [top, .059, .055, .059, 0, .007]], look.shirt, 0, 20, .91);
+    const top = fit.style.scarf ? .543 : cut === 'quilted' ? .563 : .553;
+    knit.loft([[.505,.077,.072,.080,0,.007],[.521, .072, .066, .073, 0, .007], [.538, .065, .060, .066, 0, .007], [top-.005,.063,.058,.063,0,.007],[top, .059, .055, .059, 0, .007]], look.shirt, 0, 20, .91);
     knit.loft([[top - .002, .060, .056, .060, 0, .007], [top, .056, .052, .056, 0, .007], [top - .007, .054, .050, .054, 0, .007]],
         (0, human_cloth_js_1.tint)(look.shirt, .66), 0, 20, .91);
     return knit.mesh('rib-knit-inner-collar');
@@ -158,8 +158,8 @@ function upperBody(role, fit) {
         [.244, (waist + chest) * .49, .120 + (parka ? .008 : 0), depth - .005, 0, -.002], [.287, chest - .029, depth + (feminine ? .020 : .009), depth + .002],
         [.337, chest - .008, depth + (feminine ? .038 : .026), depth + .010, 0, .001],
         [.375, chest + .003, depth + .019, depth + .024, 0, .006], [.407, chest + .005, depth - .003, depth + .029, 0, .010],
-        [.438, shoulder + .005, depth - .018, depth + .017, 0, .011], [.460, shoulder - .025, .101, .119, 0, .010],
-        [.479, structured ? .129 : .116, .085, .103, 0, .010], [.503, .091, .071, .087, 0, .010], [.515, .071, .061, .073, 0, .009]
+        [.438, shoulder + .001, depth - .014, depth + .017, 0, .011], [.460, shoulder - .031, .104, .121, 0, .010],
+        [.479, structured ? .138 : .125, .087, .106, 0, .010], [.503, .091, .071, .087, 0, .010], [.515, .071, .061, .073, 0, .009]
     ];
     if (parka)
         for (let row = 0; row < 10; row++) {
@@ -176,6 +176,8 @@ function upperBody(role, fit) {
     const finish = name => {
         const torso = surface.mesh(name);
         torso.add(collarLining(fit), personalGear(role, fit, point));
+        const layers=require('./human-layers.js').layers(role,fit);
+        if(layers)torso.add(layers);
         if (fur) torso.add(fur);
         return torso;
     };
@@ -207,15 +209,17 @@ function upperBody(role, fit) {
             const tip = T.MathUtils.smoothstep(t, .67, 1), y = .470 + .011 * Math.cos(t * Math.PI * 2) - (long ? .057 : .033) * tip;
             const bandY = .537 - .043 * tip + (structured ? .009 : 0);
             const inner = [(.064 + .033 * tip) * Math.cos(a), bandY, .008 + (.065 + .025 * tip) * Math.sin(a)];
-            const outer = atAngle(y, a, .004), ridge = atAngle(y + .012, a, .008);
+            const outer = atAngle(y, a, .0028), ridge = atAngle(y + .012, a, .006);
             const roll = [inner[0] * .73 + ridge[0] * .27, inner[1] * .64 + ridge[1] * .36 + .004, inner[2] * .73 + ridge[2] * .27];
-            sections.push([inner, roll, outer]);
-            if (!j)
-                continue;
-            const prev = sections[j - 1], back = Math.sin(a) > 0;
-            surface.panel([[prev[0], inner], [prev[1], roll]], (0, human_cloth_js_1.tint)(l.shade, 1.06), 2, back);
-            surface.panel([[prev[1], roll], [prev[2], outer]], l.shade, 2, back);
+            const lift=Math.max(0,Math.sin(a));
+            inner[1]+=.012*lift;
+            roll[1]+=.016*lift;
+            const welt=inner.map((v,i)=>.66*v+.34*roll[i]);
+            welt[1]+=.0032;
+            sections.push([inner,welt,roll,ridge,outer]);
         }
+        surface.shell(sections,(0,human_cloth_js_1.tint)(l.shade,1.21),2,side<0);
+        surface.shell(sections.map(row=>[row[1],row[1].map((p,k)=>p+(k===1?.0013:0)+(row[2][k]-p)*.075)]),l.main,1,side<0);
     }
     const end = coatLength(role, fit);
     if (fit.skirt) {
@@ -249,7 +253,14 @@ function upperBody(role, fit) {
         const apron = lower.map(([y, w, f, b, x, z]) => [y + .013, w - .005, f + .003, b, x, z]);
         tail.loft(apron, '#354b47', 0, 28, .77, (p, a, j) => { drape(p, a, j); p[2] -= .009; }, false, (_, k) => Math.sin((k + .5) * Math.PI / 14) > -.72);
     }
-    const seam = (coords, w, col, tag = 0, back = false, off = .003) => surface.stroke(coords.map(([x, y]) => point(x, y, off, back)), w, col, tag, back);
+    const seam=(coords,w,col,tag=0,back=false,off=.003)=>{
+        const pts=[point(...coords[0],off+.002,back)];
+        for(let i=1;i<coords.length;i++){
+            const [x,y]=coords[i-1],[u,v]=coords[i],n=Math.ceil(Math.hypot(u-x,v-y)/.016);
+            for(let j=1;j<=n;j++)pts.push(point(x+(u-x)*j/n,y+(v-y)*j/n,off+.002,back));
+        }
+        surface.stroke(pts,w,col,tag,back);
+    };
     const panel = (rows, col, tag = 0, back = false, off = .004, relief = .003) => surface.fittedPatch(rows, (x, y, rise) => point(x, y, rise, back), col, tag, back, off, relief);
     wornPocket(surface, fit, point);
     if (polar && !fit.style.scarf) {
@@ -356,7 +367,7 @@ function upperBody(role, fit) {
             bagMesh.rotation.z = -.14;
             const rear = [[-.108, .472], [-.110, .449], [-.088, .422], [-.053, .387], [-.015, .346], [.032, .302], [.075, .263], [.116, .220], [.145, .195]];
             for (const [w, col, off] of [[.040, '#343e3a', .010], [.029, '#686b57', .013]]) {
-                strap.stroke(rear.map(([x, y]) => { const p = point(x, y, off, true); p[1] -= .39; return p; }), w, col, 0, true);
+                strap.fittedRibbon(rear,w,col,off+.004,true,point);
             }
             const saddle = [[-.123, .457, -.064], [-.120, .474, -.031], [-.116, .489, .009], [-.109, .481, .051], [-.108, .469, .081]];
             strap.panel(saddle.map(([x, y, z]) => [[x - .016, y - .39, z], [x + .016, y - .39 + .006, z]]), '#555c50', 0, true);
@@ -378,7 +389,7 @@ function upperBody(role, fit) {
                 flap.stroke([[x - .014, -.081, .050], [x, -.065, .048], [x + .017, -.049, .046]], .011, canvas.tape, 0, true);
             const strapPts = [[-.128, .465], [-.119, .416], [-.091, .378], [-.038, .32], [.012, .269], [.062, .220], [.115, .17], [.157, .140]];
             for (const [width, col, off] of [[.032, '#343f3c', .010], [.021, '#555b4f', .013]])
-                strap.stroke(strapPts.map(([x, y]) => { const p = point(x, y, off); p[1] -= .39; return p; }), width, col);
+                strap.fittedRibbon(strapPts,width,col,off+.006,false,point);
             const m = finish('courier-field-jacket');
             m.add(bagMesh);
             const lid = flap.mesh('bag-lid');

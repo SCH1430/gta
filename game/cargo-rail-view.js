@@ -44,7 +44,8 @@ function bogies(b, root, length, width) {
                 hub.position.z = side * .76;
                 pivot.add(hub);
                 pivot.add(cube(wheelFace, 0, 0, side * .82, .38, .074, .035), cube(wheelFace, 0, 0, side * .82, .074, .38, .035));
-                b.box(x + axle, .36, side * 1.21, .26, .26, .20, '#575d5c');
+                b.piece('round',x+axle,.37,side*1.182,.364,.257,.364,'#38434a',0,0,Math.PI/2);
+                b.piece('round',x+axle,.37,side*1.316,.226,.075,.226,'#78796d',0,0,Math.PI/2);
             }
         }
     }
@@ -52,11 +53,24 @@ function bogies(b, root, length, width) {
         b.box(0, .90, side * width * .445, length, .36, .12, rust);
     return results;
 }
+const {groundShade} = require('./model-surfaces.js');
 function rollingStock(meta) {
     const root = new THREE.Group(), b = new world_batch_js_1.Batches(root), numbers = new world_batch_js_1.Panels(root);
     root.name = 'Грузовой вагон ' + meta.id;
     const { length: l, width: w, color, style } = meta, end = l * .5, side = w * .5;
     const wheels = bogies(b, root, l, w);
+    const shade = groundShade(w,l);
+    shade.rotation.y=Math.PI/2;
+    root.add(shade);
+    for(const s of [-1,1]) {
+        const z=s*(side-.035);
+        b.box(0,.785,z,l-.22,.069,.081,'#383f42');
+        for(const x of [-end+.35, end-.35]) {
+            b.beam(x,.42,z,x,1.16,z,.056,steel);
+            b.box(x,.47,z,.435,.075,.135,'#757773');
+            b.box(x,.668,z,.435,.062,.135,'#616965');
+        }
+    }
     b.box(0, .85, 0, l - .05, .28, w - .06, frame);
     for (const x of [-end, end]) {
         b.box(x, .89, 0, .24, .24, .42, '#453f3c');
@@ -65,39 +79,79 @@ function rollingStock(meta) {
             b.box(x, .94, z, .17, .12, .29, '#8a7b71');
     }
     if (style === 'engine') {
-        b.box(.87, 1.83, 0, 8.08, 1.67, 2.35, color);
-        b.box(.75, 2.78, 0, 8.57, .22, 2.49, steel);
-        b.box(2.74, 2.51, 0, 3.02, 1.51, 2.61, color);
-        b.box(2.72, 3.34, 0, 3.30, .17, 2.56, '#596c73');
-        b.box(-3.50, 1.47, 0, 2.01, .95, 2.13, color);
-        b.box(-3.63, 2.08, 0, 1.32, .23, 1.27, frame);
-        b.box(4.43, 2.69, 0, .10, .70, 2.33, '#273e4d');
-        b.box(4.495, 2.70, 0, .045, .69, .094, '#728992');
-        for (const z of [-.92, .92])
-            b.lamp(end - .68, 1.39, z, .14, .20, .22, light);
-        b.lamp(4.49, 3.10, 0, .09, .23, .40, '#fff3bb');
+        b.piece('casing',-1.03, 1.83, 0, 5.39, 1.67, 2.35, color);
+        b.piece('casing',-.91, 2.691, 0, 5.72, .196, 2.48, steel);
+        b.piece('casing',-.902,2.823,0,3.41,.129,1.96,frame);
+        for(const x of [-1.84,-.25]) {
+            b.cyl(x,2.89,0,1.38,.094,'#33484c');
+            for(let i=0;i<9;i++)b.box(x,2.95,0,1.26,.035,.03,steel,i*Math.PI/9);
+        }
+        b.cyl(.912,2.965,0,.414,.571,frame);
+        b.piece('casing',2.74, 2.155, 0, 3.02, 2.28, 2.61, color);
+        b.box(2.79,1.026,0,3.51,.198,2.49,frame);
+        b.piece('casing',2.72, 3.34, 0, 3.30, .17, 2.56, '#596c73');
+        b.piece('casing',-3.50, 1.47, 0, 2.01, .95, 2.13, color);
+        b.piece('casing',-3.63, 2.08, 0, 1.32, .23, 1.27, frame);
+        // The short bonnet stops below the forward windows.
+        b.piece('casing',4.501,1.612,0,1.073,1.21,2.335,color);
+        b.piece('casing',4.512,2.206,0,1.099,.148,2.432,steel);
+        b.box(5.041,1.71,0,.056,.762,1.36,'#283e42');
+        for(let i=0;i<8;i++) b.box(5.08,1.39+.09*i,0,.054,.043,1.27,'#55706d');
+        for (const s of [-1,1]) {
+            b.piece('casing',4.231,2.766,s*.567,.127,.768,1.058,'#213743');
+            b.piece('casing',4.293,2.762,s*.567,.042,.644,.928,'#76979c');
+            b.beam(4.32,2.418,s*.367,4.321,2.821,s*.835,.032,'#2d383c');
+            b.piece('casing',5.044,1.651,s*.918,.196,.417,.383,'#354e51');
+            b.piece('round',5.146,1.68,s*.918,.256,.082,.256,'#fff3bb',0,Math.PI/2,0,true);
+            b.box(5.168,1.923,s*.911,.071,.047,.349,'#a0a394');
+        }
+        b.piece('casing',4.282,3.194,0,.161,.244,.413,frame);
+        b.lamp(4.377,3.194,0,.065,.165,.306,'#fff3bb');
         for (const s of [-1, 1]) {
-            b.box(2.60, 2.72, s * (side - .04), 1.83, .64, .041, '#274254');
-            b.box(3.08, 2.72, s * (side - .009), .057, .65, .035, '#82a3ac');
-            b.lamp(2.19, 2.63, s * (side - .005), .49, .20, .022, '#7c7865');
+            b.piece('casing',2.74,2.72,s*side,2.067,.785,.059,'#273a43');
+            b.piece('casing',2.74,2.72,s*(side+.032),1.94,.654,.027,'#78969d');
+            b.box(2.312,2.716,s*(side+.054),.052,.682,.032,'#334952');
+            b.box(1.582,2.041,s*(side+.033),.071,1.896,.065,'#adbaac');
+            b.box(2.764,2.313,s*(side+.037),2.19,.057,.095,'#83918d');
+            for(const x of [-4.96,-3.81,-2.71,1.04,4.25,5.36])
+                b.beam(x,.97,s*side,x,1.93,s*side,.054,'#c0a276');
+            for (const [a,c] of [[-4.96,-2.71],[4.25,5.36]])
+                b.beam(a,1.93,s*side,c,1.93,s*side,.05,'#cbc3a8');
+            b.box(3.08, 2.72, s * (side + .054), .057, .65, .035, '#82a3ac');
+            b.lamp(2.064, 2.63, s * (side + .052), .49, .20, .022, '#7c7865');
             b.box(.36, 1.38, s * side, 10.2, .105, .06, '#bb905b');
             for (let i = 0; i < 13; i++)
                 b.box(-3.10 + i * .168, 2.18, s * 1.19, .045, .56, .05, '#475b5d');
         }
     }
     else if (style === 'tank') {
-        b.piece('round', 0, 1.99, 0, 2.36, l - .58, 2.36, color, 0, Math.PI * .5);
+        for(const s of [-1,1]) {
+            b.piece('dome',s*(end-.502),1.99,0,.976,2.36,2.36,color);
+            b.box(1.59,1.934,s*1.22,.43,.095,.082,steel);
+            for(const dx of [-.215,.215])
+                b.box(1.59+dx,2.24,s*1.222,.043,2.13,.049,frame);
+            b.beam(-.29,3.67,s*.386,2.12,3.67,s*.386,.054,steel);
+            for(const x of [-.29,.91,2.12]) b.beam(x,3.191,s*.386,x,3.67,s*.386,.047,frame);
+        }
+        b.piece('tank', 0, 1.99, 0, 2.36, l - .98, 2.36, color, 0, Math.PI * .5);
         for (const x of [-end + .53, -l * .26, l * .26, end - .53])
-            b.piece('round', x, 1.99, 0, 2.40, .13, 2.40, steel, 0, Math.PI * .5);
+            b.piece('tank', x, 1.99, 0, 2.40, .13, 2.40, steel, 0, Math.PI * .5);
         b.cyl(1.03, 3.202, 0, 1.04, .24, '#6f7776');
         b.box(.91, 3.25, -.04, 2.44, .19, .62, '#726c62');
         for (const s of [-1, 1])
             for (let k = 0; k < 7; k++)
-                b.box(1.59, 1.21 + k * .29, s * 1.22, .32, .063, .095, steel);
+                b.box(1.59, 1.21 + k * .29, s * 1.22, .42, .063, .095, steel);
     }
     else {
         const height = style === 'container' ? 2.28 : style === 'hopper' ? 1.66 : 2.11, bodyBase = 1.05, cy = bodyBase + height * .5;
-        b.box(0, cy, 0, l - .34, height, w - .049, color);
+        b.piece('coach',0, cy, 0, w - .049, height, l - .34, color,Math.PI/2);
+        for(const s of [-1,1]) {
+            const x=s*(end-.16);
+            for(let k=0;k<5;k++)
+                b.box(x,bodyBase+.18+k*(height-.36)/4,0,.073,.077,w-.27,rust);
+            for(const z of [-.74, .74])
+                b.box(x+s*.041,cy,z,.079,height-.07,.047,steel);
+        }
         b.box(0, bodyBase + height + .065, 0, l - .33, .115, w + .04, style === 'hopper' ? '#70695c' : '#839193');
         for (const x of [-end + .20, end - .20])
             for (const z of [-side + .066, side - .066])
@@ -128,7 +182,7 @@ function rollingStock(meta) {
     for (const s of [-1, 1]) {
         const edge = side + (style === 'box' ? .15 : style === 'tank' ? .003 : .067);
         const title = style === 'engine' ? 'КАНАЛЬНАЯ ТЯГА' : meta.id, sub = style === 'container' ? 'КОНТЕЙНЕР · 2022' : style === 'tank' ? 'ТЕПЛОНОСИТЕЛЬ' : style === 'engine' ? meta.id : 'ГРУЗОВАЯ ВЕТКА';
-        const x = style === 'engine' ? -.26 : 1.65, y = style === 'engine' ? 1.71 : 2.27;
+        const x = style === 'engine' ? -.26 : style === 'tank' ? -.68 : style === 'box' ? 2.84 : 1.65, y = style === 'engine' ? 1.71 : 2.27;
         b.box(x, y, s * (edge - .022), 1.92, .66, .071, '#3f5052');
         numbers.place(meta.id, () => (0, world_textures_js_1.signTexture)(title, sub, '#fff0bb', '#33454b', 3.0), x, y, s * (edge + .014), 1.79, .60, s > 0 ? 0 : Math.PI);
     }

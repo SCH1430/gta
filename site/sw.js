@@ -12,8 +12,17 @@ async function matches(response, file) {
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
     return Array.from(digest, n => n.toString(16).padStart(2, '0')).join('') === file.hash;
 }
-async function download(cache, file) {
+async function download(cache, file, previous = []) {
     const url = new URL(file.path, scope).href;
+    for (const source of previous) {
+        try {
+            const copy = await source.match(url);
+            if (copy && await matches(copy.clone(), file)) {
+                await cache.put(url, copy);
+                return;
+            }
+        } catch {}
+    }
     const response = await fetch(url, { cache: 'reload' });
     if (!await matches(response.clone(), file)) throw Error('Не удалось проверить файл ' + file.path);
     await cache.put(url, response);
@@ -26,11 +35,12 @@ self.addEventListener('install', event => {
         const clients = (await self.clients.matchAll({ includeUncontrolled: true, type: 'window' }))
             .filter(client => client.url.startsWith(scope));
         // A failed install leaves the previous version in charge.
+        const previous = await Promise.all((await caches.keys()).filter(key => key.startsWith(prefix) && key !== cacheName).map(key=>caches.open(key)));
         let loaded = 0;
         try {
             for (let i = 0; i < PACK.files.length; i += 6) {
                 const batch = PACK.files.slice(i, i + 6);
-                await Promise.all(batch.map(file => download(cache, file)));
+                await Promise.all(batch.map(file => download(cache, file, previous)));
                 loaded += batch.reduce((sum, file) => sum + file.bytes, 0);
                 for (const client of clients) client.postMessage(state('loading', loaded));
             }

@@ -24,3 +24,19 @@ test('the service worker uses the same manifest as the site', () => {
     assert.ok(embedded, 'service worker is missing its offline package');
     assert.deepEqual(JSON.parse(embedded[1]), manifest);
 });
+
+test('upgrading reuses verified cache entries and fetches corrupted entries again',async()=>{
+    const {runInNewContext}=require('node:vm');
+    const worker=readFileSync(path.join(root,'site/sw.js'),'utf8');
+    const scope='https://example.invalid/game/',stored=[],requested=[];
+    const context={URL,crypto,VERSION:'next',PACK:{files:[]},self:{registration:{scope},addEventListener(){}},
+        fetch:async url=>{requested.push(url);return new Response('abc');}};
+    const download=runInNewContext(worker+'\ndownload',context);
+    const cache={put:async (url,res)=>stored.push(await res.text())};
+    const file={path:'game.js',bytes:3,hash:createHash('sha256').update('abc').digest('hex')};
+    await download(cache,file,[{match:async()=>new Response('abc')}]);
+    assert.deepEqual(requested,[]);
+    await download(cache,file,[{match:async()=>new Response('xyz')}]);
+    assert.deepEqual(requested,[scope+'game.js']);
+    assert.deepEqual(stored,['abc','abc']);
+});

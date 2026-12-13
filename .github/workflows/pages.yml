@@ -19,8 +19,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: node scripts/build.mjs --check
       - run: node --test
       - run: node scripts/build.mjs
+      - run: node scripts/build.mjs --standalone
+      - run: npm install --no-save --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/browser-check.mjs --standalone
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

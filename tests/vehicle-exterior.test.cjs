@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { PerspectiveCamera } = require('../engine/three.module.min.js');
 const { createVehicle } = require('../game/model-cars.js');
-const { specs, ladogaSeries } = require('../game/vehicle-cabin.js');
+const { carSpecs: specs, ladogaSeries } = require('../game/vehicle-cabin.js');
 const { Simulation } = require('../game/sim.js');
 const { vehicleAction, vehiclePanel } = require('../game/vehicle-tools.js');
 

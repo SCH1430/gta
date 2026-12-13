@@ -13,6 +13,7 @@ const engineTuning = {
     taxi: { idle: 42, shift: 12, cutoff: 516, harmonic: 2.07, volume: 1.16 },
     wagon: { idle: 46, shift: 10.4, cutoff: 492, harmonic: 2.25, volume: 1.04 },
     towtruck: { idle: 33, shift: 26, cutoff: 755, harmonic: 4.34, volume: .77, electric: true },
+    motorcycle:{idle:48,shift:18,cutoff:1310,harmonic:3.63,volume:.89},
     utility: { idle: 28, shift: 8.8, cutoff: 380, harmonic: 2.07, volume: 1.31 }
 };
 const tyreFrequencies = { snow: 570, slush: 960, wet: 1310, ice: 2410, metal: 980 };

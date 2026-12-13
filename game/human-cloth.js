@@ -148,6 +148,13 @@ class Surface {
         return this;
     }
     fittedPatch(rows, point, color, tag, back, rise, relief) {
+        // Follow the chest and shoulder curvature along the whole panel.
+        const fitted=[rows[0]];
+        for(let j=1;j<rows.length;j++){
+            const a=rows[j-1],b=rows[j],steps=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/.027));
+            for(let k=1;k<=steps;k++)fitted.push(a.map((n,d)=>T.MathUtils.lerp(n,b[d],k/steps)));
+        }
+        rows=fitted;
         const bands = [], cols = 6;
         for (let j = 0; j < rows.length; j++) {
             const [lo, hi, y] = rows[j], band = [];
@@ -175,6 +182,26 @@ class Surface {
             this.shell(bevel, tint(color, .77), tag, reverse);
         }
         return this;
+    }
+    fittedRibbon(waypoints,width,color,offset,back,point) {
+        const rows=[];
+        for(let i=1;i<waypoints.length;i++){
+            const [x,y]=waypoints[i-1],[u,v]=waypoints[i];
+            const dx=u-x,dy=v-y,len=Math.hypot(dx,dy);
+            if(!len)continue;
+            const n=Math.ceil(len/.012);
+            for(let j=rows.length?1:0;j<=n;j++) {
+                const line=[];
+                for(let k=-2;k<=2;k++){
+                    const t=j/n,cross=k*width/(4*len);
+                    const p=point(x+dx*t-dy*cross,y+dy*t+dx*cross,offset+.0015*(1-k*k*.25),back);
+                    p[1]-=.39;
+                    line.push(p);
+                }
+                rows.push(line);
+            }
+        }
+        return this.shell(rows,color,0,!back);
     }
     stroke(points, width, color, tag = 0, back = false) {
         return this.panel(points.map((p, i) => {

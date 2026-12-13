@@ -4,17 +4,20 @@ const {linePose} = require('./world-railway.js');
 const {places} = require('./culture-stories.js');
 const decode = Array.from({length:256},(_,i)=>(i>=128?1:-1)*(256**((i&127)/127)-1)/255);
 const quoteIds=['inna','master','rider'];
+const dedications = {
+    'жителей дома №23': 'canal-dedication-house',
+    'ночной смены': 'canal-dedication-shift',
+    'водителей линии 07': 'canal-dedication-drivers'
+};
 exports.quotes=['Вещи держатся, пока их есть кому починить.','Молодые у нас учатся на настоящих моторах.','Последний вагон подождал. Значит, мы ещё соседи.'];
 const melody=[293.66,349.23,392.0,349.23,440,392,329.63,293.66];
 const dist=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
 function acoustics(){
-    let nextAmbient=0, oldClock, trainApproached=false, capture=null, playing=null, pendingVoice=null, voiceBus=null, voiceFilter=null, previousZone='street', testPan=null;
+    let nextAmbient=0, oldClock, trainApproached=false, capture=null, playing=null, playingAudio=null, pendingVoice=null, voiceBus=null, voiceFilter=null, previousZone='street', testPan=null;
     const decoded=new Map();
     function available(c){const a=c.audio;return a?.ctx && !a.disposed && !a.paused && !document.hidden && a.ctx.state==='running' ? a : null;}
-    function playBytes(c,raw,preset='field',gain=.72,rate=1,trackDoor=false) {
-        const a=c.audio;
-        if(!a?.ctx||!raw)return false;
-        const ctx=a.ctx;
+    function decodeBytes(ctx,raw) {
+        if(!ctx||!raw)return null;
         let buf=decoded.get(raw);
         if(!buf) {
             const str=atob(raw), n=Math.min(82000,str.length);
@@ -22,16 +25,29 @@ function acoustics(){
             for(let i=0;i<n;i++)data[i]=decode[str.charCodeAt(i)];
             if(decoded.size>7)decoded.clear();decoded.set(raw,buf);
         }
-        if(playing) {try{playing.stop();}catch{} }
-        const src=ctx.createBufferSource(), filter=ctx.createBiquadFilter(), vol=ctx.createGain();
-        src.buffer=buf;src.playbackRate.value=rate;
-        filter.type='lowpass';filter.frequency.value={pocket:1100,bench:3100,monitor:3950,field:3800,door:510}[preset]??3400;
-        vol.gain.value=gain;
-        src.connect(filter).connect(vol).connect(a.mix?.voice??a.master);
-        playing=src;
-        if(trackDoor){voiceBus=vol;voiceFilter=filter;}
-        src.onended=()=>{src.disconnect();filter.disconnect();vol.disconnect();if(playing===src)playing=null;if(voiceBus===vol){voiceBus=voiceFilter=null;}};
-        src.start();return true;
+        return buf;
+    }
+    function playBytes(c,raw,preset='field',gain=.72,rate=1,trackDoor=false) {
+        const a=c.audio, ctx=a?.ctx, buf=decodeBytes(ctx,raw);
+        if(!buf||!a.queueLocalSpeech)return false;
+        if(playing)playingAudio?.cancelLocalSpeech(playing);
+        let src, vol, handle;
+        handle=a.queueLocalSpeech(done=>{
+            src=ctx.createBufferSource();const filter=ctx.createBiquadFilter();vol=ctx.createGain();
+            src.buffer=buf;src.playbackRate.value=rate;
+            filter.type='lowpass';filter.frequency.value={pocket:1100,bench:3100,monitor:3950,field:3800,door:510}[preset]??3400;
+            vol.gain.value=gain;
+            src.connect(filter).connect(vol).connect(a.mix?.voice??a.master);
+            if(trackDoor){voiceBus=vol;voiceFilter=filter;}
+            src.onended=()=>{src.disconnect();filter.disconnect();vol.disconnect();if(playing===handle){playing=playingAudio=null;}if(voiceBus===vol){voiceBus=voiceFilter=null;}done();};
+            src.start();
+        },()=>{
+            if(playing===handle){playing=playingAudio=null;}
+            if(voiceBus===vol){voiceBus=voiceFilter=null;}
+            if(src)try{src.stop();}catch{}
+        });
+        playing=handle&&!handle.finished?handle:null;playingAudio=playing?a:null;
+        return !!playing;
     }
     function voice(c,id,preset,gesture=false) {
         if(gesture)c.audio?.unlock?.();
@@ -113,10 +129,19 @@ function acoustics(){
             if(s.missingSignal)c.record('В полдень прозвучали два сигнала из трёх. На портовом конце моста можно проверить рупор.');
         }
         oldClock=c.minutes;
-        const hearRadio=c.audio?.radioEnabled!==false && ((c.car && c.zone==='street')||dist(p,places.market)<9&&c.zone==='street'||c.zone==='workshop');
-        if(s.request && now>s.request.at && hearRadio && available(c) && !c.audio?.isSpeaking) {
-            c.notify('Канальный FM · «Для '+s.request.who+' — мелодия линии 07».');voice(c,'dj');theme(c,'window',true,5.9);
-            s.request=null;
+        const inCar = !!c.car && c.zone === 'street';
+        const nearReceiver = c.zone === 'workshop' || (c.zone === 'street' && dist(p, places.market) < 9);
+        const hearRadio = c.audio?.radioEnabled && (inCar ? c.audio.station === 'district' : nearReceiver);
+        if (!hearRadio) c.audio?.cancelStationRecording?.();
+        const request = s.request;
+        if (request && now > request.at && hearRadio && available(c) && !c.audio.isSpeaking) {
+            const started = c.audio.stationRecording(dedications[request.who], inCar, () => {
+                if (s.request !== request) return;
+                s.request = null;
+                theme(c, 'window', true);
+                c.persist?.();
+            });
+            if (started) request.at = now + 3;
         }
         if(now<nextAmbient)return;
         nextAmbient=now+5.6;
@@ -131,6 +156,6 @@ function acoustics(){
     }
     return {update,theme,sound,voice,quote:(c,i)=>voice(c,quoteIds[i],'field',true),startCard,isRecording:()=>!!capture,
         card:(c,card,preset)=>{c.audio?.unlock?.();return !!card&&playBytes(c,card.data,preset);},
-        clear(){stopCapture(false);if(playing)try{playing.stop();}catch{}nextAmbient=0;previousZone='street';oldClock=undefined;pendingVoice=null;}};
+        clear(){stopCapture(false);if(playing)playingAudio?.cancelLocalSpeech(playing);playing=playingAudio=null;nextAmbient=0;previousZone='street';oldClock=undefined;pendingVoice=null;}};
 }
 exports.acoustics=acoustics;

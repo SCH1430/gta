@@ -68,8 +68,8 @@ function distantWalker(role, variant, look, shoulderWidth, fit) {
     const profile = [[hem, acrossHip + (long ? .025 : parka ? .023 : .016), long ? .173 : parka ? .165 : .150, .011],
         [.966, acrossHip, long ? .152 : .142, .010], [1.105, waist, depth - (heavy ? .001 : .014), -.002],
         [1.202, chest - .027, depth + (parka ? .020 : .010), -.003], [1.284, chest + .003, depth + (parka ? .032 : .024), .003],
-        [1.326, chest + .005, depth + .015, .010], [1.357, shoulderWidth + .002, depth + .003, .012],
-        [1.386, shoulderWidth - .034, .108, .009], [1.410, .112, .089, .010], [1.429, .076, .074, .008]];
+        [1.326, chest + .005, depth + .015, .010], [1.345, shoulderWidth + .003, depth + .011, .012], [1.369, shoulderWidth - .011, depth + .002, .010],
+        [1.391, shoulderWidth - .044, .111, .009], [1.410, .112, .089, .010], [1.429, .076, .074, .008]];
     const clothRound = .84;
     loft(torso, look.main, profile, 12, clothRound);
     loft(torso, look.shade, [[hem + .006, profile[0][1] + .001, profile[0][2] + .002, .011],
@@ -134,7 +134,10 @@ function distantWalker(role, variant, look, shoulderWidth, fit) {
         }
     }
     panel(look.shade, [[hem + .014, -.007, .007], [1.08, -.007, .007], [1.245, -.007, .007], [1.405, -.005, .005]]);
+    const wrapColors=require('./human-layers.js').colors(role,tailoring);
+    if(wrapColors)loft(torso,wrapColors[0],[[1.35,.123,.127],[1.395,.147,.151],[1.43,.119,.13],[1.46,.092,.097]],12,.9);
     if (role === 'hero') {
+        loft(torso,'#dec7a0',[[1.327,.154,.13,.066],[1.382,.176,.158,.043],[1.423,.158,.12,.03]],12,.9);
         panel(look.shade, [[1.252, -.175, .175], [1.28, -.196, .196], [1.323, -.200, .202], [1.36, -.157, .157], [1.393, -.096, .097]], true, 5);
         panel(look.accent, [[1.247, -.174, .174], [1.252, -.171, .171]], true, 5, .015);
         for (const stripe of courierBackStripes)

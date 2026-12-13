@@ -9,7 +9,7 @@ const vehicle_cabin_js_1 = require("./vehicle-cabin.js");
 const sim_navigation_js_1 = require("./sim-navigation.js");
 const kerbMass = {
     hatch: 980, sedan: 1570, van: 2080, suv: 1710, pickup: 1940, coupe: 1270,
-    taxi: 1480, wagon: 1630, towtruck: 3540, utility: 3070
+    motorcycle: 256, taxi: 1480, wagon: 1630, towtruck: 3540, utility: 3070
 };
 function impactMass(c) {
     return kerbMass[c.kind] + (c.police ? 125 : 0) + (c.systems?.load ?? 0) + (c.systems?.towedMass ?? 0) * .46;

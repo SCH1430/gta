@@ -18,7 +18,7 @@ function besideCargoDoor(sim,car) {
     return distance(sim.hero,(0,collision_js_1.toWorld)(car,1.48,.56)) < 1.15;
 }
 function canInspectHood(sim, c) {
-    return !!c && !sim.transition && !sim.home?.inside && c.id !== sim.driven && !c.carriedBy && !moving(c) &&
+    return !!c && c.kind!=='motorcycle' && !sim.transition && !sim.home?.inside && c.id !== sim.driven && !c.carriedBy && !moving(c) &&
         distance(c, world_layout_js_1.places.garage) < 10 && distance(c, sim.hero) < 5.6;
 }
 const fittings = {
@@ -39,11 +39,16 @@ function vehiclePanel(sim) {
     const jammed = (s.dents.rearLeft ?? 0) > .55 || (s.dents.rearRight ?? 0) > .55;
     const trial = pool.trial, garage = distance(c, world_layout_js_1.places.garage) < 10, needs = c.kind === 'van' && !s.plugged;
     const route = sim.target(), range = s.charge / .0037 / (1 + s.load / 1120);
-    let html = '<h3>' + titles[c.kind] + '</h3><p>Кузов ' + Math.round(c.health) + '% · Фары ' + (Number(s.leftLamp) + Number(s.rightLamp)) + '/2 · Износ шин ' + Math.round(s.tyreWear * 100) + '%' + (s.punctures ? ' · Есть прокол' : '') + '</p>';
+    const bike=c.kind==='motorcycle';
+    const lighting=bike ? (s.leftLamp?'Фара исправна':'Фара разбита') : 'Фары '+(Number(s.leftLamp)+Number(s.rightLamp))+'/2';
+    let html = '<h3>'+titles[c.kind]+'</h3><p>'+(bike?'Рама ':'Кузов ')+Math.round(c.health)+'% · '+lighting+' · Износ шин ' + Math.round(s.tyreWear * 100) + '%' + (s.punctures ? ' · Есть прокол' : '') + '</p>';
     if (active) {
         html += button('manoeuvre', s.manoeuvre ? 'Выключить точный ход' : 'Точный ход · до 7 км/ч');
-        html += button('camera', pool.cockpit ? 'Камера снаружи' : 'Вид из салона') + button('wipers', s.wipers ? 'Выключить дворники' : 'Включить дворники');
-        html += button('window', s.windowsOpen ? 'Поднять боковые стёкла' : 'Опустить боковые стёкла');
+        html += button('camera',pool.cockpit?'Камера снаружи':c.kind==='motorcycle'?'Вид от первого лица':'Вид из салона');
+        if (c.kind!=='motorcycle') {
+            html += button('wipers',s.wipers?'Выключить дворники':'Включить дворники');
+            html += button('window',s.windowsOpen?'Поднять боковые стёкла':'Опустить боковые стёкла');
+        }
         if (c.kind === 'utility')
             html += button('plough', s.plough ? 'Поднять отвал' : 'Опустить отвал');
         if (tow) {
@@ -70,8 +75,8 @@ function vehiclePanel(sim) {
         if (canInspectHood(sim, c))
             html += button('hood', s.hood ? 'Закрыть капот' : 'Поднять капот');
         if (!s.leftLamp)
-            html += button('left', 'Левая фара · 35 ₽');
-        if (!s.rightLamp)
+            html += button('left',bike?'Фара · 35 ₽':'Левая фара · 35 ₽');
+        if (!bike && !s.rightLamp)
             html += button('right', 'Правая фара · 35 ₽');
         if (Math.abs(s.tyre) > .001)
             html += button('align', 'Сход-развал · 95 ₽');
@@ -83,7 +88,7 @@ function vehiclePanel(sim) {
         for (const [id, p] of Object.entries(fittings))
             html += s[p.field] ? '<p>' + p.title + ' · установлено</p>' : button(id, p.title + ' · ' + p.fee + ' ₽');
     }
-    if (!service) {
+    if (!service && c.kind!=='motorcycle') {
         html += '<p>Грузовой отсек · ' + goods[s.cargo] + ' · ' + s.load + ' кг</p>';
         const sideAccess=besideCargoDoor(sim,c);
         if ((nearBoot || sideAccess) && !moving(c)) {
@@ -123,6 +128,8 @@ function vehicleAction(sim, id) {
     if (!c || sim.transition)
         return done('Подойдите к неподвижной машине');
     const s = (0, vehicle_road_js_1.equipment)(c), active = sim.activeCar() === c;
+    if(c.kind==='motorcycle' && ['hood','window','wipers','boot','side-cargo','load','unload'].includes(key))
+        return done('Для мотоцикла это действие недоступно');
     if (key === 'hood' || key === 'garage-hood') {
         if (!canInspectHood(sim, c))
             return done('Остановите машину у канального гаража и подойдите к ней пешком');

@@ -75,6 +75,9 @@ function createRoadLights(scene) {
     const ink = new THREE.Color();
     const nearby = [];
     const selected = [];
+    // Keep one light attached so lamp changes do not recompile all materials.
+    const headlight = new THREE.SpotLight(0xffecd0,0,24,.53,.72,1.65);
+    scene.add(headlight,headlight.target);
     function stamp(car, offsetX, offsetZ, width, length, color) {
         const sin = Math.sin(car.yaw), cos = Math.cos(car.yaw);
         const x = car.x + offsetX * cos + offsetZ * sin, z = car.z - offsetX * sin + offsetZ * cos;
@@ -97,8 +100,8 @@ function createRoadLights(scene) {
             return;
         const spec = vehicle_cabin_js_1.specs[car.police ? 'patrol' : car.kind], color = car.kind === 'van' || car.kind === 'coupe' || car.police ? led : tungsten;
         const sin = Math.sin(car.yaw), cos = Math.cos(car.yaw);
-        for (const side of [-1, 1]) {
-            if ((side === -1 ? car.systems?.leftLamp : car.systems?.rightLamp) === false)
+        for (const side of (car.kind==='motorcycle' ? [0] : [-1,1])) {
+            if ((side <= 0 ? car.systems?.leftLamp : car.systems?.rightLamp) === false)
                 continue;
             let lastY = (0, world_layout_js_1.groundHeight)(car.x, car.z);
             for (const { distance, width, length, gain } of dippedBeam) {
@@ -142,7 +145,7 @@ function createRoadLights(scene) {
             const { car, police } = nearby[i];
             if (car.lights || car.braking) {
                 const spec = vehicle_cabin_js_1.specs[car.police ? 'patrol' : car.kind], color = car.braking ? brakeInk : rearInk;
-                for (const side of [-1, 1])
+                for (const side of (car.kind==='motorcycle' ? [0] : [-1,1]))
                     stamp(car, side * spec.w * .67, spec.rear + 1.25, .59, car.braking ? 3.36 : 1.9, color);
             }
             if (police && flash)
@@ -157,6 +160,17 @@ function createRoadLights(scene) {
         beams.count = 0;
         beamMaterial.opacity = (1 - .65 * daylight) * (.76 + .24 * wet);
         selected.sort((a, b) => a.distance - b.distance);
+        const lead = selected[0]?.car;
+        headlight.intensity = 0;
+        if (lead && quality>0 && !lead.carriedBy) {
+            const lamps = Number(lead.systems?.leftLamp !== false)+Number(lead.kind!=='motorcycle'&&lead.systems?.rightLamp !== false);
+            const y=(0, world_layout_js_1.groundHeight)(lead.x,lead.z);
+            const dx=-Math.sin(lead.yaw),dz=-Math.cos(lead.yaw);
+            const distance=lead.kind==='motorcycle'?.83:2;
+            headlight.position.set(lead.x+dx*distance,y+(lead.kind==='motorcycle'?.93:.75),lead.z+dz*distance);
+            headlight.target.position.set(lead.x+dx*14,y+.33,lead.z+dz*14);
+            headlight.intensity=lamps*36*(1-daylight*.89);
+        }
         const beamLimit = Math.min(selected.length, quality === 0 ? 3 : 6);
         for (let i = 0; i < beamLimit; i++)
             spill(selected[i].car);
