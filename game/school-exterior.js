@@ -2,7 +2,7 @@
 const THREE = require("../engine/three.module.min.js");
 const { Batches, Panels } = require("./world-batch.js");
 const { texture, signTexture } = require("./world-textures.js");
-const { schoolShell, schoolCanopy, schoolWalk, schoolBench, schoolPlanter } = require("./school-site.js");
+const { schoolShell, schoolCanopy, schoolWalk, schoolBench, schoolPlanter, schoolCrossing } = require("./school-site.js");
 const snow = '#dce6e7', frame = '#304751', blue = '#245e78', copper = '#b67a56';
 function paint(w, h, draw) {
     const image = document.createElement('canvas');
@@ -71,6 +71,35 @@ function addSchoolExterior(parent) {
     group.userData.regionalCell = true;
     parent.add(group);
     const { x, z, w, d, h } = body;
+    // Leave the road mesh and its collision plane intact. The crossing joins
+    // the entrance path to the opposite row of shops at pavement level.
+    const crossing=paint(256,768,c=>{
+        const rnd=require('./world-textures.js').random(1430);
+        c.fillStyle='#39404a';
+        c.fillRect(0,376,256,16);
+        for(let i=-5;i<=5;i++){
+            const y=384+i*66;
+            c.fillStyle=i%2?'#ecc561':'#f4f3df';
+            c.fillRect(6,y-17,244,34);
+            for(let k=0;k<140;k++){
+                c.fillStyle='rgba(33,43,52,'+(.1+.45*rnd())+')';
+                c.fillRect(6+rnd()*242,y-17+rnd()*33,1+5*rnd(),1+rnd()*1.4);
+            }
+        }
+    });
+    const stripes=new THREE.Mesh(new THREE.PlaneGeometry(schoolCrossing.width,10.6),
+        new THREE.MeshLambertMaterial({map:crossing,alphaTest:.4,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+    stripes.name='Переход у школы';
+    stripes.receiveShadow=true;
+    stripes.rotation.x=-Math.PI/2;
+    stripes.position.set(schoolCrossing.x,-.005,schoolCrossing.z);
+    group.add(stripes);
+    for(const side of [-1,1]){
+        const stop=schoolCrossing.z+5.79*side;
+        pieces.box(x,.002,stop,schoolCrossing.width,.016,.49,'#caa657');
+        for(let dx=-1.83;dx<=1.84;dx+=.15)
+            pieces.box(x+dx,.014,stop,.038,.014,.41,'#e1bf6d');
+    }
     const front = z + d / 2, doorZ = lobby.z + lobby.d / 2;
     const pathLength = schoolWalk.z2 - schoolWalk.z1, pathMid = (schoolWalk.z1 + schoolWalk.z2) / 2;
     pieces.box(x, .008, pathMid, schoolWalk.width, .032, pathLength, '#929d9c');

@@ -89,7 +89,7 @@ function animatePerson(role, variant, rig) {
     let fabricYaw = 0, bagPitch = 0, bagRoll = 0, passing = 0, cover = 0, lookDown = 0;
     let waitingFor = 0, warmHands = 0, readBoard = 0, holdHood = 0, smile = 0;
     let greetingTime=3, greeted=false, greetingCooldown=0;
-    let reading=0, radioTouch=0, slipBalance=0;
+    let reading=0, radioTouch=0, slipBalance=0, pointing=0, speechBeat=0;
     const residentPosture = rig.style.posture ?? 0, hasHood = rig.style.cut === 'quilted' && !rig.style.scarf;
     const restingPelvicTilt = role === 'resident' ? [.026,.012,-.008,.018][Math.abs(variant)%4] : 0;
     const restingBrow=[.03,-.06,.08,-.02,.10][Math.abs(variant)%5];
@@ -109,7 +109,7 @@ function animatePerson(role, variant, rig) {
         fabricYaw = bagPitch = bagRoll = passing = cover = lookDown = 0;
         waitingFor = warmHands = readBoard = holdHood = smile = 0;
         greetingTime=3; greeted=false; greetingCooldown=0;
-        reading=radioTouch=slipBalance=0;
+        reading=radioTouch=slipBalance=pointing=speechBeat=0;
         nextSnowCheck = 0;
         snowEnds = -Infinity;
         performance.reset();
@@ -163,7 +163,7 @@ function animatePerson(role, variant, rig) {
         const move = smooth(gait.speed, 0, 1.15) * (1 - seat);
         const run = gait.run;
         const wave = Math.sin(gait.phase * Math.PI * 2);
-        const breath = Math.sin(clock * 1.72 + variant * .35);
+        const breath = Math.sin(clock * (1.62 + .055 * (Math.abs(variant)%5)) + variant * .35);
         const gaitWeight = move * (1 - jump) * (1 - fall);
         const free = (1 - seat) * (1 - Math.max(door, doorDuck, push, transferring ? 1 : 0));
         const swingWeight = gaitWeight * free;
@@ -355,6 +355,12 @@ function animatePerson(role, variant, rig) {
             rig.strap.rotation.x = beltSpring;
             rig.strap.scale.y = 1 + beltSpring * .32;
         }
+        if (rig.scarfTail) {
+            const corner = rig.scarfTail.rotation;
+            const flutter = (pose.wind??0) * Math.sin(clock * 6.8) * .034;
+            corner.x = T.MathUtils.damp(corner.x, Math.max(0, .057 * move + flutter - hemSpring * .36), 8, dt);
+            corner.z = T.MathUtils.damp(corner.z, -windup * .62 + wave * .061 * swingWeight + flutter, 7, dt);
+        }
         if (rig.bag && satchelRest && satchelRotation) {
             rig.bag.position.copy(satchelRest);
             rig.bag.position.x += bagRoll * .14;
@@ -420,6 +426,17 @@ function animatePerson(role, variant, rig) {
         greeted=!!pose.anticipation;
         greetingTime+=dt;
         const greeting=streetIdle*smooth(greetingTime,.08,.38)*(1-smooth(greetingTime,.78,1.14));
+        const canTalk = !carry && !boarding && !transferring && !pose.handTargets && !pose.handRootTargets && role === 'resident';
+        pointing = T.MathUtils.damp(pointing, pose.pointing && canTalk ? conversationWeight : 0, 12, dt);
+        const beat = canTalk && !pose.pointing ? conversationWeight * (.19 + .81 * jaw) * (1-move) : 0;
+        speechBeat = T.MathUtils.damp(speechBeat, beat, 8, dt);
+        // Rotate around the base of the skull for a small listening tilt and
+        // continuous nods, leaving the lower neck anchored in the collar.
+        rig.head.rotation.set(
+            -.072 * nod - .027 * speechBeat * Math.sin(clock*6) + .015 * breath * idleWeight,
+            .025 * Math.sin(1.27 * clock) * idleWeight,
+            (.048 * conversationWeight + .021 * idleWeight) * Math.cos(clock*.91+variant) - bank*.18
+        );
         const idlePhase=(clock+variant*.87)%17.3;
         const adjust=streetIdle*(1-greeting)*smooth(idlePhase,8.2,8.7)*(1-smooth(idlePhase,9.32,9.92));
         const scarfAdjust=pose.cold && rig.style.scarf && !pose.carry ? adjust : 0;
@@ -597,6 +614,11 @@ function animatePerson(role, variant, rig) {
                 target.set(side * .047, .225 + side * .038 + breath * .003, -.258);
                 armTo(shoulders[i], elbows[i], target, side, free);
             }
+            else if (carry === 'breakfast') {
+                if (i===0) target.set(-.225,.20+breath*.005,-.307);
+                else target.set(.311,.013+move*.013,-.148+wave*swingWeight*.089);
+                armTo(shoulders[i], elbows[i], target, side, free);
+            }
             else if (i === 1 && (carry === 'cup' || carry === 'parcel' || carry === 'shopping' || carry === 'duffel')) {
                 target.set(side * (carry === 'cup' ? .264 : .235), carry === 'cup' ? .24 : -.015, carry === 'cup' ? -.32 : -.235);
                 armTo(shoulders[i], elbows[i], target, side, free);
@@ -623,9 +645,13 @@ function animatePerson(role, variant, rig) {
                 target.set(.252+.046*Math.sin(greetingTime*15),.458,-.198);
                 armTo(shoulders[i],elbows[i],target,side,greeting);
             }
-            if (pose.pointing && i===1 && free>.5 && !pose.carry) {
-                target.set(.27,.328,-.409);
-                armTo(shoulders[i],elbows[i],target,side,conversationWeight*.84);
+            if (canTalk && i===1 && pointing>.001) {
+                target.set(.246,.346,-.486);
+                armTo(shoulders[i],elbows[i],target,side,pointing);
+            }
+            if (canTalk && i===habit%2 && speechBeat>.001) {
+                target.set(side*(.204+.046*Math.cos(clock*4)),.241+.056*Math.sin(clock*5),-.319);
+                armTo(shoulders[i],elbows[i],target,side,Math.min(1,speechBeat*1.55));
             }
             if (i===0 && scarfAdjust+zipAdjust>.001) {
                 target.set(scarfAdjust ? .075 : .011,scarfAdjust ? .466 : .305+.164*smooth(idlePhase,8.58,9.24),-.158);
@@ -708,8 +734,21 @@ function animatePerson(role, variant, rig) {
             }
             if (near.visible) {
                 const gripping = handTarget || (i === gripHand && handWeight > .51) || (seated && (pose.driverSeatWeight ?? 1) > .72) || carry === 'crate' || (transferring && handing && hand > .35 && hand < .77);
-                const bagHandle = (carry === 'shopping' || carry === 'duffel') && i === 1 && !seated;
-                rig.grip(i, (carry === 'thermos' || carry === 'cup' && i === 1) && !seated ? 'cup' : gripping || bagHandle ? 'handle' : 'rest');
+                const bagHandle = (carry === 'shopping' || carry === 'duffel' || carry === 'breakfast') && i === 1 && !seated;
+                const flask = carry === 'thermos' || (carry === 'breakfast' && i === 0);
+                const waveHand = i === 1 && !carry ? greeting : 0;
+                const direct = canTalk && i === 1 ? pointing : 0;
+                const speaking = canTalk && i === habit%2 ? speechBeat : 0;
+                const mode = (flask || carry === 'cup' && i === 1) && !seated ? 'cup' :
+                    gripping || bagHandle ? 'handle' : direct > .46 ? 'point' : waveHand > .32 ? 'wave' : 'rest';
+                rig.grip(i,mode);
+                const loose = mode !== 'handle' && mode !== 'cup' && !carry && !boarding && !transferring && !rig.tool && !rig.cloth;
+                const wristJoint = rig.wrists[i];
+                if (loose) {
+                    const swing = swingWeight * Math.sin(gait.phase * Math.PI * 2 - .53);
+                    wristJoint.rotation.set(-.06 + side*.134*swing + .09*speaking + .12*direct,
+                        side*(.14+.11*swing) + .72*waveHand + .4*speaking, side*.043 + .28*waveHand*Math.sin(greetingTime*15));
+                } else wristJoint.rotation.set(0,0,0);
             }
         }
         farCoat = pose.coat ?? 0;
@@ -745,11 +784,22 @@ function animatePerson(role, variant, rig) {
             }
         }
         for (const [item, prop] of Object.entries(rig.props)) {
-            prop.visible = carry === item && !transferring && (!seated || item === 'duffel') && (item !== 'tape' || pocket < .93) && fall < .35;
+            const held = carry === item || (carry === 'breakfast' && item === 'thermos');
+            prop.visible = held && !transferring && (!seated || item === 'duffel') && (item !== 'tape' || pocket < .93) && fall < .35;
             if (!prop.visible)
                 continue;
+            if (carry === 'breakfast') {
+                const left = item === 'thermos';
+                palm.set(left ? .038 : -.018,-.261,-.033);
+                elbows[left?0:1].localToWorld(palm);
+                prop.position.copy(spine.worldToLocal(palm));
+                const sway = left ? 0 : .23 * Math.sin(gait.phase*2*Math.PI-.67) * swingWeight;
+                prop.rotation.set(-spine.rotation.x+sway,0,-spine.rotation.z);
+                continue;
+            }
             if (item === 'thermos') {
                 prop.position.set(0,.225+breath*.003,-.258);
+                prop.rotation.set(0,0,0);
                 continue;
             }
             if (item === 'duffel' && seated) {
@@ -824,6 +874,7 @@ function animatePerson(role, variant, rig) {
     gait.reset();
     return {
         root,
+        skeleton:rig.skeleton,
         update,
         resetMotion,
         get footfall() {

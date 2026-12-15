@@ -6,12 +6,12 @@ const { carCabin, specs } = require("./vehicle-cabin.js");
 
 const upholsteries = {
     hatch: ['#576771', '#394951', '#9baea8', 'cloth'],
-    sedan: ['#656054', '#413c38', '#887c69', 'cloth'],
+    sedan: ['#99684c', '#503930', '#d4aa83', 'cloth'],
     van: ['#525d58', '#373f41', '#a1a392', 'vinyl'],
     patrol: ['#445464', '#343e50', '#84929a', 'cloth'],
     suv: ['#656854', '#454b41', '#9e997b', 'cloth'],
     pickup: ['#736455', '#51493e', '#b4a088', 'vinyl'],
-    coupe: ['#59403d', '#3d2c31', '#b67a65', 'sport'],
+    coupe: ['#8c3b36', '#292e36', '#d38d62', 'sport'],
     taxi: ['#64696c', '#40464a', '#b8a47b', 'vinyl'],
     wagon: ['#555b64', '#424653', '#8e9ba6', 'cloth'],
     towtruck: ['#6e5c48', '#4b4239', '#a88d6e', 'vinyl'],
@@ -61,7 +61,17 @@ function addSeat(body, kind, side, z, y, series) {
         body.rod([x + s * .171, y + .022, z + .066], [x + s * .176, y + .339, z + .129], .003, stitch);
         body.rod([x + s * .069, y + .329, z + .236], [x + s * .069, y + height, z + .236], .010, '#8a9697');
     }
-    body.ball(x, y + height, z + .221, .133, .078, .068, main, [-.12, 0, 0]);
+    if(sport) {
+        // One-piece bucket shell with two open harness ports.
+        for(const dir of [-1,1]) {
+            body.rod([x+dir*.194,y+.288,z+.18],[x+dir*.092,y+.485,z+.206],.046,shell,true);
+            body.rod([x+dir*.163,y+.31,z+.124],[x+dir*.09,y+.455,z+.158],.009,stitch,true);
+        }
+        body.box(x,y+.407,z+.193,.066,.152,.054,shell,[-.12,0,0]);
+        body.ball(x,y+.463,z+.197,.137,.082,.063,main,[-.12,0,0]);
+    } else {
+        body.ball(x, y + height, z + .221, .133, .078, .068, main, [-.12, 0, 0]);
+    }
     const driver = side < 0 && z === carCabin(kind).seatZ;
     if (driver && (kind === 'taxi' || kind === 'hatch')) {
         const color = kind === 'taxi' ? '#85827b' : '#80877f';
@@ -194,6 +204,24 @@ function dashboard(kind, series) {
         }
     }
     const consoleZ = z + .066;
+    if (kind==='sedan'||kind==='van'||kind==='coupe') {
+        // Separate glass display above the vents, with a small street grid
+        // and the route 77 junction illuminated in the instrument colour.
+        const sy=y+.07, front=consoleZ+.008;
+        body.box(.074,sy-.07,z+.022,.093,.065,.055,dashFinish);
+        body.box(.074,sy,front-.025,.286,.136,.033,'#1f272c');
+        body.box(.074,sy,front-.005,.267,.116,.009,'#253e48');
+        for(let i=-2;i<=2;i++) {
+            body.box(.071+i*.046,sy,front+.001,.003,.111,.002,'#658086');
+            body.box(.074,sy+i*.023,front+.001,.259,.003,.002,'#526f75');
+        }
+        const path=[[-.054,-.022],[.024,-.022],[.024,.022],[.119,.022],[.119,.044],[.179,.044]];
+        for(let i=1;i<path.length;i++) {
+            const [x0,y0]=path[i-1], [x1,y1]=path[i];
+            lights.rod([x0,sy+y0,front+.005],[x1,sy+y1,front+.005],.003,accent,true);
+        }
+        lights.box(.024,sy-.022,front+.008,.014,.014,.005,tint,[0,0,.77]);
+    }
     body.box(.043,y-.056,z+.058,.267,.054,.026,'#283536');
     for (const px of [-.019,.107])
         for (let i=0;i<3;i++)

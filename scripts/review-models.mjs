@@ -52,6 +52,17 @@ try {
             shot(person.root,i%4,i>>2,4,i===7?2.1:i<2?.57:.72,i===7?.92:h.y+.038,[.36,3.38,.05,-.46,.77,-.28,.4,-.2][i],.015);
         }
         const people=canvas.toDataURL('image/jpeg',.94);
+        for(const [i,[variant,uniform,carry]] of [
+            [15,'barista','cup'],[16,'baker'],[22,'security','breakfast'],[29,'road'],
+            [19,undefined,'shopping'],[27,'arena','duffel'],[0,undefined,'thermos'],[0,undefined,'breakfast']
+        ].entries()){
+            const person=createPerson(i>=6?'hero':'resident',variant,uniform);
+            for(let frame=0;frame<13;frame++)person.update(1/30,i>=4?1.4:0,false,{
+                ground:()=>0,closeFace:true,carry,conversation:i<4,pointing:i===3
+            });
+            shot(person.root,i%4,i>>2,4,i<4?1.43:2.13,i<4?1.22:.91,i%2?-.45:.44,.035);
+        }
+        const shift=canvas.toDataURL('image/jpeg',.94);
         for(const [i,kind] of ['hatch','sedan','taxi','coupe','suv','van'].entries()){
             const car=createVehicle(kind,['#a54d33','#2f7675','#efb040','#7f9cba','#788a61','#cec5aa'][i],false,'fleet-review');
             car.update(.016,0,0,false,false,0,{cameraPosition:camera.position,cameraDistance:4,daylight:.6,wetness:.18});
@@ -85,7 +96,7 @@ try {
         }
         const motorcycle=canvas.toDataURL('image/jpeg',.95);
         bike.dispose();
-        return {people,vehicles,service,rail,motorcycle};
+        return {people,shift,vehicles,service,rail,motorcycle};
     });
     assert.deepEqual(errors,[]);
     for(const [name,url] of Object.entries(sheets))await writeFile(path.join(out,name+'.jpg'),Buffer.from(url.split(',')[1],'base64'));

@@ -80,7 +80,7 @@ function buildSteering(kind) {
         cockpit.add(socket);
         const variant = ({ hatch: 5, sedan: 2, van: 8, patrol: 4, suv: 11, pickup: 7, coupe: 13, taxi: 10, wagon: 12, towtruck: 9, utility: 8 }[kind] + vehicle_cabin_js_1.vehicleIdentity(id)) % 15;
         const hips = new T.Vector3(-c.seatX, c.drivingPose.hipY, c.seatZ);
-        let passenger;
+        let passenger, passengerIdentity;
         let medium, mediumRole = null, mediumCoat = -1, detail = 'close';
         let occupant = null, driver, head, spine;
         let flap, parcel;
@@ -224,15 +224,18 @@ function buildSteering(kind) {
             return close;
         }
         return { root: cockpit, dispose() { setDriver(null); }, update(dt, speed, steer, role, hasBlock = false, coat = 0, cameraDistance = 0, riding = false) {
-                if(riding && !passenger) {
-                    const t=model_distance_js_1.distantAppearance('resident',(variant+4)%15);
+                if(riding && passengerIdentity!==riding) {
+                    const [index,uniform]=Array.isArray(riding)?riding:[(variant+4)%15];
+                    const t=model_distance_js_1.distantAppearance('resident',index,uniform);
+                    passenger?.removeFromParent();
+                    passengerIdentity=riding;
                     passenger=t.rest.clone();
                     passenger.name='Пассажир рейса';
                     passenger.geometry=t.geometry(0,false,0,1,0);
                     passenger.position.set(c.seatX,c.drivingPose.hipY-.618,c.seatZ);
                     cockpit.add(passenger);
                 }
-                if(passenger)passenger.visible=riding && cameraDistance<28;
+                if(passenger)passenger.visible=!!riding && cameraDistance<28;
                 const close = showDriver(role, cameraDistance, coat);
                 const oldAngle = wheelAngle;
                 if (cameraDistance <= 34) {

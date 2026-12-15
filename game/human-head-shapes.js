@@ -17,15 +17,16 @@ const T = require("../engine/three.module.min.js");
 const human_albedo_js_1 = require("./human-albedo.js");
 const headU = (theta) => .5 + Math.sign(theta) * (Math.abs(theta) <= 1 ? .248 * Math.abs(theta) : .248 + .252 * (Math.abs(theta) - 1) / (Math.PI - 1));
 exports.headU = headU;
-const residentPortraits = [0, 3, 0, 1, 2, 1, 2, 3, 0, 3, 0, 1, 2, 1, 0];
+const residentPortraits = [0, 3, 0, 1, 2, 1, 2, 3, 0, 3, 0, 1, 2, 1, 0,
+    1, 0, 3, 0, 1, 0, 3, 2, 3, 0, 1, 0, 1, 2, 3];
 function identity(role, variant) {
     return role === 'hero' || role === 'courier' ? 0 : role === 'vendor' ? 1 : role === 'dispatcher' ? 2 : role === 'mechanic' ? 3 : residentPortraits[Math.abs(variant) % residentPortraits.length];
 }
 const principals = [
-    { jaw: .106, cheek: -.003, temple: -.030, chin: .0052, nose: .0032, nostrils: .0003, dome: -.0018, eye: .0324, tilt: .0007 },
-    { jaw: -.131, cheek: .092, temple: .016, chin: -.0040, nose: -.0028, nostrils: -.0011, dome: .004, eye: .0314, tilt: .0015 },
+    { jaw: .084, cheek: .045, temple: -.021, chin: .003, nose: .0019, nostrils: .0003, dome: -.0012, eye: .0325, tilt: .0009 },
+    { jaw: -.038, cheek: .086, temple: .016, chin: -.0020, nose: -.0028, nostrils: -.0011, dome: .004, eye: .0314, tilt: .0015 },
     { jaw: .058, cheek: -.072, temple: -.030, chin: .0045, nose: .0081, nostrils: .0009, dome: -.004, eye: .0314, tilt: -.0010 },
-    { jaw: .152, cheek: .044, temple: .030, chin: -.0010, nose: -.0009, nostrils: .0020, dome: -.0011, eye: .0331, tilt: .0002 }
+    { jaw: .054, cheek: .061, temple: .018, chin: -.0010, nose: -.0009, nostrils: .0010, dome: .0011, eye: .0324, tilt: .0008 }
 ];
 const residents = [
     { jaw: .10, cheek: .055, temple: .027, chin: .004, nose: -.004, nostrils: .002, dome: -.004, eye: .0354, tilt: -.0008 },
@@ -43,6 +44,21 @@ const residents = [
     { jaw: .107, cheek: .037, temple: -.012, chin: -.006, nose: -.003, nostrils: .001, dome: -.004, eye: .0355, tilt: .0003 },
     { jaw: .034, cheek: .014, temple: .036, chin: -.005, nose: .006, nostrils: .002, dome: .001, eye: .0328, tilt: -.0007 },
     { jaw: -.046, cheek: .074, temple: -.012, chin: .006, nose: .001, nostrils: -.001, dome: .003, eye: .0334, tilt: .0008 },
+    { jaw: -.119, cheek: .073, temple: .033, chin: -.001, nose: -.002, nostrils: -.001, dome: .005, eye: .0324, tilt: .002 },
+    { jaw: .132, cheek: .041, temple: -.008, chin: .001, nose: .001, nostrils: .002, dome: -.006, eye: .0351, tilt: -.001 },
+    { jaw: -.057, cheek: -.023, temple: .024, chin: .004, nose: .005, nostrils: -.001, dome: .002, eye: .0309, tilt: -.0013 },
+    { jaw: .056, cheek: .092, temple: -.012, chin: .007, nose: -.001, nostrils: .001, dome: .001, eye: .0339, tilt: .0012 },
+    { jaw: .092, cheek: .074, temple: .018, chin: -.006, nose: .006, nostrils: .001, dome: -.005, eye: .0345, tilt: -.0017 },
+    { jaw: -.045, cheek: .020, temple: -.027, chin: .002, nose: .006, nostrils: -.001, dome: .003, eye: .0316, tilt: -.0007 },
+    { jaw: .091, cheek: -.051, temple: .003, chin: -.003, nose: -.005, nostrils: -.001, dome: .004, eye: .0334, tilt: .001 },
+    { jaw: .138, cheek: .031, temple: .042, chin: .008, nose: .004, nostrils: .003, dome: -.003, eye: .0321, tilt: -.0012 },
+    { jaw: -.052, cheek: .102, temple: -.012, chin: -.005, nose: -.002, nostrils: .002, dome: .003, eye: .0359, tilt: .0012 },
+    { jaw: -.073, cheek: .014, temple: .035, chin: .003, nose: .003, nostrils: -.002, dome: .005, eye: .0302, tilt: -.0006 },
+    { jaw: .033, cheek: .044, temple: .024, chin: -.003, nose: -.002, nostrils: .001, dome: .002, eye: .0325, tilt: .0022 },
+    { jaw: .124, cheek: -.034, temple: -.018, chin: .006, nose: .002, nostrils: .003, dome: -.004, eye: .0344, tilt: .0002 },
+    { jaw: -.088, cheek: .071, temple: -.013, chin: .003, nose: -.004, nostrils: -.002, dome: .006, eye: .0345, tilt: .0012 },
+    { jaw: -.017, cheek: -.023, temple: -.014, chin: .005, nose: .007, nostrils: .002, dome: -.002, eye: .0326, tilt: -.0014 },
+    { jaw: .037, cheek: .116, temple: .018, chin: .002, nose: -.003, nostrils: .001, dome: -.004, eye: .0311, tilt: .002 },
     { jaw: -.102, cheek: -.039, temple: .026, chin: -.003, nose: -.0036, nostrils: .0012, dome: .004, eye: .0307, tilt: .0008 }
 ];
 const courierFace = residents.length;
@@ -51,10 +67,13 @@ exports.faceVariant = faceVariant;
 const cranialFits = [
     [1.045, .993, 1.025], [1.021, 1.011, 1.018], [.945, 1.025, .964], [1.030, .965, .977], [1.032, .978, 1.042],
     [.955, 1.018, 1.020], [1.014, 1.054, 1.060], [.986, .990, 1.013], [1.057, .991, 1.035], [1.016, .987, .979],
-    [1.036, 1.023, 1.025], [.944, 1.047, .978], [1.040, 1.054, 1.037], [.987, .993, 1.010], [1.010, .971, .973]
+    [1.036, 1.023, 1.025], [.944, 1.047, .978], [1.040, 1.054, 1.037], [.987, .993, 1.010], [1.010, .971, .973],
+    [1.012,.995,.966], [1.041,.98,1.015], [.962,1.042,.985], [1.029,1.019,1.025], [1.061,.974,1.042],
+    [.987,1.029,1.018], [.968,.973,.994], [1.048,1.015,1.043], [1.023,.958,.98], [.977,1.036,.963],
+    [1.025,1.013,1.012], [1.041,.977,.991], [.98,.964,1.011], [.991,1.033,1.028], [1.015,1.025,1.022]
 ];
 const leads = {
-    hero: [1.066, 1.035, 1.040], vendor: [1.012, 1.022, .992], dispatcher: [1.036, 1.032, 1.048], mechanic: [1.056, .997, 1.030], courier: [.987, 1.034, 1.001]
+    hero: [1.064, 1.007, 1.032], vendor: [1.055, .987, 1.012], dispatcher: [1.036, 1.032, 1.048], mechanic: [1.035, .992, 1.030], courier: [1.043, 1.013, 1.012]
 };
 function headScale(role, v) {
     const [x, y, z] = role === 'resident' ? cranialFits[(v + cranialFits.length - 1) % cranialFits.length] : leads[role];
@@ -111,9 +130,12 @@ const profileTangents = profile.map((row, i) => row.slice(1).map((value, k) => {
     const w0 = 2 * h1 + h0, w1 = h1 + 2 * h0;
     return (w0 + w1) / (w0 / d0 + w1 / d1);
 }));
-const age = [.31, .55, .05, .06, .65, .12, 1, .38, .53, .21, .28, .15, .84, .49, .08, .06];
-const beard = [.34, 0, 0, 0, .26, 0, .73, 0, .9, 0, .28, 0, .82, 0, 0, .02];
-const cheekFault = [.8, -.6, -.25, .81, -.60, .31, 1, -.58, .66, .44, -.75, -.22, -.9, .24, .64, .91];
+const age = [.31, .55, .05, .06, .65, .12, 1, .38, .53, .21, .28, .15, .84, .49, .08,
+    .14,.46,.22,.32,.93,.37,.12,.83,.58,.35,.24,.16,.18,.74,.43, .06];
+const beard = [.34, 0, 0, 0, .26, 0, .73, 0, .9, 0, .28, 0, .82, 0, 0,
+    0,.63,0,.12,0,.93,0,.69,0,.22,0,.42,0,.36,0, .02];
+const cheekFault = [.8, -.6, -.25, .81, -.60, .31, 1, -.58, .66, .44, -.75, -.22, -.9, .24, .64,
+    -.45,.17,.83,-.26,.66,-.65,.35,-.79,.38,.23,-.89,.74,.25,-.46,.07, .91];
 const leadAsymmetry = [-.62, .54, -.82, .75];
 const leadAge = [.30, .46, .94, .40];
 const leadBeard = [.42, 0, .25, 0];
@@ -127,14 +149,15 @@ function neckFit(id, variant) {
     return { width: (id % 2 === 0 ? 1 : .92) * (1 - .12 * young + .027 * old), depth: 1 - .10 * young - .045 * old, old, young };
 }
 const profileColumns = [1, 2, 3, 4];
-const warmth = [.75, .55, .48, .78, .60, .72, .61, .52, .57, .65, .41, .85, .73, .70, .38, .87];
+const warmth = [.75, .55, .48, .78, .60, .72, .61, .52, .57, .65, .41, .85, .73, .70, .38,
+    .4,.71,.64,.45,.67,.72,.49,.46,.73,.62,.54,.79,.66,.58,.76, .87];
 const vertexTint = new T.Color();
 const lipTone=new T.Color();
 function faceInk(id, variant, theta, x, y, result) {
     const profile = variant - 1, side = Math.abs(x), forward = Math.max(0, Math.cos(theta));
     const exposed = .72 * gauss((side - .049) / .026) * gauss((y - .141) / .015) + .54 * gauss(x / .022) * gauss((y - .134) / .010);
     const red = exposed * (variant ? warmth[profile] : [.39, .32, .23, .62][id]) * forward;
-    const stubble = !variant&&id===0 ? .89 : beardFor(id, variant);
+    const stubble = !variant&&id===0 ? .68 : beardFor(id, variant);
     const jaw = 1 - T.MathUtils.smoothstep(y, .071 + side * .58, .092 + side * .69);
     const mouth = gauss(x / .033) * gauss((y - .090) / .021);
     const temple = Math.sin(theta) ** 2 * .6 * gauss((y - .139) / .039);
@@ -186,7 +209,7 @@ function skull(id, theta, y, variant) {
     const [w, f, b, center] = skullRow(y), male = id === 0 || id === 2, form = sculpt(id, variant), shape = bones(id, variant);
     // Narrow the lower jaw independently of the temples, keeping the eye
     // sockets registered to the moving eyelids. The beard uses this same surface.
-    const jawTaper=(!variant?[.042,.122,.027,.058][id]:.015+.019*(variant%5));
+    const jawTaper=(!variant?[.045,.058,.027,.068][id]:.013+.016*(variant%5));
     const width = skullWidth(id, y, w, form, shape)*(1-jawTaper*gauss((y-.078)/.031));
     const c = Math.cos(theta), older = facialAge(id, variant);
     const young = 1 - T.MathUtils.smoothstep(older, .05, .25), individual = asymmetry(id, variant);
@@ -224,7 +247,7 @@ function skull(id, theta, y, variant) {
         const lid = (.0009+older*.0014)*gauss((ax-form.eye)/.016)*gauss((y-.153)/.0045);
         const hollow = .0015*gauss((ax-.041)/.017)*gauss((y-.148)/.0033);
         const chin = ((id===0?.0081:.006) + form.chin - .0021 * young) * gauss(x / shape.chinBreadth) * gauss((y - .065) / .011);
-        const infraMalar = (.0035 + older * .0023 - .0014 * young) * gauss((ax - .050) / .014) * gauss((y - .119) / .018);
+        const infraMalar = (.0022 + older * .0023 - .0014 * young) * gauss((ax - .050) / .014) * gauss((y - .119) / .018);
         const mentolabial = .0036 * gauss(x / .022) * gauss((y - .082) / .006);
         const subnasal = .0028 * gauss(x / .008) * gauss((y - .122) / .0032);
         const frontalPlane = shape.forehead * gauss((y - .217) / .038) * gauss(x / .062);

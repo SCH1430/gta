@@ -70,12 +70,12 @@ function makeHairMaterial(color, id, cut, variant) {
 const hairlines = [[0, .220], [.23, .221], [.48, .222], [.66, .217], [.83, .207], [.99, .202],
     [1.10, .189], [1.18, .167], [1.24, .155], [1.29, .166], [1.37, .174], [1.51, .178],
     [1.63, .176], [1.75, .171], [1.86, .162], [1.96, .148], [2.07, .128], [2.26, .116], [2.64, .108], [pi, .103]];
-const roleCuts = ['wave', 'knot', 'part', 'tail'];
+const roleCuts = ['wave', 'knot', 'part', 'bob'];
 const { residentCuts } = require('./human-kits.js');
 const styles = {
     fade: { height: .009, rim: .005, crest: -.01, sweep: .23, wave: .0013 },
     part: { height: .016, rim: .007, crest: -.48, sweep: .66, wave: .0017 },
-    wave: { height: .031, rim: -.003, crest: .24, sweep: -.58, wave: .0035 },
+    wave: { height: .025, rim: -.004, crest: .38, sweep: -.69, wave: .0035 },
     slick: { height: .010, rim: .008, crest: .29, sweep: .41, wave: .0012 },
     knot: { height: .011, rim: -.001, crest: -.26, sweep: .46, wave: .0014 },
     tail: { height: .010, rim: -.003, crest: .12, sweep: -.54, wave: .0013 },
@@ -108,7 +108,7 @@ function hairline(id, variant, a) {
     if (haircut(id, variant) === 'curl')
         rim -= .005 * (1 + .39 * Math.sin(a * 12 + .5)) * gauss(m / .82);
     if (haircut(id, variant) === 'wave' && !variant && id === 0)
-        rim -= .009 * gauss((a - .23) / .54);
+        rim += .009 * gauss((a + .46) / .4) - .002 * gauss((a - .35) / .54);
     rim += .0021 * Math.sin(5 * a + .6) * gauss(m / .85) + .0010 * Math.sin(17 * a + .5) + .0007 * Math.cos(31 * a);
     const nape = T.MathUtils.smoothstep(m, 2.08, 2.91);
     return rim - nape * (.008 + .002 * Math.cos(11*a) + .0013 * Math.cos(23*a));
@@ -206,7 +206,7 @@ function beardFiber() {
     return beardMaterial;
 }
 function facialHair(id, variant, color) {
-    const strength = id===0&&!variant ? .92 : (0, human_head_shapes_js_1.beardFor)(id, variant);
+    const strength = id===0&&!variant ? .69 : (0, human_head_shapes_js_1.beardFor)(id, variant);
     if (strength < .20)
         return;
     const b = new human_head_shapes_js_1.Surface(), base = new T.Color(color), ink = new T.Color();
@@ -281,12 +281,12 @@ function sweptLocks(id,variant,color,cut) {
         const front=j<(hero?22:10);
         const a0=front?(-.96+1.99*j/(hero?21:9)):Math.PI*2*j/(count-1);
         const start=front ? .80-.31*(j%4)/4 : .57+.17*Math.cos(21*j);
-        const length=front?.005+.005*Math.sin(j*17):bob?.028:.006;
+        const length=front?(hero?.001:.005)+.002*Math.sin(j*17):bob?.012:.006;
         const sign=front?-1:(a0>Math.PI?-1:1);
         const width=front?.086+.031*Math.cos(j*5):.121;
         for(let n=0;n<=rows;n++){
-            const u=n/rows,mid=Math.sin(Math.PI*u),t=start*(1-u)+.03+.084*(1+Math.sin(j*4))+(front?0:.07);
-            const sweep=sign*(hero?1.12:.43)*(u-.55)+.135*Math.sin(u*5+.2*j);
+            const u=n/rows,mid=Math.sin(Math.PI*u),t=start*(1-u)+.03+.084*(1+Math.sin(j*4))+(front?(hero?.036:0):.07);
+            const sweep=sign*(hero?1.43:.43)*(u-.55)+.135*Math.sin(u*5+.2*j);
             const arc=(hero?.007:.006)*mid+(curl?.006*Math.sin(u*9):0)-.0015+.002*u**2;
             for(let k=0;k<=cols;k++){
                 const phi=2*pi*k/cols;
@@ -305,7 +305,7 @@ function sweptLocks(id,variant,color,cut) {
     return mesh;
 }
 function hairSurface(role, id, variant, color, indoor, kit) {
-    const b = new human_head_shapes_js_1.Surface(), cut = haircut(id, variant), hat = indoor ? undefined : (0, human_headwear_js_1.wearableHeadwear)(role, variant, kit)?.cut;
+    const b = new human_head_shapes_js_1.Surface(), cut = haircut(id, variant), hat = indoor && kit!=='baker' ? undefined : (0, human_headwear_js_1.wearableHeadwear)(role, variant, kit)?.cut;
     const covered = hat && hat !== 'earband', lead = role !== 'resident', rows = covered ? 8 : lead ? 15 : 10, cols = covered ? 42 : lead ? 68 : 46;
     for (let j = 0; j <= rows; j++)
         for (let i = 0; i <= cols; i++) {
@@ -446,7 +446,7 @@ function humanHead(role, variant = 0, skin = '#be8f76', hair, indoor = false, ki
                 const cheek = gauss((Math.abs(x) - .049) / .024) * gauss((y - .121) / .018);
                 const nose = gauss(x / .016) * gauss((y - .121) / .013);
                 const lips = gauss(x / .023) * gauss((y - .096) / .0065);
-                const flush = .12 * cheek + .16 * nose + (role === 'mechanic' || role === 'courier' ? .17 * lips : 0);
+                const flush = .068 * cheek + .102 * nose + (role === 'mechanic' || role === 'courier' ? .12 * lips : 0);
                 const eyeSocket=gauss((Math.abs(x)-.034)/.023)*gauss((y-.151)/.010);
                 const shade = 1-.059*eyeSocket-(visor ? .12 * gauss((y - .19) / .019) * gauss(x / .078) : 0);
                 colors.setXYZ(i, shade * colors.getX(i) * (1 + flush * .38), shade * colors.getY(i) * (1 - flush), shade * colors.getZ(i) * (1 - flush * .75));

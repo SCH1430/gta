@@ -17,6 +17,11 @@ function vehicleIdentity(id) {
     return hash >>> 0;
 }
 exports.vehicleIdentity = vehicleIdentity;
+// Only the long-distance estate carries a moulded roof box. Do not place
+// accessory state in saves; replay and traffic derive it from the same ID.
+function wagonRoofBox(id) { return !!id && !(vehicleIdentity(id)&1); }
+exports.wagonRoofBox = wagonRoofBox;
+exports.wagonRoofHeight = id => exports.specs.wagon.roof+(wagonRoofBox(id) ? .45 : .16);
 function ladogaSeries(id) { return id ? Number(vehicleIdentity(id) % 3 === 0) : 0; }
 exports.extraFleet = [
     ['fleet-mayak', 'taxi', -44, 20, Math.PI / 2, '#ddb450'],

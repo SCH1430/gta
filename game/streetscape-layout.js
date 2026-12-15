@@ -1,5 +1,6 @@
 "use strict";
 const region = require('./region-layout.js');
+const {shopHeight}=require('./streetscape-design.js');
 const {regionalWalks} = require('./region-traffic.js');
 const {expansionRoads} = require('./world-expansion-layout.js');
 
@@ -51,7 +52,7 @@ function planStreets(obstacles) {
     for(const o of [...blocked,...obstacles])reserve(o);
     function place(kind,x,z,yaw,style,scale=1) {
         const [w,d,h]=kind==='block'?[19,11,style%2?16.1:12.9]:
-            kind==='shop'?[7.8,4.6,3.87]:kind==='bench'?[2.4,.75,1.02]:
+            kind==='shop'?[7.8,4.6,shopHeight({kind,x,z,style})]:kind==='bench'?[2.4,.75,1.02]:
             kind==='planter'?[2.2,1.28,.86]:[.36*scale,.36*scale,7.8*scale];
         const horizontal=Math.abs(Math.sin(yaw))<.5;
         const o={streetscape:true,kind,x,z,yaw,style,scale,w:horizontal?w:d,d:horizontal?d:w,h};

@@ -35,12 +35,12 @@ try {
         for(const p of actors)scene.add(p.root);
         await new Promise(resolve=>{if(scene.environment)return resolve();T.DefaultLoadingManager.onLoad=resolve;setTimeout(resolve,4400)});
         const result={};
-        function street(name,x,z,angle,clock=1065,season='winter',distance=3.9,height=2.25,crowd=false) {
+        function street(name,x,z,angle,clock=1065,season='winter',distance=3.9,height=2.25,crowd=false,view) {
             const c=load('game/weather.js').weatherAt(80,clock,0,season),co=Math.cos(angle),si=Math.sin(angle);
             const focus={x,z,y:0,yaw:angle,speed:0},people=[];
             for(const [i,p] of actors.entries()){
                 const [dx,dz]=[[0,0],[1.35,1.8],[2.36,2.08],[-1.8,4.5]][i];
-                p.root.visible=!i||crowd;
+                p.root.visible=!view&&(!i||crowd);
                 if(!p.root.visible)continue;
                 const px=x+dx*co-dz*si,pz=z-dx*si-dz*co;
                 p.root.position.set(px,layout.groundHeight(px,pz),pz);
@@ -50,6 +50,10 @@ try {
             }
             camera.position.set(x+distance*si+.53*co,height,z+distance*co-.53*si);
             camera.lookAt(x-3*si+.53*co,1.01,z-3*co-.53*si);
+            if(view){
+                camera.position.set(x,height,z);
+                camera.lookAt(...view);
+            }
             camera.updateMatrixWorld();
             world.update(80,-1,focus,undefined,'normal',c.daylight,clock,c.wet,c,2,0);
             sky(.016,focus,false,[],people,80,camera,undefined,2,()=>false,{weather:c,clock});
@@ -63,6 +67,22 @@ try {
         street('quarry',-444,-160,.24,930);
         street('center',-32,28,1.46,820,'winter',3.3,2.04,true);
         street('river',46,216,-.35,1040,'autumn');
+        street('radio',198.62,-370.71,0,810,'spring',0,5,false,[193.61,7,-392.13]);
+        street('mill',-700.88,757.91,0,1065,'winter',0,6,false,[-707.03,8.3,731.67]);
+        street('cargo',-940.73,-496.52,0,1000,'autumn',0,5,false,[-919.31,7,-501.54]);
+        const {CityCareer}=load('game/city-career.js');
+        const {createPickup}=load('game/career-view.js');
+        const job=new CityCareer(), stops=createPickup(scene);
+        const player={x:-239.32,z:38.61}, sim={hero:player,elapsed:9};
+        job.start('warm',sim);
+        job.active.step=1;
+        stops.update(.05,sim,job,true);
+        const hero=createPerson('hero');
+        scene.add(hero.root);
+        hero.root.position.set(player.x,0,player.z);
+        hero.root.rotation.y=-2.04;
+        hero.update(.05,0,false,{carry:'thermos',ground:layout.groundHeight});
+        street('bakery',-238.79,35.35,0,1030,'winter',0,1.56,false,[-238.3,1.77,39.83]);
         return result;
     });
     assert.deepEqual(errors,[]);

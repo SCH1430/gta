@@ -110,8 +110,85 @@ function browser(t) {
     }
     const key = (code, type = 'keydown') => dispatch(document.activeElement, window, type, { code, key: code === 'Space' ? ' ' : code });
     const click = button => dispatch(button, root, 'click');
-    return { ui, root, key, click, actions };
+    return { ui, root, key, click, actions, dispatch };
 }
+
+test('mouse movement uses foot, chase and cabin sensitivity and never crosses HUD boundaries', t => {
+    const {ui,root,dispatch}=browser(t);
+    const field=root.querySelector('.k-look');
+    const move=(x,y,target=field)=>dispatch(target,root,'pointermove',
+        {pointerType:'mouse',pointerId:1,clientX:x,clientY:y,buttons:0});
+    ui.setSettings({sensitivity:1.5,carSensitivity:2,cabinSensitivity:.5});
+    move(180,90);
+    move(200,80);
+    assert.deepEqual(ui.takeLook(),{x:30,y:-15});
+    move(500,90,root.querySelector('button[data-action="pause"]'));
+    move(430,60);
+    assert.deepEqual(ui.takeLook(),{x:0,y:0});
+    ui.update({driving:true});
+    move(100,20);
+    move(110,30);
+    assert.deepEqual(ui.takeLook(),{x:20,y:20});
+    ui.update({cockpit:true});
+    move(80,40);
+    assert.deepEqual(ui.takeLook(),{x:-15,y:5});
+    ui.open('phone');
+    move(120,100);
+    move(100,160);
+    assert.deepEqual(ui.takeLook(),{x:0,y:0});
+    ui.close();
+    move(220,370);
+    assert.deepEqual(ui.takeLook(),{x:0,y:0});
+    ui.setSettings({mouseLook:false});
+    move(240,400);
+    assert.deepEqual(ui.takeLook(),{x:0,y:0});
+});
+
+test('relative mouse input is counted once, menus unlock and browser Escape pauses', t => {
+    const {ui,root,key,dispatch}=browser(t);
+    const field=root.querySelector('.k-look');
+    const setLock=target=>{
+        document.pointerLockElement=target;
+        document.dispatchEvent(new Event('pointerlockchange'));
+    };
+    field.requestPointerLock=()=>setLock(field);
+    document.exitPointerLock=()=>setLock(null);
+    const lock=()=>dispatch(field,root,'pointerdown',{pointerType:'mouse',button:0,pointerId:1});
+    lock();
+    assert.equal(document.pointerLockElement,field);
+    for(let i=0;i<2;i++){
+        const move={pointerType:'mouse',pointerId:1,clientX:20+i,clientY:60,movementX:10,movementY:-4};
+        dispatch(field,root,'pointermove',move);
+        dispatch(field,document,'mousemove',move);
+    }
+    assert.deepEqual(ui.takeLook(),{x:20,y:-8});
+    key('KeyM');
+    assert.equal(document.pointerLockElement,null);
+    assert.equal(ui.getPanel(),'map');
+    key('Escape');
+    lock();
+    setLock(null);
+    assert.equal(ui.getPanel(),'pause');
+    setLock(field);
+    assert.equal(document.pointerLockElement,null,'late permission cannot take the cursor from a menu');
+});
+
+test('touch and classic mouse drag keep working without pointer lock', t => {
+    const {ui,root,dispatch}=browser(t);
+    const field=root.querySelector('.k-look');
+    field.setPointerCapture=()=>{};
+    let requested=false;
+    field.requestPointerLock=()=>{requested=true;};
+    for(const pointerType of ['touch','mouse']){
+        if(pointerType==='mouse')ui.setSettings({mouseLook:false});
+        const point={pointerType,pointerId:2,button:0,clientX:50,clientY:30};
+        dispatch(field,root,'pointerdown',point);
+        dispatch(field,root,'pointermove',{...point,clientX:90,clientY:12});
+        dispatch(field,root,'pointerup',point);
+        assert.deepEqual(ui.takeLook(),{x:40,y:-18});
+    }
+    assert.equal(requested,false);
+});
 
 test('focused HUD buttons retain Space and Enter while Space stays a gameplay key', t => {
     const { ui, root, key, actions } = browser(t);

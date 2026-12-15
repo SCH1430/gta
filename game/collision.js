@@ -222,8 +222,9 @@ function carShape(c) {
     carCache.set(c, { kind:c.kind, x: c.x, z: c.z, yaw: c.yaw, s });
     return s;
 }
-function roofHeight(kind) {
-    return vehicle_cabin_js_1.specs[kind].roof+(kind==='suv'?.21:kind==='van'?.16:.05);
+function roofHeight({kind,id}, clearance) {
+    if(kind==='wagon') return vehicle_cabin_js_1.wagonRoofHeight(id);
+    return vehicle_cabin_js_1.specs[kind].roof+(clearance ?? (kind==='suv'?.21:kind==='van'?.16:.05));
 }
 function candidates(a, b, r, y, cars, ignore, vehicle = false, alsoIgnore) {
     const minX = Math.min(a.x, b.x) - r, maxX = Math.max(a.x, b.x) + r, minZ = Math.min(a.z, b.z) - r, maxZ = Math.max(a.z, b.z) + r;
@@ -235,7 +236,7 @@ function candidates(a, b, r, y, cars, ignore, vehicle = false, alsoIgnore) {
                 list.push(s);
     if (maxX >= -2.65 && minX <= 14.46 && maxZ >= -8.85 && minZ <= 92.48) {
         const base = vehicle ? Math.max((0, world_layout_js_1.groundHeight)(a.x, a.z), (0, world_layout_js_1.groundHeight)(b.x, b.z)) : y;
-        const roof = base + (vehicle && ignore ? vehicle_cabin_js_1.specs[ignore.kind].roof + .14 : 1.42);
+        const roof = base + (vehicle && ignore ? roofHeight(ignore,.14) : 1.42);
         for (const s of localQuarter(minX, minZ, maxX, maxZ)) {
             if (!overlaps(s) || s.bottom >= roof || s.top <= base + .004)
                 continue;
@@ -269,7 +270,7 @@ function candidates(a, b, r, y, cars, ignore, vehicle = false, alsoIgnore) {
             if (overlaps(foot))
                 list.push(foot);
     if (vehicle && ignore) {
-        const top=roofHeight(ignore.kind);
+        const top=roofHeight(ignore);
         if (top > vehicle_road_js_1.canopy.bottom && overlaps(canopyRoof)) list.push(canopyRoof);
         if(top>2.48)for(const s of localRoofs(minX,minZ,maxX,maxZ))
             if(top>s.bottom&&overlaps(s))list.push(s);
@@ -304,7 +305,7 @@ function candidates(a, b, r, y, cars, ignore, vehicle = false, alsoIgnore) {
             list.push(bank);
     for (const c of cars)
         if (c !== ignore && c !== alsoIgnore && !c.carriedBy && c.x + 4.1 >= minX && c.x - 4.1 <= maxX && c.z + 4.1 >= minZ && c.z - 4.1 <= maxZ) {
-            if (!vehicle && y > c.y + vehicle_cabin_js_1.specs[c.kind].roof + .17)
+            if (!vehicle && y > c.y + roofHeight(c,.17))
                 continue;
             const s = carShape(c);
             if (overlaps(s))
@@ -538,15 +539,15 @@ exports.overlapsSchool = overlapsSchool;
 exports.insideStreetscape = function(p,vehicle) {
     const radius=vehicle?carReach(p):.31;
     const hull=vehicle?footprint(p,p):null;
-    if(vehicle&&roofHeight(p.kind)>2.48&&
+    if(vehicle&&roofHeight(p)>2.48&&
         localRoofs(p.x-radius,p.z-radius,p.x+radius,p.z+radius).some(s=>
-            roofHeight(p.kind)>s.bottom&&sweepHull(hull,s,0,0)))return true;
+            roofHeight(p)>s.bottom&&sweepHull(hull,s,0,0)))return true;
     return localWalls(p.x-radius,p.z-radius,p.x+radius,p.z+radius).some(s=>
         s.streetscape && (vehicle ? sweepHull(hull,s,0,0) : discDistance(p,s).distance<radius-1e-5));
 };
 function hullFits(c, p, cars, people = [], alsoIgnore) {
     const s = footprint(c, p), reach = carReach(c);
-    return candidates(p, p, reach, 0, cars, c, true, alsoIgnore).concat(peopleShapes(p, p, people, reach + .2, (0, world_layout_js_1.groundHeight)(p.x, p.z), vehicle_cabin_js_1.specs[c.kind].roof)).every(b => !sweepHull(s, b, 0, 0));
+    return candidates(p, p, reach, 0, cars, c, true, alsoIgnore).concat(peopleShapes(p, p, people, reach + .2, (0, world_layout_js_1.groundHeight)(p.x, p.z), roofHeight(c,0))).every(b => !sweepHull(s, b, 0, 0));
 }
 function moveHull(c, dx, dz, yaw, cars, people = []) {
     const delta = (0, sim_navigation_js_1.wrapAngle)(yaw - c.yaw), steps = Math.max(1, Math.ceil(Math.abs(delta) / .03)), reach = carReach(c);
@@ -556,7 +557,7 @@ function moveHull(c, dx, dz, yaw, cars, people = []) {
         let x = dx / steps, z = dz / steps;
         const nextYaw = pose.yaw + delta / steps;
         const end = { x: pose.x + x, z: pose.z + z };
-        const nearby = candidates(pose, end, reach, 0, cars, c, true).concat(peopleShapes(pose, end, people, reach + .2, (0, world_layout_js_1.groundHeight)(pose.x, pose.z), vehicle_cabin_js_1.specs[c.kind].roof));
+        const nearby = candidates(pose, end, reach, 0, cars, c, true).concat(peopleShapes(pose, end, people, reach + .2, (0, world_layout_js_1.groundHeight)(pose.x, pose.z), roofHeight(c,0)));
         if (!nearby.length) {
             pose = { x: pose.x + x, z: pose.z + z, yaw: nextYaw };
             continue;

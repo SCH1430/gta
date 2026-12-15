@@ -2,7 +2,11 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.civilians = exports.jobs = void 0;
 exports.streetWardrobe = streetWardrobe;
-exports.residentCuts = ['crop', 'bob', 'curl', 'knot', 'buzz', 'tail', 'part', 'slick', 'curl', 'knot', 'buzz', 'bob', 'fade', 'slick', 'part', 'curl'];
+exports.residentCuts = [
+    'crop', 'bob', 'curl', 'knot', 'buzz', 'tail', 'part', 'slick', 'curl', 'knot', 'buzz', 'bob', 'fade', 'slick', 'part',
+    'knot', 'crop', 'wave', 'fade', 'bob', 'curl', 'tail', 'part', 'slick', 'wave', 'bob', 'buzz', 'curl', 'crop', 'tail',
+    'curl' // Courier portrait
+];
 exports.streetUniform = id => regionalOutfits[id];
 exports.addKit = addKit;
 exports.jobs = {
@@ -41,25 +45,42 @@ exports.civilians = [
     { ...transit, openKnit: true, main: '#784c54', shade: '#573b44', accent: '#c7ad8c', shirt: '#c3b7a2', pants: '#404853', scale: 1.031, build: -.24 },
     { ...rail, shearling:true, main: '#756055', shade: '#504740', accent: '#ceb17e', shirt: '#756b64', pants: '#504649', scale: .982, build: .55 },
     { ...commuter, scarf: '#c8b18c', main: '#77616b', shade: '#4d454d', accent: '#cd9f8b', shirt: '#baa495', pants: '#484350', scale: .920, build: .24, hemOffset: -.035, posture: .043, bootColor: '#8c6552' },
-    { ...polar, main: '#5c6850', shade: '#454c38', accent: '#b7b185', shirt: '#6f6545', pants: '#444c43', scale: 1.050, build: .70, legEase: .09, gait: 'worker' }
+    { ...polar, main: '#5c6850', shade: '#454c38', accent: '#b7b185', shirt: '#6f6545', pants: '#444c43', scale: 1.050, build: .70, legEase: .09, gait: 'worker' },
+    { ...commuter, main:'#9e5443', shade:'#653730', accent:'#e7b771', shirt:'#e3c595', pants:'#474557', scale:.972, build:-.21, gait:'quick', hemOffset:.085 },
+    { ...site, workJacket:true, main:'#596d50', shade:'#35472f', accent:'#c39c60', shirt:'#e7cfaa', pants:'#53473e', scale:1.014, build:.79, legEase:.07, hemOffset:-.03 },
+    { ...polar, vest:true, main:'#c68542', shade:'#774733', accent:'#f2d698', shirt:'#445365', pants:'#33435a', scale:1.007, build:-.48, hemOffset:.057, gait:'quick' },
+    { ...transit, kit:'sport', main:'#37556f', shade:'#223543', accent:'#df8b32', shirt:'#e8dfca', pants:'#364154', scale:1.061, build:.42, gait:'courier' },
+    { ...commuter, shearling:true, main:'#637950', shade:'#3b4d33', accent:'#ccb697', shirt:'#62554d', pants:'#584140', scale:.913, build:.54, posture:-.082, gait:'careful' },
+    { ...canal, main:'#476577', shade:'#2d4047', accent:'#eb9859', shirt:'#515553', pants:'#455259', scale:.978, build:-.27, gait:'commuter', backpack:true },
+    { ...transit, openKnit:true, main:'#a75938', shade:'#613932', accent:'#b1977b', shirt:'#e5d4b3', pants:'#4b4d45', scale:1.043, build:.08, posture:.037 },
+    { ...rail, shearling:true, main:'#3d4a60', shade:'#222e3f', accent:'#aea181', shirt:'#938976', pants:'#353a42', scale:1.012, build:.94, legEase:.11, posture:-.060 },
+    { ...polar, scarf:'#f2ce8b', main:'#325152', shade:'#213438', accent:'#daaa68', shirt:'#887861', pants:'#423747', scale:.954, build:.65, hemOffset:-.085 },
+    { ...commuter, main:'#62554b', shade:'#463630', accent:'#ccba82', shirt:'#ae9e88', pants:'#374550', scale:1.079, build:-.32, hemOffset:-.018 },
+    { ...site, kit:'post', main:'#405f8d', shade:'#243854', accent:'#f9bb5b', shirt:'#b7c9de', pants:'#37445b', scale:.987, build:.28, gait:'courier' },
+    { ...polar, vest:true, backpack:true, main:'#9f4738', shade:'#6d3026', accent:'#ebab56', shirt:'#434346', pants:'#333e40', scale:1.041, build:.57, gait:'worker' },
+    { ...transit, kit:'sport', main:'#725983', shade:'#372a54', accent:'#e8baa2', shirt:'#c3b49c', pants:'#3f3e53', scale:.929, build:-.53 },
+    { ...commuter, scarf:'#5d8482', main:'#64595f', shade:'#443f48', accent:'#d2b089', shirt:'#d7c4b2', pants:'#464a4d', scale:1.026, build:.33, gait:'careful', posture:-.052 },
+    { ...rail, main:'#a57545', shade:'#6b4735', accent:'#f6ca91', shirt:'#465550', pants:'#514342', scale:.984, build:.29, gait:'worker' }
 ];
 const outerWardrobe = {
-    radio: [6, 11],
-    quarry: [5, 2],
-    water: [9, 4],
-    dock: [8, 13],
-    northpark: [1, 3],
-    cargo: [0, 5],
-    dam: [8, 10],
-    mill: [14, 12]
+    radio: [28, 11],
+    quarry: [5, 26],
+    water: [9, 20],
+    dock: [8, 23],
+    northpark: [27, 18],
+    cargo: [0, 29],
+    dam: [16, 10],
+    mill: [14, 22]
 };
-const streetOrder = [0, 3, 4, 5, 1, 8, 2, 7, 6, 10, 9, 12, 11, 13, 14];
+const streetOrder = [17, 22, 4, 5, 19, 8, 26, 7, 24, 10, 9, 27, 11, 23, 14, 0, 3, 16, 21, 1, 28, 2, 18, 6, 25, 20, 12, 29, 13, 15];
 const regionalOutfits = {
     'region-water-walker-0':'angler', 'region-radio-walker-2':'radioFan',
     'region-cargo-walker-0':'customs', 'region-mill-walker-2':'garageVisitor'
 };
 // Fittings are selected by the scene. Face, height and build still come from the resident.
 exports.uniforms = {
+    barista: { indoor:true, cut:'windbreaker', kit:'barista', main:'#f3d6ab', shade:'#b18766', shirt:'#853b42', accent:'#ecc682', pants:'#47343a' },
+    baker: { indoor:true, cut:'windbreaker', kit:'baker', main:'#fff2db', shade:'#b7986d', shirt:'#c59347', accent:'#98503b', pants:'#574b42' },
     tram: { cut: 'workwear', kit: 'station', main: '#475c61', shade: '#2e4144', shirt: '#b4c6c6', accent: '#bd9e66' },
     cleaner: { cut: 'quilted', kit: 'worksite', main: '#546d70', shade: '#364f56', shirt: '#8a9c94', accent: '#d6c291', reflective: '#d9d9bb' },
     road: { cut: 'workwear', kit: 'worksite', main: '#ae7750', shade: '#725547', shirt: '#65767d', accent: '#e6b85b', reflective: '#dedfc6' },
@@ -90,7 +111,7 @@ function streetWardrobe(id, fallback) {
         return outerWardrobe[region[1]]?.[Number(region[2]) / 2] ?? fallback;
     const numbered = /^(ambient-walker|walker|local)-(\d+)$/.exec(id);
     if (numbered) {
-        const start = numbered[1] === 'local' ? 6 : numbered[1] === 'walker' ? 3 : 0;
+        const start = numbered[1] === 'local' ? 22 : numbered[1] === 'walker' ? 15 : 0;
         return streetOrder[(Number(numbered[2]) + start) % streetOrder.length];
     }
     return Object.hasOwn(regularWardrobe, id) ? regularWardrobe[id] : fallback;
@@ -138,6 +159,25 @@ function addKit(surface, style, point, shoulder) {
         line([[.054,.326],[.102,.326]],.004,'#c6bda7',false,.023);
     }
     switch (kit) {
+        case 'barista':
+        case 'baker': {
+            const coffee = kit === 'barista', apron = coffee ? '#43584c' : '#ae6946';
+            const cloth=(rows,tone,d)=>surface.fittedPatch(rows,point,tone,0,false,d,.001);
+            cloth([[-.148,.148,.022],[-.129,.129,.101],[-.111,.111,.24],[-.091,.091,.344]],apron,.032);
+            for (const side of [-1,1]) {
+                const strap=[[.338,.077],[.361,.087],[.383,.094],[.405,.099],[.432,.091],[.458,.083],[.483,.074],[.5,.064]];
+                cloth(strap.map(([y,x])=>[side*x-.009,side*x+.009,y]),'#744530',.036);
+                line([[side*.074,.327],[side*.077,.346]],.012,accent,false,.047);
+                line([[side*.064,.5],[side*.087,.447],[side*.05,.373],[0,.304],[-side*.069,.225],[-side*.132,.165]],.021,apron,true,.025);
+            }
+            cloth([[-.132,.132,.17],[-.132,.132,.196]],'#76452e',.04);
+            cloth([[-.061,.061,.242],[-.061,.061,.302]],'#f6dfb7',.04);
+            if(coffee){
+                for(const x of [-.018,.018])line([[x-.009,.254],[x,.275],[x+.01,.29]],.012,'#76452e',false,.052);
+            } else for(const side of [-1,1])
+                for(let i=0;i<3;i++)line([[0,.249+i*.013],[side*.022,.262+i*.013]],.008,apron,false,.052);
+            break;
+        }
         case 'radioFan':
             line([[-.11,.461],[-.045,.329],[.103,.138]],.015,'#6c5747',false,.026);
             pouch(.116,.117,-.148,.083,.10,.036,'#484e49');

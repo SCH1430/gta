@@ -25,6 +25,8 @@ function glazedMesh(batch, low, high) {
 // Shared shader program; each vehicle owns its weather uniforms and glass finish.
 function vehicleGlass(kind, identity) {
     const s = vehicle_cabin_js_1.specs[kind], material = glazing.clone();
+    const rearTint={value:new T.Vector2(vehicle_cabin_js_1.carCabin(kind).handleZ+.16,
+        kind==='coupe'?.38:kind==='suv'||kind==='wagon'?.29:kind==='sedan'?.22:.08)};
     const weather = { value: new T.Vector4() }, daylightMix={value:.7};
     const bounds = { value: new T.Vector4(s.w, s.belt, s.roof, s.a) };
     const slope = { value: new T.Vector2(s.b - s.a, Math.hypot(s.b - s.a, s.roof - s.belt)) };
@@ -37,9 +39,10 @@ function vehicleGlass(kind, identity) {
         shader.uniforms.windowSlope = slope;
         shader.uniforms.chipSpot = chipSpot;
         shader.uniforms.parkingPass = parkingPass;
+        shader.uniforms.rearTint = rearTint;
         shader.vertexShader = 'varying vec3 panePoint;\n' + shader.vertexShader.replace('#include <begin_vertex>',
             '#include <begin_vertex>\npanePoint = position;');
-        shader.fragmentShader = `varying vec3 panePoint; uniform float paneDay; uniform vec4 fleetWeather; uniform vec4 windowSize; uniform vec2 windowSlope; uniform vec2 chipSpot, parkingPass;
+        shader.fragmentShader = `varying vec3 panePoint; uniform float paneDay; uniform vec4 fleetWeather; uniform vec4 windowSize; uniform vec2 windowSlope; uniform vec2 chipSpot, parkingPass, rearTint;
             float wiperArc(vec2 p) {
                 float r = length(p), a = atan(p.y, p.x);
                 return smoothstep(.065,.096,r)*(1.-smoothstep(.42,.47,r))*smoothstep(-.04,.06,a)*(1.-smoothstep(1.12,1.23,a));
@@ -68,6 +71,9 @@ function vehicleGlass(kind, identity) {
                 diffuseColor.rgb *= vec3(.89,.97,.99);
             }
             float fog = fleetWeather.y * (1.-smoothstep(.08,.46,margin)) * .23;
+            float privacy=rearTint.y*smoothstep(rearTint.x-.025,rearTint.x+.06,panePoint.z);
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.026,.055,.074),privacy*1.84);
+            diffuseColor.a+=privacy*.72;
             diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.74,.82,.82),frost+fog);
             diffuseColor.a = min(.82,diffuseColor.a+frost*.27+fog);
             diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.66,.72,.73),min(.67,chip*fleetWeather.z));
@@ -268,7 +274,7 @@ function buildDoor(kind, side, series = 0) {
     }
     if (van)
         mirrorTrim.rod([0, .39, .03], [mirrorX, mirrorY + .087, .05], .023, '#26333b');
-    if (late) {
+    if (late || kind==='coupe'||kind==='sedan') {
         mirrorSkin.ball(mirrorX, mirrorY, .059, .111, .064, .111, '#ffffff');
         mirrorTrim.rounded(mirrorX, mirrorY, .139, .184, mirrorH - .029, .025, .012, '#354349');
         mirrorTrim.ball(mirrorX, mirrorY, .152, .088, .047, .012, '#acc4c7');

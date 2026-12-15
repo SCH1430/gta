@@ -23,6 +23,73 @@ function labelFor(b, index) {
     return signs[(Math.floor(index / 9) + index % 5) % signs.length];
 }
 const streetFronts = new WeakMap();
+// Keep the district landmarks readable from a moving vehicle, beyond the
+// distance at which the fine railings, masonry and lettering fade away.
+function districtSilhouette({district,kind,h,w,d},body,p,which) {
+    if(!body.enabled || kind==='container')return;
+    const home=kind==='brick'||kind==='hotel';
+    const cap=(x,y,z,sx,sz,color)=>body.box(x,y,z,sx,.23,sz,color);
+    if(district==='radio'){
+        const x=.34*w,z=.26*d,reach=kind==='station'?6.6:3.6;
+        body.box(x,h+.72,z,2.08,1.32,1.48,p.shade);
+        body.box(x,h+reach*.5,z,.144,reach,.144,p.trim);
+        for(let i=0;i<3;i++)
+            body.box(x,h+reach-.76*i,z,2.92-.53*i,.11,.11,i===0?'#ce6542':p.shade);
+        if(kind==='station')cap(0,h-.54,0,w+.42,d+.42,'#c27247');
+    }else if(district==='quarry'){
+        // Stepped brick firewalls and the ochre belt of the old ore works.
+        for(const s of [-1,1]){
+            const z=s*(d*.5-.16);
+            for(let i=0;i<3;i++){
+                const width=w*(.64-i*.18);
+                body.box(0,h+.39+i*.48,z,width,.52,.39,'#9a6149');
+                cap(0,h+.65+i*.48,z,width+.24,.53,p.trim);
+            }
+        }
+        cap(0,h-.63,0,w+.28,d+.28,'#d9b37b');
+    }else if(district==='water'){
+        for(const s of [-1,1]){
+            const x=s*w*.42;
+            body.box(x,h*.52,0,.45,h*.95,d+.21,'#4e7f79');
+        }
+        cap(0,h-.37,0,w+.73,d+.73,'#4e7f79');
+        cap(0,h-.66,0,w+.44,d+.44,'#d7d8b7');
+    }else if(district==='dock'||district==='cargo'){
+        const band=district==='cargo'?'#e39a4c':'#b65039';
+        cap(0,h-.54,0,w+.35,d+.35,band);
+        for(const s of [-1,1]){
+            const x=s*(w*.5-.28);
+            body.box(x,h*.52,0,.45,h*.97,d+.32,p.shade);
+            if(!home){
+                // Raised gantry supports carry the open truss over each end bay.
+                const z=s*d*.34;
+                body.box(0,h+.84,z,w*.99,.26,.28,p.shade);
+                for(const post of [-1,1])body.box(post*(w*.5-.28),h+.36,z,.36,.86,.39,band);
+            }
+        }
+    }else if(district==='northpark'){
+        const paint=['#6da29a','#ba745c','#6186a0'][which%3];
+        cap(0,h-.61,0,w+.43,d+.43,paint);
+        for(const s of [-1,1]){
+            body.box(s*(w/2+.08),h*.5,0,.30,h,d*.24,paint);
+            body.box(s*(w/2+.24),h*.5,0,.08,h,.23,'#ced4ce');
+        }
+    }else if(district==='dam'){
+        // Pale fins follow the spillway rhythm on the machine halls.
+        cap(0,h-.54,0,w+.5,d+.5,'#318793');
+        for(let k=-2;k<=2;k++){
+            const x=w*k*.222;
+            body.box(x,h*.52,0,.26,h*.98,d+.47,'#b2cbc9');
+        }
+    }else if(district==='mill'){
+        cap(0,h-.46,0,w+.44,d+.44,'#664933');
+        if(!home){
+            const x=-w*.34,z=-d*.32;
+            body.vessel(x,z,[[h+.16,.49,.49,p.shade],[h+2.38,1.13,1.13,p.trim],
+                [h+4.1,1.13,1.13,p.roof],[h+4.77,.32,.32,p.shade]],9);
+        }
+    }
+}
 function streetFront(b) {
     if (streetFronts.has(b)) return streetFronts.get(b);
     let side = 0, street = '', best = Infinity;
@@ -172,6 +239,7 @@ function regular(s, which, name, g, atlas) {
     }
     body.box(0, h - .095, 0, w + .17, .22, d + .17, p.roof);
     body.box(0, h + .08, 0, w + .27, .13, d + .27, snow);
+    districtSilhouette(s,body,p,which);
     if (kind==='plant' || kind==='warehouse') {
         const ventX=-w*.26,ventZ=d*.18;
         if (kind==='plant') {

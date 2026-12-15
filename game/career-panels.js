@@ -1,7 +1,9 @@
 "use strict";
-const {careers,contacts,property,offers,stops}=require('./city-career.js');
+const {careers,contacts,property,offers,stops,routePoint}=require('./city-career.js');
 const {vehicleNames}=require('./vehicle-cabin.js');
 const {repairEquipment}=require('./vehicle-road.js');
+const {assetUrl}=require('./local-assets.js');
+const streetPhoto=()=>'<img class="k-warm-street" src="'+assetUrl('sky/kanalnaya.webp')+'" alt="Кофейня и пекарня напротив школы на Канальной">';
 const btn=(id,title,value='')=>'<button type="button" class="k-job-btn" data-action="'+id+'" data-value="'+value+'">'+title+'</button>';
 const card=(title,detail,buttons='')=>'<section class="k-job-card"><h3>'+title+'</h3><p>'+detail+'</p><div class="k-job-choices">'+buttons+'</div></section>';
 const wrap=html=>'<div class="k-tour k-career">'+html+'</div>';
@@ -10,7 +12,7 @@ const progress=n=>n>=5?'Друг':n>=2?'Доверяет':n?'Знакомы':'Н
 function achievements(life,sim,jobs){
     return [
         ['Первая получка',life.total>0,'Завершить подработку'],
-        ['Универсал',Object.keys(careers).filter(k=>!careers[k].event).every(k=>life.counts[k]),'Попробовать все четыре профессии'],
+        ['Универсал',['courier','taxi','mechanic','bus'].every(k=>life.counts[k]),'Попробовать все четыре профессии'],
         ['Свой человек',Object.keys(contacts).some(k=>life.trust(k)>=5),'Выполнить пять просьб одного человека'],
         ['Ключи на руках',life.properties.length>0,'Купить недвижимость'],
         ['На линии',life.trips>0,'Проехать на автобусе № 77'],
@@ -21,17 +23,18 @@ function achievements(life,sim,jobs){
 }
 function careerPanels(ui,state){
     const panel=(id,title,draw)=>ui.registerPanel(id,title,()=>wrap(draw(state())));
-    panel('careers','Работа и просьбы',({life:l,sim})=>{
+    panel('careers','Работа и просьбы',({life:l,sim,time})=>{
         let body='<p>Разряд '+l.level+' / 5 · Выполнено '+l.total+' · На счету '+sim.money+' ₽</p>';
         if(l.active){
-            const a=l.active,job=l.task,g=l.goal(sim);
-            body+=card(g.title+' · '+(a.step+1)+' / '+job.steps.length,g.goal+' · '+l.point.label+' · '+g.reward+' ₽',
+            const a=l.active,job=l.task,g=l.goal(sim,time);
+            body+=card(g.title+' · '+(a.step+1)+' / '+job.steps.length,(a.id==='warm'?streetPhoto():'')+g.goal+' · '+g.reward+' ₽',
                 btn('life-route','Проложить маршрут')+btn('life-cancel','Отказаться'));
         }
         for(const [k,j] of Object.entries(careers)){
-            if(j.event&&k!==l.offer)continue;
-            const rule=j.kind==='taxi'?'«Маяк 21»':j.kind==='van'?'«Ток-6»':j.kind?'Любой автомобиль':'У точки выйти из машины';
-            body+=card((j.event?'Просьба · ':'')+j.title+' · '+l.pay(k)+' ₽',contacts[j.person][0]+' · '+rule+'<br>'+j.route.map(i=>stops[i].label).join(' → '),
+            if(j.event&&k!==l.offer||k===l.active?.id)continue;
+            const photo=k==='warm'&&!l.active?streetPhoto():'';
+            const rule=j.hotMinutes?'Доставьте вахтёру кофе и булочки. Премия '+j.bonus+' ₽, если успеете за '+j.hotMinutes+' игровых минут после получения термоса.':j.kind==='taxi'?'«Маяк 21»':j.kind==='van'?'«Ток-6»':j.kind?'Любой автомобиль':'У точки выйти из машины';
+            body+=card((j.event?'Просьба · ':'')+j.title+' · '+l.pay(k)+' ₽',photo+contacts[j.person][0]+' · '+rule+'<br>'+j.route.map(p=>routePoint(p).label).join(' → '),
                 (l.active?'':btn('life-start','Принять',k))+(j.event?btn('life-skip','Пропустить'):''));
         }
         return body;

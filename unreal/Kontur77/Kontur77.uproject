@@ -1,0 +1,13 @@
+{
+    "FileVersion": 3,
+    "EngineAssociation": "5.9",
+    "Category": "Games",
+    "Description": "Контур-77 · Тёплый рейс",
+    "Modules": [
+        { "Name": "Kontur77", "Type": "Runtime", "LoadingPhase": "Default" }
+    ],
+    "Plugins": [
+        { "Name": "GeometryScripting", "Enabled": true, "TargetAllowList": ["Editor"] },
+        { "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": ["Editor"] }
+    ]
+}

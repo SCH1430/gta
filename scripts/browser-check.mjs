@@ -20,6 +20,14 @@ try {
         if(entry.type()==='error'&&/Shader Error|VALIDATE_STATUS/.test(entry.text()))errors.push(entry.text());
     });
     const click=name=>page.getByRole('button',{name,exact:true}).click();
+    async function checkMouseLook() {
+        await page.mouse.move(610,320);
+        const yaw=await page.evaluate(()=>window.konturDiagnostics.cameraYaw);
+        await page.mouse.move(670,342,{steps:4});
+        await page.waitForFunction(start=>window.konturDiagnostics.cameraYaw<start-.15,yaw,{timeout:6000});
+        await page.mouse.move(610,320,{steps:4});
+        await page.waitForFunction(start=>Math.abs(window.konturDiagnostics.cameraYaw-start)<.04,yaw,{timeout:6000});
+    }
     await page.goto(line.toString().trim()+'?diagnostics');
     await page.locator('#boot').waitFor({state:'hidden'});
     await page.getByRole('button',{name:/Выйти на улицу/}).click();
@@ -32,12 +40,21 @@ try {
     console.log('Кадры на улице',timing);
     assert.equal(timing.release,release);
     assert.ok(timing.fps>0 && Number.isFinite(timing.fps));
-    await click('Пауза');
+    await checkMouseLook();
+    await page.mouse.click(610,320);
+    await page.waitForFunction(()=>document.pointerLockElement?.classList.contains('k-look'),null,{timeout:6000});
+    const yaw=await page.evaluate(()=>window.konturDiagnostics.cameraYaw);
+    await page.mouse.move(720,320,{steps:5});
+    await page.waitForFunction(start=>Math.abs(window.konturDiagnostics.cameraYaw-start)>.1,yaw,{timeout:6000});
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>!document.pointerLockElement && !document.querySelector('.k-modal').hidden);
     await click('Транспорт');
     await click('Свободная поездка');
     await click('Ветер 350');
     await click('Начать поездку');
     await page.waitForFunction(()=>window.konturDiagnostics?.driven==='fleet-veter');
+    await checkMouseLook();
+    console.log('Обзор мышью пешком и за рулём, захват курсора и выход по Esc проверены.');
     const start=await page.evaluate(()=>window.konturDiagnostics.position.x);
     await page.keyboard.down('w');
     try {
@@ -84,9 +101,20 @@ try {
     await click('Закрыть');
     await click('Журнал');
     await click('Работа и просьбы');
+    await page.locator('.k-warm-street').evaluate(img=>img.decode());
+    await page.locator('[data-action="life-start"][data-value="warm"]').click();
+    await page.waitForFunction(()=>window.konturDiagnostics?.work?.id==='warm'&&!window.konturDiagnostics.saving);
+    await page.reload();
+    await page.locator('#boot').waitFor({state:'hidden'});
+    assert.equal(await page.evaluate(()=>window.konturDiagnostics.work?.id),'warm');
+    await click('Журнал');
+    await click('Работа и просьбы');
+    await page.locator('[data-action="life-cancel"]').click();
+    await page.waitForFunction(()=>!window.konturDiagnostics?.work);
     await page.locator('[data-action="life-start"][data-value="taxi"]').click();
     await page.getByText('Сядьте в «Маяк 21»',{exact:true}).first().waitFor();
-    await page.waitForFunction(()=>window.konturDiagnostics?.offline==='ready');
+    await page.waitForFunction(()=>window.konturDiagnostics?.offline==='ready'&&
+        window.konturDiagnostics.work?.id==='taxi'&&!window.konturDiagnostics.saving);
     await page.context().setOffline(true);
     await page.reload();
     await page.locator('#boot').waitFor({state:'hidden'});

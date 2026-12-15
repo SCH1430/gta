@@ -17,18 +17,36 @@ const { splitFrontShell, buildHood } = require("./model-car-hood.js");
 const { buildCarExterior } = require("./model-car-exterior.js");
 const { buildWheel } = require("./model-car-wheel.js");
 const { addFleetHardware, paintFleetDoor, depotVanEquipment, depotDoorSign } = require("./model-fleet-identity.js");
-;
-const dark = '#19222b', rubber = '#23272c', edge = '#424952', trim = '#839496', silver = '#b1c1bc', amber = '#ffa849';
+const { fascia, frontIndicator } = require("./model-car-fascia.js");
+const { wagonCarrier, coachwork } = require("./model-car-options.js");
+const dark = '#19222b', rubber = '#23272c', edge = '#424952', trim = '#839496';
 const model_surfaces_js_1 = require("./model-surfaces.js");
+// The bonnet, wings and grille share a leading edge. The creases die out
+// towards the windscreen so the moving lid seals against its fixed surround.
+const noseProfiles = {
+    // drop, front width, shoulder, tail width, bonnet crown, crease position
+    hatch:  [.142,.835,.17,.90,.020,.72],
+    sedan:  [.124,.718,.34,.77,.043,.57],
+    patrol: [.113,.758,.29,.78,.036,.63],
+    van:    [.104,.887,.15,.94,.019,.68],
+    coupe:  [.108,.661,.41,.83,.050,.48],
+    taxi:   [.086,.823,.24,.86,.032,.69],
+    wagon:  [.108,.805,.21,.90,.023,.73]
+};
 function pressedBody(kind, s, cab, coat, trimBatch, distant, hood) {
     const { w, front, rear, belt, r, fw, rw } = s;
-    const hatch = kind === 'hatch', van = kind === 'van', coupe = kind === 'coupe';
-    const frontHeight = belt - (hatch ? .17 : coupe ? .10 : .12), deck = (0, vehicle_cabin_js_1.rearDeckStart)(kind);
-    const nose = hatch ? .83 : coupe ? .69 : van ? .90 : kind === 'wagon' ? .81 : .74;
-    const tail = van ? .94 : hatch || kind === 'wagon' ? .91 : .79;
-    const frontBreak = Math.min(front + (hatch || van ? .16 : coupe ? .34 : .30), fw - .02);
-    const stations = [[front, w * nose, frontHeight], [frontBreak, w * .966, frontHeight + .040],
-        [cab.hingeZ, w, belt], [Math.min(s.d, rear - .30), w, belt], [rear - .26, w * .977, belt - .012], [rear, w * tail, belt - .067]];
+    const van = kind === 'van', coupe = kind === 'coupe';
+    const [drop,nose,shoulder,tail,crown,crease] = noseProfiles[kind];
+    const frontHeight = belt - drop, deck = (0, vehicle_cabin_js_1.rearDeckStart)(kind);
+    const frontBreak = front + shoulder;
+    const stations = [[front, w * nose, frontHeight],
+        [front+shoulder*.24,w*(nose*.53+.447),frontHeight+.024],
+        [front+shoulder*.60,w*(nose*.19+.78),frontHeight+.041],
+        [frontBreak, w * .966, frontHeight + .053],
+        [Math.min(fw,cab.hingeZ-.075), w * 1.008, belt - drop * .34],
+        [cab.hingeZ, w, belt], [Math.min(s.d, rear - .30), w, belt], [rear - .26, w * .977, belt - .012],
+        [rear-.11,w*(tail*.26+.706),belt-.031], [rear-.036,w*(tail*.58+.39),belt-.048],
+        [rear, w * tail, belt - .067]];
     const archRadius = r + (van ? .078 : .055), lower = .33;
     const cuts = new Set(stations.map(row => row[0]));
     if (!distant) {
@@ -49,7 +67,6 @@ function pressedBody(kind, s, cab, coat, trimBatch, distant, hood) {
         const bottom = offset <= archRadius + .00001 ? r + Math.sqrt(Math.max(0, archRadius ** 2 - offset ** 2)) : lower;
         return { z, width, top, bottom };
     });
-    const crown = coupe ? .049 : hatch ? .022 : van ? .016 : .035;
     function skin(row, side) {
         const { z, width, top, bottom } = row;
         const overWheel = T.MathUtils.clamp((bottom - lower) / .33, 0, 1);
@@ -93,7 +110,16 @@ function pressedBody(kind, s, cab, coat, trimBatch, distant, hood) {
             if (frontPanel && hood) {
                 const edgeA = [u[3][0] - side * .010, u[3][1] + .001, u[3][2]];
                 const edgeB = [v[3][0] - side * .010, v[3][1] + .001, v[3][2]];
-                hood.quad(edgeA, edgeB, v[4], u[4], '#ffffff', [0, 1, 0]);
+                const ridge = (edge, centre, factor, lift) => {
+                    const along=(edge[2]-front)/(cab.hingeZ-front);
+                    const across=crease+factor+.125*(.5-along);
+                    return [edge[0]*across, T.MathUtils.lerp(centre[1],edge[1],across*across)
+                        + lift * Math.sin(Math.PI*along), edge[2]];
+                };
+                const section=(e,c)=>[e,ridge(e,c,.09,-.007),ridge(e,c,0,coupe?.028:.016),ridge(e,c,-.07,.010),c];
+                const l=section(edgeA,u[4]), m=section(edgeB,v[4]);
+                for(let j=1;j<l.length;j++)
+                    hood.quad(l[j-1],m[j-1],m[j],l[j],j===2?'#edeff0':'#ffffff',[0,1,0]);
                 const inset = p => [p[0], p[1] - .010, p[2]];
                 trimBatch.quad(inset(u[3]), inset(v[3]), inset(edgeB), inset(edgeA), '#3a4143', [0, 1, 0]);
             }
@@ -116,22 +142,31 @@ function pressedBody(kind, s, cab, coat, trimBatch, distant, hood) {
         coat.tri(left[3], right[3], left[4], '#ffffff', [0, 0, facing]);
     }
 }
-function pressedRoof(batch, s, roofW, distant = false) {
+function pressedRoof(batch, s, roofW, kind, distant = false) {
     const {b,c,roof}=s, rows=[[b-.030,.963,-.025],[b+.105,1.018,.013],[c-.11,1.016,.015],[c+.035,.963,-.022]];
     if(!distant) {
         rows.splice(1,0,[b-.012,.983,-.010],[b+.024,1.005,.004]);
         rows.splice(4,0,[(b+c)*.5,1.022,.022]);
         rows.splice(6,0,[c-.024,1.005,.007],[c+.014,.984,-.007]);
     }
+    const panoramic = kind==='sedan'||kind==='coupe';
+    if(panoramic) rows.push([b+(c-b)*.188,1.02,.017],[b+(c-b)*.81,1.018,.018]);
+    rows.sort((a,b)=>a[0]-b[0]);
     for (const side of [-1, 1]) {
-        const section = ([z, width, dy]) => [[side * roofW * width, roof + dy - .029, z], [side * roofW * width * .95, roof + dy + .003, z],
-            [side * roofW * width * .69, roof + dy + .025, z], [0, roof + dy + .035, z]];
+        const section = ([z, width, dy]) => {
+            const curvature = Math.sin(Math.PI*(z-b)/(c-b))*(kind==='coupe'?.028:kind==='taxi'?.037:kind==='sedan'?.024:.007);
+            const y=roof+dy;
+            return [[side * roofW * width, y - .029, z], [side * roofW * width * .95, y + .003, z],
+                [side * roofW * width * .75, y + .025+curvature*.64, z], [0, y + .035+curvature, z]];
+        };
         for (let i = 1; i < rows.length; i++) {
             const a = section(rows[i - 1]), b = section(rows[i]);
             const facets = distant ? [0, 2, 3] : [0, 1, 2, 3];
             for (let j = 1; j < facets.length; j++) {
                 const k = facets[j - 1], next = facets[j];
-                batch.quad(a[k], b[k], b[next], a[next], k === 0 ? '#e2e5e3' : '#ffffff', [side * (2 - k) * .20, 1, 0]);
+                const t=((a[k][2]+b[k][2])*.5-s.b)/(c-s.b);
+                const inset=panoramic&&k===2&&t>.188&&t<.81;
+                batch.quad(a[k], b[k], b[next], a[next], inset?'#364e62':k === 0 ? '#e2e5e3' : '#ffffff', [side * (2 - k) * .20, 1, 0]);
             }
         }
     }
@@ -190,32 +225,7 @@ function wrapBumper(batch, s, end, height, chrome, distant, paintedFaces) {
         }
     }
 }
-function streetLamps(kind, s, trimBatch, lamps, tails, frontHeight) {
-    const van = kind === 'van', hatch = kind === 'hatch', w = s.w;
-    for (const side of [-1, 1]) {
-        const front = (x, y, setback = 0) => [side * w * x, frontHeight + y, s.front - .046 + setback];
-        const lens = lamps[side < 0 ? 0 : 1], outward = [0, 0, -1];
-        trimBatch.quad(front(.39, -.195), front(.86, -.17), front(.90, -.025), front(.41, -.004), '#29353b', outward);
-        trimBatch.quad(front(.90, -.025), front(.86, -.17), front(.912, -.152, .118), front(.927, -.041, .145), '#63716f', [side, 0, -.3]);
-        trimBatch.quad(front(.41, -.004), front(.90, -.025), front(.927, -.041, .145), front(.415, .003, .063), '#838e89', [0, 1, 0]);
-        if (hatch || van) {
-            const pane = (x, y) => front(x, y, -.009);
-            trimBatch.quad(pane(.433, -.166), pane(.783, -.148), pane(.806, -.042), pane(.449, -.030), '#bcc8c2', outward);
-            lens.quad(front(.45, -.138, -.016), front(.77, -.126, -.016), front(.787, -.055, -.016), front(.458, -.044, -.016), '#fff2ce', outward);
-            trimBatch.quad(pane(.802, -.151), pane(.845, -.146), pane(.865, -.042), pane(.821, -.043), amber, outward);
-        }
-        else {
-            for (const center of [.535, .747])
-                for (let j = 0; j < 10; j++) {
-                    const circle = (a, radius, z) => front(center + Math.cos(a) * radius / w, -.103 + Math.sin(a) * radius, z);
-                    const a = j * Math.PI / 5, b = (j + 1) * Math.PI / 5;
-                    trimBatch.tri(circle(a, 0, -.008), circle(a, .079, -.008), circle(b, .079, -.008), '#aabbb8', outward);
-                    lens.tri(circle(a, 0, -.014), circle(a, .061, -.014), circle(b, .061, -.014), '#fff3cb', outward);
-                }
-        }
-        (0, model_service_body_js_1.rearCluster)(kind, s, side, trimBatch, tails);
-    }
-}
+
 function trafficWheel(batch, s, side, z, alloy) {
     const point = (width, r, a) => [side * (s.w - .073 + width), s.r + s.r * r * Math.sin(a), z + s.r * r * Math.cos(a)];
     for (let j = 0; j < 12; j++) {
@@ -231,7 +241,7 @@ function buildBody(kind, series) {
     const paint = new model_geometry_js_1.Batch(), body = new model_geometry_js_1.Batch(), windows = new model_geometry_js_1.Batch(), lamps = [new model_geometry_js_1.Batch(), new model_geometry_js_1.Batch()], tails = new model_geometry_js_1.Batch(), scrapes = new model_geometry_js_1.Batch(), frontGlass = new model_geometry_js_1.Batch(), lowTrim = new model_geometry_js_1.Batch();
     const hoodSkin = new model_geometry_js_1.Batch(), hoodTrim = new model_geometry_js_1.Batch(), seats = new model_geometry_js_1.Batch();
     const { w, front: f, rear: r, belt: h, roof: H, a, b, c, d } = s, topW = (0, vehicle_cabin_js_1.roofWidth)(kind), sideW = w * .94;
-    const frontH = h - (hatch ? .17 : kind === 'coupe' ? .10 : .12);
+    const frontH = h - (noseProfiles[kind]?.[0] ?? .12);
     const custom = (0, model_fleet_body_js_1.tailoredBody)(kind), service = (0, model_service_body_js_1.serviceBody)(kind), flat = kind === 'pickup' || kind === 'towtruck' || kind === 'utility';
     const cabin = (0, vehicle_cabin_js_1.carCabin)(kind), endZ = cabin.hingeZ + cabin.doorLength;
     const deckZ = (0, vehicle_cabin_js_1.rearDeckStart)(kind);
@@ -295,17 +305,7 @@ function buildBody(kind, series) {
         }
     }
     if (pressed) {
-        pressedRoof(paint, s, topW);
-        if (kind === 'coupe' || kind === 'sedan') {
-            // Follow the crown of the roof to keep the perimeter inset at the edges.
-            const front = b + (c - b) * .29, rear = b + (c - b) * .68, rim = topW * .56;
-            for (const z of [front, rear]) {
-                body.rod([-rim, H+.043, z], [0, H+.053, z], .006, '#41494c');
-                body.rod([0, H+.053, z], [rim, H+.043, z], .006, '#41494c');
-            }
-            for (const x of [-rim, rim])
-                body.rod([x, H+.043, front], [x, H+.043, rear], .006, '#41494c');
-        }
+        pressedRoof(paint, s, topW, kind);
         screenFrame(kind, s, topW, paint);
     }
     else
@@ -343,7 +343,7 @@ function buildBody(kind, series) {
         const sillLength = s.rw - s.fw - 2 * (s.r + .080), sillCentre = (s.rw + s.fw) * .5;
         body.box(side * (w - .026), .374, sillCentre, .053, .075, sillLength, dark);
         body.box(side * (w + .002), .407, sillCentre, .015, .014, sillLength, edge);
-        if (!pressed) for (const z of [s.fw, s.rw]) {
+        if (!pressed && kind!=='pickup' && kind!=='suv') for (const z of [s.fw, s.rw]) {
             const radius = s.r + ((0, vehicle_cabin_js_1.highCab)(kind) ? .090 : .058);
             for (let i = 0; i < 9; i++) {
                 const u = (i / 9) * Math.PI, v = (i + 1) / 9 * Math.PI, x = side * (w + .018);
@@ -370,7 +370,7 @@ function buildBody(kind, series) {
     const bumperPaint = [], farPaint = new model_geometry_js_1.Batch();
     const bumpers = [-1, 1].map(end => {
         const bright = kind === 'sedan' || kind === 'taxi' || patrol;
-        const height = van || kind === 'suv' ? .205 : .158, bumper = new model_geometry_js_1.Batch();
+        const height = kind==='coupe'?.128:kind==='hatch'?.143:van || kind === 'suv' || flat ? .205 : .171, bumper = new model_geometry_js_1.Batch();
         const cover = new model_geometry_js_1.Batch();
         wrapBumper(bumper, s, end, height, bright, false, cover);
         bumperPaint.push(bright ? cover.smooth(48).mesh() : null);
@@ -401,39 +401,14 @@ function buildBody(kind, series) {
         wrapBumper(lowTrim, s, end, height, bright, true, farPaint);
         return bumper.smooth(48).mesh();
     });
-    if (!custom && !service) {
-        // Recess the lenses in a continuous graphite mask instead of exposed blocks.
-        body.rounded(0,frontH-.116,f+.006,1.755*w,.199,.102,.042,'#2d393c');
-        for(const side of [-1,1]) {
-            body.rounded(side*w*.854,frontH-.118,f+.029,w*.126,.161,.181,.036,'#465256');
-            body.rounded(side*w*.879,frontH-.116,f-.044,w*.054,.129,.045,.018,'#c58040');
-        }
-    }
-    body.box(0, frontH - .13, f - .016, w * (hatch && series ? 1.08 : 1.22), .15, .042, '#202b30');
-    const vanes = hatch && series ? 6 : 3;
-    const grilleHalf = w * (hatch ? series ? .51 : .37 : .405);
-    body.box(0, frontH - .051, f - .042, grilleHalf * 2 + .035, .014, .014, '#88938e');
-    for (let i = -6; i <= 6; i++)
-        body.box(i * grilleHalf / 6.2, frontH - .126, f - .038,
-            .009, .119, .006, '#4d5857');
-    if (!hatch && !service) {
-        const angle = kind === 'coupe' ? .72 : .28;
-        for (const side of [-1, 1])
-            body.box(side * .022, frontH - .126, f - .062, .025, .061, .012, '#c0b69b', [0, 0, side * angle]);
-    }
-    for (let i = 0; i < vanes; i++)
-        body.box(0, frontH - .174 + i * (vanes === 3 ? .041 : .019), f - .04, w * (hatch ? series ? 1.02 : .74 : .81),
-            vanes === 3 ? .010 : .008, .018, hatch && !series ? '#a6aca4' : edge);
+    fascia(kind,s,series,frontH,{paint,farPaint,trim:body,low:lowTrim,lamps});
     if (hatch) {
-        lowTrim.box(0, frontH - .118, f - .039, w * (series ? 1.04 : .81), .105, .025, series ? '#29373d' : '#8a9794');
-        for (const b of [body, lowTrim])
-            b.box(0, frontH - .123, f - .061, series ? .102 : .055, .047, .010, '#c4b18a');
         for (const side of [-1, 1])
             lowTrim.box(side * (w + (series ? .132 : .106)), h + (series ? .14 : .104), cabin.hingeZ + .156, series ? .20 : .15,
                 series ? .117 : .106, series ? .209 : .127, series ? '#566569' : '#283a41');
     }
     if (!custom && !service)
-        streetLamps(kind, s, body, lamps, tails, frontH);
+        for(const side of [-1,1]) model_service_body_js_1.rearCluster(kind,s,side,body,tails);
     if (['sedan','taxi','patrol','coupe'].includes(kind)) {
         body.box(0,h+.067,d-.035,.35,.061,.10,'#353c3e');
         tails.box(0,h+.074,d+.020,.31,.034,.016,'#fb4a3e');
@@ -472,7 +447,7 @@ function buildBody(kind, series) {
         (0, model_fleet_body_js_1.fleetSignals)(kind, kit);
     }
     else if (service)
-        serviceBeacon = (0, model_service_body_js_1.addServiceBody)(kind, paint, body, lamps, tails, lowTrim);
+        serviceBeacon = (0, model_service_body_js_1.addServiceBody)(kind, paint, body, tails, lowTrim);
     else if (van) {
         const vh = H + .08;
         cargoVanShell(paint,s,false);
@@ -498,9 +473,6 @@ function buildBody(kind, series) {
             hoodTrim.box(w * .50, h - .005 - i * .012, -1.14 - i * .06, .25, .013, .024, dark);
     }
     else {
-        for (const side of [-1, 1])
-            hoodTrim.rod([side * .575, frontH + .044, f + .41], [side * .512, h + .025, a - .03], .009, '#485862', true);
-        hoodTrim.rod([0, frontH + .043, f + .22], [0, h + .035, a - .09], .012, trim, true);
         if (kind !== 'sedan')
             body.box(0, h + .048, 1.84, w * 1.26, .026, .085, edge);
         frontGlass.box(0, h - .073, r + .041, w * .72, .034, .016, '#985259');
@@ -542,7 +514,8 @@ function buildBody(kind, series) {
         lowTrim.add(model_geometry_js_1.tube, [.145, h + .129, r + .004], [.619, .195, .619], '#303b38', [Math.PI / 2, 0, 0]);
     }
     if (kind === 'coupe') {
-        lowTrim.box(0, .904, r - .21, 1.51, .062, .132, '#383837');
+        lowTrim.box(0, h+.139, r - .216, 1.562, .046, .152, '#27323a');
+        for(const side of [-1,1]) lowTrim.box(side*.56,h+.058,r-.216,.044,.17,.042,'#3d464b');
         lowTrim.box(0, .713, r + .075, 1.414, .031, .030, '#b04e3d');
     }
     const backScreen = hatch ? d + .145 : d, glassW = w * .925;
@@ -551,7 +524,7 @@ function buildBody(kind, series) {
     for (const side of [-1, 1])
         lowTrim.quad([side * glassW, h, a], [side * glassW, h, backScreen], [side * topW, H, c], [side * topW, H, b], '#465b64', [side, .2, 0]);
     if (pressed) {
-        pressedRoof(farPaint, s, topW, true);
+        pressedRoof(farPaint, s, topW, kind, true);
         screenFrame(kind, s, topW, farPaint);
         for (const side of [-1, 1]) {
             const pillar = (z, x, y) => [side * x, y, z];
@@ -574,10 +547,12 @@ function buildBody(kind, series) {
     }
     addFleetHardware(kind, body, false);
     addFleetHardware(kind, lowTrim, true);
+    coachwork(kind, body, false);
+    coachwork(kind, lowTrim, true);
     for (const side of [-1, 1])
         paintFleetDoor(lowTrim, kind, side, series);
     const panel = paint.smooth(56).mesh();
-    const exterior = buildCarExterior(kind, s, topW, panel, lamps);
+    const exterior = buildCarExterior(kind, s, topW, panel, lamps, series);
     return { weatherMarks:weatherMarks.mesh(),wetStep:van ? wetStep.mesh() : null,slide:van ? [vanSlideTemplate(s,false),vanSlideTemplate(s,true)] : undefined, industrial: (0, model_service_body_js_1.buildServiceGear)(kind), distantIndustrial: (0, model_service_body_js_1.buildServiceGear)(kind, true), serviceBeacon, bumpers, bumperPaint, exterior,
         hood: buildHood(kind, s, cabin, hoodSkin, hoodTrim), dash: dashboard(kind, series), belts: beltTemplates(kind), partition: partition(kind), seats: seats.mesh(seatMaterial(kind)),
         doors: [(0, model_car_doors_js_1.buildDoor)(kind, -1, series), (0, model_car_doors_js_1.buildDoor)(kind, 1, series)], cockpit: (0, model_cockpit_js_1.buildSteering)(kind), paint: panel, body: body.mesh(), windows: (0, model_car_doors_js_1.glazedMesh)(windows, h, H), equipment: (0, vehicle_assemblies_js_1.rearEquipment)(kind), lamps: lamps.map(b => b.mesh(model_geometry_js_1.lit)), tails: tails.mesh(model_geometry_js_1.lit), scrapes: scrapes.mesh(), trim: frontGlass.mesh(), farPaint: farPaint.mesh(), lowTrim: lowTrim.mesh(), wheels: [buildWheel(s.r, -1, kind), buildWheel(s.r, 1, kind)] };
@@ -611,7 +586,7 @@ function indicatorLenses(kind) {
         const s = vehicle_cabin_js_1.specs[kind];
         templates = [-1, 1].map(side => {
             const lens = new model_geometry_js_1.Batch(), x = side * s.w * .82;
-            lens.box(x, s.belt - .205, s.front - .080, .16, .060, .031, '#ffc266');
+            frontIndicator(kind,s,side,s.belt-(noseProfiles[kind]?.[0]??.12),lens);
             lens.box(x, s.belt - .179, s.rear + .083, .18, .061, .034, '#ffb04b');
             lens.box(side*(s.w+.023),s.belt-.14,s.fw+.13,.024,.036,.091,'#ffc06c');
             const mesh = lens.mesh(model_geometry_js_1.lit);
@@ -692,6 +667,10 @@ function createVehicle(kind, color, propBeams = false, id) {
     paint.color.set(color ?? s.color);
     const chassis = new T.Group();
     chassis.name = 'sprung-chassis';
+    if(kind==='wagon' && vehicle_cabin_js_1.wagonRoofBox(id)) {
+        chassis.add(wagonCarrier(false));
+        far.add(wagonCarrier(true));
+    }
     near.add(chassis);
     near.add((0, model_surfaces_js_1.groundShade)(s.w*2,s.rear-s.front,(s.rear+s.front)*.5,s));
     const plateGrime=template.weatherMarks.clone(), stepGlint=template.wetStep?.clone();

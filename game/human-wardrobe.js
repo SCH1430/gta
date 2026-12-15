@@ -26,6 +26,7 @@ function appearance(role, variant, uniform) {
     const base = role === 'resident' ? human_kits_js_1.civilians[n] : human_kits_js_1.jobs[role];
     const outfit = human_kits_js_1.uniforms[uniform];
     const style = outfit ? { ...base, headKit: outfit.kit, backpack: false, openKnit: !!outfit.indoor,
+        shearling:false, vest:false,
         workJacket: false, scarf: undefined, reflective: undefined, hemOffset: 0, ...outfit } : base;
     const skinIndex = role === 'hero' ? 0 : role === 'vendor' ? 1 : role === 'dispatcher' ? 2 : role === 'mechanic' ? 3 : role === 'courier' ? 7 : 4 + (n * 5) % 8;
     const [skin, hair] = complexions[skinIndex], { main, shade, accent, shirt, cut, scale, build } = style;
@@ -84,10 +85,10 @@ function foldedHood(surface, fit) {
     surface.shell(lining, (0, human_cloth_js_1.tint)(shirt, .71));
     surface.shell(outer.map((row, i) => [row[4], lining[i][1]].map(([x, y, z]) => [x, y + .0025, z])), (0, human_cloth_js_1.tint)(shade, .66), 2);
 }
-function collarLining(fit) {
+function collarLining(fit, tucked) {
     const knit = new human_cloth_js_1.Surface('knit', -.516), { look, cut } = fit;
-    const top = fit.style.scarf ? .543 : cut === 'quilted' ? .563 : .553;
-    knit.loft([[.505,.077,.072,.080,0,.007],[.521, .072, .066, .073, 0, .007], [.538, .065, .060, .066, 0, .007], [top-.005,.063,.058,.063,0,.007],[top, .059, .055, .059, 0, .007]], look.shirt, 0, 20, .91);
+    const top = tucked ? .527 : fit.style.indoor ? .532 : cut === 'quilted' ? .552 : .546;
+    knit.loft([[.505,.077,.072,.080,0,.007],[.513,.072,.066,.073,0,.007],[top-.009,.065,.060,.066,0,.007],[top-.005,.063,.058,.063,0,.007],[top, .059, .055, .059, 0, .007]], look.shirt, 0, 20, .91);
     knit.loft([[top - .002, .060, .056, .060, 0, .007], [top, .056, .052, .056, 0, .007], [top - .007, .054, .050, .054, 0, .007]],
         (0, human_cloth_js_1.tint)(look.shirt, .66), 0, 20, .91);
     return knit.mesh('rib-knit-inner-collar');
@@ -147,7 +148,8 @@ function personalGear(role, fit, point) {
 }
 
 function upperBody(role, fit) {
-    const l = fit.look, hero = role === 'hero', mechanic = fit.cut === 'workwear';
+    const l = fit.look, hero = role === 'hero', mechanic = fit.cut === 'workwear' && ['garage','worksite'].includes(fit.style.kit);
+    const staffApron = fit.style.kit==='baker'||fit.style.kit==='barista';
     const { feminine, thick, parka, long, cut, shoulderWidth: shoulder, waist, acrossHip: hips, chest, depth } = fit;
     const trim = cut === 'windbreaker', polar = fit.style.kit === 'polar', structured = cut === 'wool';
     const backPleat = cut === 'waxed' ? .024 : 0;
@@ -173,10 +175,11 @@ function upperBody(role, fit) {
     const surface = new human_cloth_js_1.Surface(textile), tail = new human_cloth_js_1.Surface(textile), strap = new human_cloth_js_1.Surface('leather'), flap = new human_cloth_js_1.Surface('leather');
     const { point, atAngle, armhole, sculpt, light, cut: cutSocket } = (0, human_sleeve_js_1.tailor)(shell, cut, fit);
     let fur;
+    const layers=require('./human-layers.js').layers(role,fit);
     const finish = name => {
         const torso = surface.mesh(name);
-        torso.add(collarLining(fit), personalGear(role, fit, point));
-        const layers=require('./human-layers.js').layers(role,fit);
+        torso.add(collarLining(fit,!!layers));
+        if(!staffApron && fit.style.kit!=='guard')torso.add(personalGear(role, fit, point));
         if(layers)torso.add(layers);
         if (fur) torso.add(fur);
         return torso;
@@ -202,7 +205,7 @@ function upperBody(role, fit) {
         fur.material.specular.setHex(0x0b0907);
         fur.material.shininess=4;
     }
-    for (const side of parka ? [] : [-1, 1]) {
+    for (const side of parka || staffApron || layers ? [] : [-1, 1]) {
         const sections = [];
         for (let j = 0; j <= 15; j++) {
             const t = j / 15, s = Math.sin(t * Math.PI / 2), a = Math.PI / 2 - side * t * Math.PI * (long ? .80 : .82);
@@ -243,12 +246,11 @@ function upperBody(role, fit) {
             p[2] += .004 * Math.sin(7 * a + .5);
         }
     };
-    tail.loft(lower, l.main, 1, 28, .77, drape, true);
-    const rolledEnd = hero ? .015 : trim ? .037 : parka ? .025 : .015;
-    const rolled = [[end + .010, hemWidth + .004, hemFront + .004, hemBack + .004, 0, .004], [end + rolledEnd, hemWidth + .005, hemFront + .005, hemBack + .005, 0, .004]];
-    tail.loft(rolled, (0, human_cloth_js_1.tint)(l.shade, .82), 2, 28, .77, drape);
-    tail.loft([[end + .010, hemWidth - .006, hemFront - .008, hemBack - .008, 0, .004], [end + .020, hemWidth - .010, hemFront - .011, hemBack - .010, 0, .004],
-        [end + .045, hemWidth - .009, hemFront - .014, hemBack - .013, 0, .004]], (0, human_cloth_js_1.tint)(l.shirt, .68), 0, 28, .77, drape);
+    // The thigh solver may push different layers onto the exact same plane.
+    // Join the hem binding and outer cloth at one ring, with no hidden lining
+    // or flat cap that could cut across the front during a step.
+    tail.loft(lower.slice(0,2), (0,human_cloth_js_1.tint)(l.shade,.92), 2, 28, .77, drape);
+    tail.loft(lower.slice(1), l.main, 1, 28, .77, (p,a,j)=>drape(p,a,j+1));
     if (role === 'vendor') {
         const apron = lower.map(([y, w, f, b, x, z]) => [y + .013, w - .005, f + .003, b, x, z]);
         tail.loft(apron, '#354b47', 0, 28, .77, (p, a, j) => { drape(p, a, j); p[2] -= .009; }, false, (_, k) => Math.sin((k + .5) * Math.PI / 14) > -.72);
@@ -262,7 +264,7 @@ function upperBody(role, fit) {
         surface.stroke(pts,w,col,tag,back);
     };
     const panel = (rows, col, tag = 0, back = false, off = .004, relief = .003) => surface.fittedPatch(rows, (x, y, rise) => point(x, y, rise, back), col, tag, back, off, relief);
-    wornPocket(surface, fit, point);
+    if(!staffApron) wornPocket(surface, fit, point);
     if (polar && !fit.style.scarf) {
         for (const side of [-1,1]) {
             seam([[side*.109,.463],[side*.103,.434],[side*.094,.396],[side*.102,.385]],.0048,l.accent,0,false,.019);
@@ -274,9 +276,9 @@ function upperBody(role, fit) {
     for (const s of [-1, 1]) {
         seam([[s * .080, .493], [s * .119, .462], [s * .154, .435], [s * (shoulder - .014), .397], [s * (chest - .012), .348]], .0033, l.shade, 2);
         seam([[s * .088, .488], [s * .141, .453], [s * (shoulder - .008), .419], [s * (chest - .002), .377]], .005, l.shade, 2, true);
-        if (!long)
+        if (!long && !staffApron)
             seam([[s * .119, .069], [s * .139, .139], [s * .151, .207], [s * (chest - .020), .307]], .003, l.shade, 2);
-        if (!parka)
+        if (!parka && !staffApron)
             seam([[s * .041, .171], [s * .084, .166], [s * .134, .152]], .0024, (0, human_cloth_js_1.tint)(l.main, .77), 1);
     }
     if (cut === 'wool') {
@@ -305,7 +307,7 @@ function upperBody(role, fit) {
             seam([[0, .304], [side * .052, .323], [side * .103, .343], [side * .150, .372]], .009, (0, human_cloth_js_1.tint)(l.shade, .90), 2, true, .005);
         }
     }
-    else {
+    else if(!staffApron) {
         const openFront = hero || fit.style.openKnit || fit.style.workJacket;
         const zipY = openFront ? .267 : trim ? .402 : .489;
         const bias = fit.variant === 9 && !fit.style.headKit ? .061 : 0;
@@ -623,9 +625,23 @@ function props() {
     cup.add(new T.CylinderGeometry(.042, .030, .11, 12), [0, 0, 0], [1, 1, 1], '#96795b');
     cup.add(new T.CylinderGeometry(.044, .044, .010, 12), [0, .054, 0], [1, 1, 1], '#d5c4a7');
     const thermos = new model_geometry_js_1.Batch();
-    for (const [y,radius,height,tone] of [[0,.043,.18,'#768477'],[-.094,.045,.016,'#515b59'],
-        [.093,.040,.011,'#b1b4a5'],[.117,.039,.038,'#555e58'],[.135,.040,.005,'#b8bcaa']])
+    for (const [y,radius,height,tone] of [[0,.043,.18,'#187674'],[-.094,.045,.016,'#164443'],[-.062,.044,.016,'#f4a35f'],
+        [.093,.040,.011,'#b1b4a5'],[.117,.039,.038,'#dcd5bb'],[.135,.040,.005,'#b8bcaa']])
         thermos.add(model_geometry_js_1.tube,[0,y,0],[radius*2,height,radius*2],tone);
+    // Origin is the grip of both paper handles. The folded sides and rolls
+    // are batched together, so carrying the bag costs a single draw call.
+    const breakfast = new model_geometry_js_1.Batch();
+    breakfast.box(0,-.214,0,.138,.223,.207,'#be8b54');
+    breakfast.box(0,-.106,0,.141,.017,.211,'#e0b783');
+    breakfast.box(0,-.096,0,.13,.006,.198,'#664127');
+    for (const s of [-1,1]) {
+        breakfast.ball(0,-.102,s*.051,.061,.044,.05,'#da873b');
+        const handle = [[s*.063,-.1,-.07],[s*.016,-.012,-.035],[s*.009,0,0],[s*.016,-.012,.035],[s*.063,-.1,.07]];
+        for (let j=1;j<handle.length;j++) breakfast.rod(handle[j-1],handle[j],.004,'#edcf9b',true);
+        breakfast.box(s*.07,-.211,0,.004,.108,.115,'#9b4030');
+        for(let j=0;j<3;j++) breakfast.rod([s*.073,-.238+j*.024,-.028],[s*.073,-.217+j*.024,.028],.005,'#ffe0aa',true);
+        breakfast.tri([-.068,-.31,s*.105],[.068,-.31,s*.105],[0,-.103,s*.105],'#aa7042',[0,0,s]);
+    }
     block.box(0, 0, 0, .18, .124, .10, '#3b535a');
     block.box(0, -.005, .053, .156, .083, .012, '#af8b58');
     block.box(0, .050, .053, .140, .012, .013, '#94bca9');
@@ -655,7 +671,7 @@ function props() {
         const path=[[-.077,-.071,z],[-.061,-.018,z*.65],[-.035,0,z*.18],[.035,0,z*.18],[.061,-.018,z*.65],[.077,-.071,z]];
         for(let k=1;k<path.length;k++) duffel.rod(path[k-1],path[k],.008,k===3?'#ab9272':'#655747',true);
     }
-    return { goods: goods.mesh(), duffel:duffel.mesh(), shoppingBags, tape: tape.mesh(), cup: cup.mesh(), thermos: thermos.mesh(), parcel: block.mesh() };
+    return { goods: goods.mesh(), duffel:duffel.mesh(), shoppingBags, tape: tape.mesh(), cup: cup.mesh(), thermos: thermos.mesh(), breakfast:breakfast.mesh(), parcel: block.mesh() };
 }
 const belongings = props();
 function garments(role, variant, uniform) {

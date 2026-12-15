@@ -1,0 +1,177 @@
+{
+  "title": "Тёплый рейс",
+  "pay": 320,
+  "bonus": 90,
+  "range": 230,
+  "start": 1065,
+  "seconds": 30,
+  "tasks": [
+    {
+      "label": "Кофейня",
+      "action": "Забрать термос",
+      "xy": [
+        2310,
+        -1600
+      ]
+    },
+    {
+      "label": "Пекарня",
+      "action": "Взять булочки",
+      "xy": [
+        2310,
+        400
+      ]
+    },
+    {
+      "label": "Школа № 1430",
+      "action": "Передать заказ вахтёру",
+      "xy": [
+        0,
+        0
+      ]
+    }
+  ],
+  "lobby": {
+    "xy": [
+      -220,
+      0
+    ],
+    "width": 840,
+    "depth": 240
+  },
+  "schoolWidth": 2400,
+  "lots": [
+    {
+      "type": "shop",
+      "xy": [
+        2660,
+        1500
+      ],
+      "style": 1,
+      "scale": 1,
+      "width": 780,
+      "depth": 460
+    },
+    {
+      "type": "shop",
+      "xy": [
+        2660,
+        400
+      ],
+      "style": 0,
+      "scale": 1,
+      "width": 780,
+      "depth": 460
+    },
+    {
+      "type": "shop",
+      "xy": [
+        2660,
+        -1600
+      ],
+      "style": 2,
+      "scale": 1,
+      "width": 780,
+      "depth": 460
+    },
+    {
+      "type": "pine",
+      "xy": [
+        2560,
+        2300
+      ],
+      "style": 1,
+      "scale": 1.088,
+      "width": 39,
+      "depth": 39
+    },
+    {
+      "type": "pine",
+      "xy": [
+        2460,
+        2800
+      ],
+      "style": 1,
+      "scale": 1.088,
+      "width": 39,
+      "depth": 39
+    },
+    {
+      "type": "pine",
+      "xy": [
+        360,
+        1200
+      ],
+      "style": 1,
+      "scale": 1.014,
+      "width": 37,
+      "depth": 37
+    },
+    {
+      "type": "pine",
+      "xy": [
+        460,
+        -900
+      ],
+      "style": 1,
+      "scale": 0.94,
+      "width": 34,
+      "depth": 34
+    },
+    {
+      "type": "pine",
+      "xy": [
+        260,
+        2100
+      ],
+      "style": 1,
+      "scale": 0.94,
+      "width": 34,
+      "depth": 34
+    },
+    {
+      "type": "bench",
+      "xy": [
+        2360,
+        -500
+      ],
+      "style": 1,
+      "scale": 1,
+      "width": 240,
+      "depth": 75
+    },
+    {
+      "type": "bench",
+      "xy": [
+        260,
+        2600
+      ],
+      "style": 1,
+      "scale": 1,
+      "width": 240,
+      "depth": 75
+    },
+    {
+      "type": "pine",
+      "xy": [
+        374,
+        -1253
+      ],
+      "style": 2,
+      "scale": 1.253,
+      "width": 45,
+      "depth": 45
+    },
+    {
+      "type": "pine",
+      "xy": [
+        319,
+        -1793
+      ],
+      "style": 0,
+      "scale": 0.691,
+      "width": 25,
+      "depth": 25
+    }
+  ]
+}

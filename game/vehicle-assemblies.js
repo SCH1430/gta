@@ -80,7 +80,16 @@ function rearEquipment(kind) {
         lines.name = 'liftgate-demister';
         hatchGlass.add(lines);
         lid.quad(point(-1, 1), point(1, 1), [s.w * .78, slopeY - .048, r - s.c], [-s.w * .78, slopeY - .048, r - s.c], '#ffffff', [0, 1, .1]);
-        liner.box(0, -.008, .043, top * 1.78, .032, .105, '#43494a');
+        // The spoiler is part of the hinged liftgate, including its brake lens.
+        const length=hatch?.225:.163;
+        for(const side of [-1,1]) {
+            const p=(x,y,z)=>[side*x*top,y,z];
+            lid.quad(p(0,.029,-.018),p(.971,.018,-.018),p(.906,.012,length),p(0,.036,length),'#f7f9f7',[0,1,0]);
+            liner.quad(p(0,.036,length),p(.906,.012,length),p(.906,-.029,length),p(0,-.018,length),'#34434c',[0,0,1]);
+            liner.quad(p(.971,.018,-.018),p(.906,.012,length),p(.906,-.029,length),p(.98,-.052,.028),'#363f43',[side,0,0]);
+            liner.quad(p(0,-.018,length),p(.906,-.029,length),p(.98,-.052,.028),p(0,-.059,.037),'#263338',[0,-1,0]);
+        }
+        liner.box(0,.004,length+.006,top*.71,.022,.014,'#bb423d');
     }
     else if (pickup) {
         lid.box(0, .225, 0, s.w * 1.68, .439, .093, '#ffffff');
@@ -123,6 +132,15 @@ function rearEquipment(kind) {
             (0,model_geometry_js_1.stencil)(liner,'ВЕКТОР',[.43,-.082,len+.006],.0063,'#afafa1',1);
             for(const side of [-1,1])
                 liner.rod([side*.014,-.071,len+.005],[0,-.094,len+.009],.004,'#c6c3aa',true);
+        }
+        if(kind==='coupe') {
+            const z=len-.216;
+            for(const side of [-1,1]) {
+                liner.rod([side*.578,-.033,z-.066],[side*.551,.128,z],.023,'#3d464b',true);
+                liner.box(side*.781,.126,z,.024,.096,.201,'#263037',[-.089,0,0]);
+            }
+            liner.box(0,.139,z,1.562,.041,.152,'#27323a',[-.095,0,0]);
+            liner.box(0,.145,z+.077,1.422,.012,.007,'#c67349');
         }
         for(const side of [-1,1])
             liner.rod([side*s.w*.882,.001,.006],[side*s.w*.852,-.022,len*.81],.0065,'#4c5352',true);

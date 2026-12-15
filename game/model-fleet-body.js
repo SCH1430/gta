@@ -31,16 +31,12 @@ function dressFleet(kind, { paint, body, lamps, tails }) {
             for (let j = 0; j < 4; j++)
                 body.box(x * w * .66, .52 + j * .022, f - .082, .265, .007, .015, '#798789');
             body.rod([x * w * .78, .431, f + .12], [x * w * .99, .498, f + .59], .025, '#372f2d', true);
-            body.rod([x * .24, .75, r - .18], [x * .60, .79, r - .15], .031, '#343c3c', true);
             body.box(x * .61, .435, r + .025, .459, .065, .138, '#23292b');
             for (const offset of [-.13, .13])
                 body.add(model_geometry_js_1.tube, [x * .62 + offset, .434, r + .085], [.09, .148, .09], steel, [Math.PI / 2, 0, 0]);
         }
-        body.rod([-.76, .882, r - .21], [.76, .882, r - .21], .035, '#293137', true);
         body.box(0, .699, r + .075, .818, .052, .029, '#543434');
         tails.box(0, .709, r + .092, .812, .014, .012, '#ff5348');
-        for (const x of [-.22, .22])
-            paint.rod([x, h - .035, f + .25], [x * .72, h + .028, s.a - .1], .014, '#c6c1a8', true);
     }
     else if (kind === 'pickup') {
         const floor = .742, front = .55, back = r - .12, length = back - front;
@@ -115,11 +111,11 @@ function fleetSignals(kind, { body, lamps, tails }) {
                 tails.box(side * w * .809, h - .283 + j * .058, r + .097, .071, .021, .020, '#ff5e49');
         }
         else {
-            const z = f - .034, y = .722;
+            const z = f - .038, y = .685;
             const p = (q, v, u) => [side * q * w, y + v, z + u];
-            body.quad(p(.42, 0, -.012), p(.93, .082, .103), p(.87, -.006, .076), p(.46, -.050, -.008), bumper, [0, 0, -1]);
-            lamp.rod(p(.47, -.009, -.028), p(.89, .059, .068), .014, '#f3ecdd', true);
-            lamp.rod(p(.52, -.024, -.020), p(.85, .031, .060), .009, '#fff1c6', true);
+            body.quad(p(.416, .014, -.012), p(.843, .056, .004), p(.824, -.041, .003), p(.446, -.050, -.008), bumper, [0, 0, -1]);
+            lamp.rod(p(.46, -.003, -.019), p(.804, .041, .002), .012, '#f3ecdd', true);
+            lamp.rod(p(.52, -.027, -.018), p(.782, .008, -.001), .009, '#fff1c6', true);
             body.box(side * w * .688, h - .16, r + .036, .298, .095, .074, '#522f35');
             tails.box(side * w * .688, h - .156, r + .079, .277, .025, .015, '#fd514c');
             body.box(side * w * .78, y - .089, f - .06, .087, .026, .029, warmMetal);

@@ -11,7 +11,8 @@ const apertures = [
     { width: .0141, upper: .0045, lower: .0028 },
     { width: .0149, upper: .0054, lower: .0032 }
 ];
-const irises = [[101, 78, 59], [97, 106, 86], [85, 101, 111], [96, 72, 53]];
+const irises = [[109, 89, 64], [101, 119, 86], [85, 101, 111], [96, 72, 53],
+    [73, 112, 126], [99, 112, 79], [117, 77, 49], [82, 88, 99]];
 const sclera = [195, 186, 171], corners = [135, 103, 92], darkPupil = [38, 31, 28], light = [209, 198, 183];
 const eyeMaterials = new Map();
 const lidMaterials = new Map();
@@ -25,11 +26,13 @@ const corneaMaterial = new T.MeshPhongMaterial({ color: '#a8b9be', specular: '#b
     transparent: true, opacity: .062, depthWrite: false, side: T.DoubleSide });
 const glintMaterial = new T.MeshBasicMaterial({ color: '#f3dcb7', transparent: true, opacity: .8, depthWrite: false, side: T.DoubleSide });
 const glintShape = new T.CircleGeometry(.00062, 7);
-function eyeMaterial(id) {
-    let mat = eyeMaterials.get(id);
+function eyeMaterial(id, variant) {
+    const hue = variant ? (variant * 5 + id) % irises.length : id;
+    const key = id*irises.length+hue;
+    let mat = eyeMaterials.get(key);
     if (mat)
         return mat;
-    const colors = irises[id], tileWidth = 112, w = tileWidth * 2, h = 80, data = new Uint8Array(w * h * 4);
+    const colors = irises[hue], tileWidth = 112, w = tileWidth * 2, h = 80, data = new Uint8Array(w * h * 4);
     const reference = (0, human_complexion_js_1.complexion)(id).map.image;
     for (let side = 0; side < 2; side++)
         for (let j = 0; j < h; j++)
@@ -60,7 +63,7 @@ function eyeMaterial(id) {
             }
     const map=(0,human_albedo_js_1.rgbaTexture)(data,w,h);
     mat = new T.MeshPhongMaterial({map,vertexColors:true,emissiveMap:map,emissive:0xffece2,emissiveIntensity:.17,specular:0x282420,shininess:62});
-    eyeMaterials.set(id, mat);
+    eyeMaterials.set(key, mat);
     return mat;
 }
 function eyelidMaterial(id, variant) {
@@ -83,7 +86,7 @@ function articulatedEyes(face, id, variant) {
     function contours(side, fraction) {
         const taper = Math.max(0, 1 - fraction * fraction) ** .70;
         const mid = iris.y - .00065 + side * (clamp(fraction, -1, 1) * skew + .0010 * iris.asymmetry);
-        const upper = mid + 1.18 * shape.upper * taper * (1 - side * fraction * .12 - older * .13);
+        const upper = mid + 1.26 * shape.upper * taper * (1 - side * fraction * .12 - older * .13);
         const lower = mid - 1.13 * shape.lower * taper * (1 + side * fraction * .08 + older * .085);
         return { lower, upper, taper, seam: mix(lower, upper, .19) };
     }
@@ -129,7 +132,7 @@ function articulatedEyes(face, id, variant) {
                         lids.quad(k - line - 1, k - 1, k, k - line, direction < 0);
                 }
     }
-    const mesh = new T.Mesh(data.build(), eyeMaterial(id)), eyelids = new T.Mesh(lids.build(), eyelidMaterial(id, variant));
+    const mesh = new T.Mesh(data.build(), eyeMaterial(id,variant)), eyelids = new T.Mesh(lids.build(), eyelidMaterial(id, variant));
     const cornea = new T.Mesh(mesh.geometry.clone(), corneaMaterial);
     const glints = [-1, 1].map(() => new T.Mesh(glintShape, glintMaterial));
     cornea.name = 'rounded-corneal-film';

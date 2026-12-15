@@ -171,8 +171,10 @@ function sculptHand(side, fit, role, grip = 'rest') {
     }
     const widths = [.0106, .0110, .0102, .0085], ends = [-.317, -.327, -.316, -.301];
     for (let i = 0; !mitten && i < 4; i++) {
-        const z = -.040 + i * .0193 * size, y = ends[i] + flex * (.011 + i * .0014) + (age < .2 ? .004 : 0);
-        const curl = .018 + i * .0026 + flex * (.033 - i * .002), w = widths[i] * (work ? 1.05 : 1);
+        const pointing = grip === 'point', extended = grip === 'wave' || (pointing && i === 0);
+        const bend = pointing && i > 0 ? 1 : flex;
+        const z = -.040 + i * .0193 * size, y = ends[i] + bend * (.011 + i * .0014) + (age < .2 ? .004 : 0) - (extended ? .013 : 0);
+        const curl = extended ? .002 : .018 + i * .0026 + bend * (.033 - i * .002), w = widths[i] * (work ? 1.05 : 1);
         const hinge = mix(-.265, y, .48), middle = mix(-.265, y, .73), center = -.002 - curl * .51;
         const rows = [
             [-.253 + i * .002, w * 1.06, w * 1.01, .004, z], [-.267 + i * .002, w, w * 1.00, .006, z],
@@ -182,6 +184,8 @@ function sculptHand(side, fit, role, grip = 'rest') {
             [y + .006, w * .75, w * .71, -curl, z - .006 + flex * .003], [y, w * .43, w * .49, -curl - .002, z - .006 + flex * .004],
             [y - .001, w * .15, w * .18, -curl - .001, z - .006 + flex * .004]
         ];
+        if (extended) for (const row of rows)
+            row[4] += (i-1.5)*.008*T.MathUtils.smoothstep(-row[0],.264,.327);
         s.round(rows, shape, blend, high ? 8 : 6, 'last');
         if (bare) {
             const nail = skin.clone().lerp(palette('#dcad9b'), .42);
@@ -247,7 +251,7 @@ function sculptHand(side, fit, role, grip = 'rest') {
     if (grip === 'rest') {
         const cache = { rest: mesh.geometry };
         function pose(mode) {
-            if (mode !== 'handle' && mode !== 'cup')
+            if (mode !== 'handle' && mode !== 'cup' && mode !== 'point' && mode !== 'wave')
                 return cache.rest;
             if (!cache[mode]) {
                 cache[mode] = sculptHand(side, fit, role, mode).geometry;

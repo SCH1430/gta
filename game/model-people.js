@@ -13,6 +13,7 @@ const human_cloth_js_1 = require("./human-cloth.js");
 const carry_crate_js_1 = require("./carry-crate.js");
 const model_geometry_js_1 = require("./model-geometry.js");
 const { handGrip } = require('./human-extremities.js');
+const { civilians } = require('./human-kits.js');
 const contactShape = new T.PlaneGeometry(.295,.45).rotateX(-Math.PI/2);
 let contactMaterial;
 function soleContact() {
@@ -44,6 +45,7 @@ function makeWardrobe(role, variant, uniform) {
             scarf.loft([[y,.091,.111,.082],[y+.003,.091,.111,.082]],human_cloth_js_1.tint(t.style.scarf,.87),0,28,.93,wrap);
         const wrapMesh=scarf.mesh('raised-winter-scarf');
         wrapMesh.visible=false;
+        wrapMesh.position.y=-.070;
         head.add(wrapMesh);
     }
     let commuterPack;
@@ -151,7 +153,7 @@ function greaseRag() {
     return ragTemplate.clone();
 }
 function cabinAppearance(role, variant = 0, uniform = '') {
-    const n = role === 'resident' ? Math.abs(variant) % 15 : 0, key = role + ':' + n + ':' + uniform;
+    const n = role === 'resident' ? Math.abs(variant) % civilians.length : 0, key = role + ':' + n + ':' + uniform;
     let result = wardrobe.get(key);
     if (!result) {
         result = makeWardrobe(role, n, uniform);
@@ -169,7 +171,10 @@ class PersonLOD extends T.LOD {
 }
 function createPerson(role = 'resident', variant = 0, uniform) {
     const t = cabinAppearance(role, variant, uniform);
-    const root = new T.Group(), lod = new PersonLOD(), near = new T.Group(), pelvis = new T.Group(), spine = new T.Group(), neck = new T.Group();
+    const root = new T.Group(), lod = new PersonLOD(), near = new T.Group();
+    // Each actor owns its joints. Only the rest meshes and wardrobe are shared.
+    // The main joints drive the distant skin as well as the fitted near clothes.
+    const pelvis = new T.Bone(), spine = new T.Bone(), neck = new T.Bone(), head = new T.Bone();
     const far = t.far.rest.clone(), torso = t.torso.clone(), seat = t.seat.clone(), hem = t.tail.clone(), strap = t.strap?.clone();
     const commuterPack = t.commuterPack?.clone();
     if (commuterPack)
@@ -190,7 +195,12 @@ function createPerson(role = 'resident', variant = 0, uniform) {
     pelvis.add(seat, spine);
     spine.add(torso, neck);
     neck.position.y = .547 + t.neckLift * .74;
-    neck.add(t.head.clone());
+    head.name = 'head';
+    head.position.set(0,.064,.008);
+    neck.add(head);
+    const portrait=t.head.clone();
+    portrait.position.sub(head.position);
+    head.add(portrait);
     const faceSurface=neck.getObjectByName('anatomical-face');
     const winterScarf=neck.getObjectByName('raised-winter-scarf');
     faceSurface.material=faceSurface.material.clone();
@@ -206,6 +216,7 @@ function createPerson(role = 'resident', variant = 0, uniform) {
         spine.add(strap);
     }
     const props = { parcel: t.goods.clone(), tape: t.tape.clone(), cup: t.cup.clone(), thermos: t.thermos.clone(), crate: (0, carry_crate_js_1.createCarryCrate)() };
+    if (role === 'hero' || uniform === 'security') props.breakfast = t.breakfast.clone();
     if (role === 'resident') {
         props.shopping = t.shoppingBags[t.variant%2].clone();
         props.duffel = t.duffel.clone();
@@ -264,7 +275,7 @@ function createPerson(role = 'resident', variant = 0, uniform) {
     const profile = clothProfiles[t.cut] ?? workCotton;
     clothMaterial.normalScale.setScalar(profile.relief*1.12);
     let coatIndex = 0, wet = -1;
-    const shoulders = [], elbows = [], hips = [], knees = [], ankles = [], hands = [], frost = [];
+    const shoulders = [], elbows = [], wrists = [], hips = [], knees = [], ankles = [], hands = [], frost = [];
     const flap = t.flap?.clone() ?? null, parcel = role === 'hero' || role === 'vendor' || role === 'dispatcher' ? t.parcel.clone() : null;
     if (flap) {
         flap.name = 'satchel-flap';
@@ -278,9 +289,10 @@ function createPerson(role = 'resident', variant = 0, uniform) {
     const bends = [];
     for (let i = 0; i < 2; i++) {
         const side = i === 0 ? -1 : 1, prefix = i === 0 ? 'left' : 'right';
-        const shoulder = new T.Group(), elbow = new T.Group(), hip = new T.Group(), knee = new T.Group(), ankle = new T.Group();
+        const shoulder = new T.Bone(), elbow = new T.Bone(), wrist = new T.Bone(), hip = new T.Bone(), knee = new T.Bone(), ankle = new T.Bone();
         shoulder.name = prefix + '-shoulder';
         elbow.name = prefix + '-elbow';
+        wrist.name = prefix + '-wrist';
         hip.name = prefix + '-hip';
         knee.name = prefix + '-knee';
         ankle.name = prefix + '-ankle';
@@ -289,8 +301,15 @@ function createPerson(role = 'resident', variant = 0, uniform) {
         shoulder.position.set(side * t.shoulderWidth, .420, 0);
         shoulder.add(upper, elbow);
         elbow.position.y = -.251;
-        elbow.add(forearm);
-        hands.push(forearm.getObjectByName('winter-glove'));
+        elbow.add(forearm, wrist);
+        // The old hand vertices are in elbow space. Offset the mesh so the
+        // wrist turns at its cuff without displacing the palm in a fixed grip.
+        const hand = forearm.getObjectByName('winter-glove');
+        wrist.position.set(0,-.204,-.010);
+        hand.position.sub(wrist.position);
+        wrist.add(hand);
+        hands.push(hand);
+        wrists.push(wrist);
         pelvis.add(hip);
         hip.position.set(side * t.hipWidth, .006, 0);
         hip.rotation.order = 'ZXY';
@@ -342,7 +361,11 @@ function createPerson(role = 'resident', variant = 0, uniform) {
             faceSurface.material.shininess=15+wet*11;
         }
     }
+    root.updateMatrixWorld(true);
+    const skeleton = new T.Skeleton([pelvis, spine, neck, head, ...shoulders, ...elbows, ...wrists, ...hips, ...knees, ...ankles]);
+    const scarfTail=torso.getObjectByName('loose-scarf-end');
     return (0, model_motion_js_1.animatePerson)(role, variant, { root, lod, near, far, face, hem, strap, bag, tool, cloth, props, fabric, style: t.style, farPose: t.far.rigAnimator({ pelvis, spine, neck, shoulders, elbows, hips, knees, ankles }), pelvis, spine, neck, shoulders, elbows, hips, knees, ankles, flap, parcel,
+        skeleton, head, wrists, scarfTail,
         grip(i, mode) { handGrip(hands[i], mode); },
         footShade(i,shown,x,y,z,rotation) {
             const shade=contacts[i];

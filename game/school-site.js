@@ -16,6 +16,13 @@ exports.schoolBench = { x:central.x - 6.85, z:doors + 1.25, w:2.85, d:.74, h:.92
 exports.schoolPlanter = { x:central.x + 6.35, z:doors + .88, w:1.36, d:1.36, h:.58 };
 exports.schoolOutside = { x:lobby.x, z:doors + 1, yaw:Math.PI, zone:'school1', label:'Школа № 1430' };
 exports.schoolWalk = { x1:lobby.x, x2:lobby.x, z1:doors, z2:24.6, width:4.6, name:'Дорожка к школе' };
+const crossing = exports.schoolCrossing = {x:lobby.x,z:30,width:3.95};
+exports.promenadeLamps = [
+    {x:crossing.x-2.94,z:23.35,crosswalk:crossing},
+    {x:-229,z:36.50,crosswalk:crossing},
+    {x:-257,z:36.45,face:Math.PI}, {x:-211,z:36.52,face:Math.PI},
+    {x:-261,z:23.50,face:0},{x:-201,z:23.50,face:0}
+].map(lamp=>({...lamp,streetscape:true,promenade:true}));
 exports.schoolCanopy = { x:lobby.x, z:doors + .64, w:6.04, d:1.58, bottom:2.74, top:3.02 };
 // This unnamed warehouse moves with all of its generated facade details. Keep the
 // rest of the seeded district intact, including building ordering and named sites.

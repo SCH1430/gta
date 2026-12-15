@@ -53,7 +53,7 @@ function rearCluster(kind, s, side, hardware, lit) {
         }
     }
 }
-function addServiceBody(kind, paint, trim, lamps, tail, far) {
+function addServiceBody(kind, paint, trim, tail, far) {
     const spec = vehicle_cabin_js_1.specs[kind], { w, front: f, rear: r, belt: h, roof } = spec;
     const truck = kind === 'towtruck' || kind === 'utility';
     let beacon;
@@ -68,17 +68,7 @@ function addServiceBody(kind, paint, trim, lamps, tail, far) {
                 for (let i=0;i<3;i++)
                     sign.box(end*(.150+i*.055),roof+.161+(i%2)*.046,front,.051,.044,.005,'#353c37');
         }
-        for (const side of [-1, 1]) {
-            trim.box(side * w * .92, h + .048, r - .236, .026, .048, .20, steel);
-            for (let i = 0; i < 7; i++)
-                for (let row = 0; row < 2; row++) {
-                    if ((i + row) % 2 === 0)
-                        trim.box(side * (w + .01), h - .185 + row * .037, .51 + i * .036, .019, .037, .036, slate);
-                }
-        }
-        trim.box(0, .725, f - .025, 1.05, .105, .042, '#374b50');
-        for (let i = 0; i < 7; i++)
-            trim.box(i * .133 - .395, .731, f - .047, .019, .086, .022, alloy);
+
         beacon = sign.mesh(model_geometry_js_1.lit);
         beacon.name = 'taxi-roof-sign';
     }
@@ -91,7 +81,8 @@ function addServiceBody(kind, paint, trim, lamps, tail, far) {
         }
         for (const z of [-.24, .75, 1.50])
             trim.box(0, roof + .119, z, 1.51, .041, .115, alloy);
-        far.box(0, roof + .113, .54, 1.43, .071, 1.89, '#5b6967');
+        for (const side of [-1,1]) far.box(side*w*.70,roof+.097,.66,.067,.107,2.42,steel);
+        for (const z of [-.24,1.50]) far.box(0,roof+.119,z,1.51,.041,.115,alloy);
         trim.box(0, h + .074, r + .027, 1.43, .164, .052, slate);
         trim.box(0, h + .021, r + .051, 1.19, .016, .014, alloy);
     }
@@ -139,18 +130,10 @@ function addServiceBody(kind, paint, trim, lamps, tail, far) {
         }
     }
     for (const side of [-1, 1]) {
-        const plate = lamps[side < 0 ? 0 : 1], y = truck ? 1.03 : kind === 'wagon' ? .84 : .82;
-        const x = side * w * .73, z = f - .036;
-        trim.rounded(x, y, z, .406, .222, .082, .038, rubber);
-        trim.rounded(x, y, z - .046, .361, .167, .054, .025, '#8c9e92');
         if (truck) {
-            plate.box(x - .075, y, z - .080, .123, .091, .012, '#fff3d3');
-            plate.box(x + .075, y, z - .080, .123, .091, .012, '#fff3d3');
             tail.box(side * w * .79, .623, r + .085, .187, .064, .020, '#ff603f');
         }
         else {
-            plate.box(x, y + .030, z - .078, .306, .043, .013, '#fff4d4');
-            plate.box(x, y - .030, z - .078, .267, .027, .013, '#ffeac0');
             if (kind === 'wagon') {
                 trim.box(side * w * .87, h - .017, r + .040, .15, .35, .082, '#73463f');
                 tail.box(side * w * .87, h + .055, r + .085, .104, .15, .013, '#ff4f40');

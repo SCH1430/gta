@@ -77,7 +77,8 @@ exports.streetLamps = [
         return { x, z: z - 6.7 };
     })),
     ...[-56.5, 52.5].flatMap(x => [-24, 0].map(z => ({ x, z }))),
-    ...world_expansion_layout_js_1.expansionLamps
+    ...world_expansion_layout_js_1.expansionLamps,
+    ...require('./school-site.js').promenadeLamps
 ];
 exports.benches = [
     { x: -28, z: 17.1 }, { x: -6, z: 17.2 }, { x: -16, z: -17 }, { x: 13.8, z: 21.58 }

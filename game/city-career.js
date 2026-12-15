@@ -1,6 +1,7 @@
 "use strict";
 const {groundHeight}=require('./world-layout.js');
 const {clearDisc}=require('./collision.js');
+const {warmRoute}=require('./warm-route.js');
 const stops=[
     {x:-43,z:30,label:'Канальные гаражи'},
     {x:26,z:30,label:'Рынок «Спектр»'},
@@ -15,6 +16,7 @@ const contacts = {
     lesha:['Лёша','У рынка часто ищут попутчиков.','Надёжным водителям дают чаевые.']
 };
 const careers = {
+    warm:warmRoute,
     courier:{title:'Курьер',person:'inna',pay:480,route:[1,3],steps:['Взять посылку у рынка','Передать посылку в депо']},
     taxi:{title:'Такси',person:'lesha',pay:760,kind:'taxi',vehicle:'fleet-mayak',route:[0,2],steps:['Забрать пассажира','Высадить пассажира']},
     mechanic:{title:'Выездной механик',person:'tonya',pay:690,route:[0,2,0],steps:['Взять инструменты','Заменить ремень генератора','Вернуть инструмент']},
@@ -23,6 +25,8 @@ const careers = {
     help:{title:'Помощь на дороге',person:'tonya',pay:320,route:[3,4],steps:['Взять запаску у диспетчера','Помочь сменить колесо'],event:true},
     transfer:{title:'Опоздал на смену',person:'semen',pay:420,route:[1,3],steps:['Взять попутчика','Подвезти к проходной'],kind:'any',event:true}
 };
+// Numbered stops belong to the bus line. Local deliveries can have their own addresses.
+const routePoint=p=>typeof p==='number'?stops[p]:p;
 const property={
     flat:{title:'Квартира у канала',price:2900,benefit:'Отдых до утра и 180 ₽ за сдачу комнаты за каждый рабочий день'},
     bay:{title:'Второй гаражный бокс',price:2400,benefit:'Ещё четыре места для личных машин'},
@@ -52,6 +56,10 @@ class CityCareer {
         const a=s.active;
         this.active=a && typeof a.id==='string' && Object.hasOwn(careers,a.id) ?
             {id:a.id,step:Math.floor(number(a.step,careers[a.id].steps.length-1)),vehicle:typeof a.vehicle==='string'?a.vehicle.slice(0,64):null} : null;
+        if(this.task===warmRoute&&this.active.step>0&&Number.isSafeInteger(a.collectedAt)&&a.collectedAt>=0){
+            this.active.collectedAt=a.collectedAt;
+            this.active.lastMinute=Number.isSafeInteger(a.lastMinute)&&a.lastMinute>=a.collectedAt?a.lastMinute:a.collectedAt;
+        }
         this.ledger=Array.isArray(s.ledger)?s.ledger.filter(e=>Number.isSafeInteger(e?.sum)&&typeof e.title==='string').slice(-18).map(e=>({sum:e.sum,title:e.title.slice(0,72)})):[];
         this.metres=number(s.metres);
         this.income=number(s.income);
@@ -68,7 +76,7 @@ class CityCareer {
     }
     save(){return structuredClone({...this,balance:undefined});}
     get task(){return this.active && careers[this.active.id];}
-    get point(){return this.task && stops[this.task.route[this.active.step]];}
+    get point(){return this.task && routePoint(this.task.route[this.active.step]);}
     get total(){return Object.values(this.counts).reduce((a,b)=>a+b,0);}
     get level(){return Math.min(5,1+Math.floor(this.total/3));}
     trust(person){return Object.keys(careers).reduce((n,k)=>n+(careers[k].person===person?this.counts[k]:0),0);}
@@ -103,13 +111,27 @@ class CityCareer {
         if(!this.active?.vehicle)return 0;
         return this.active.id==='bus'?[0,2,3,1][this.active.step]:1;
     }
-    goal(sim){
+    updateDeliveryTime(time){
+        const a=this.active;
+        if(a?.collectedAt===undefined||!Number.isSafeInteger(time))return;
+        // A checkpoint can rewind the campaign clock while the side job stays active.
+        if(time<a.lastMinute)a.collectedAt=time-Math.min(warmRoute.hotMinutes,a.lastMinute-a.collectedAt);
+        a.lastMinute=time;
+    }
+    hotMinutesLeft(time){
+        const elapsed=time-this.active?.collectedAt;
+        return elapsed>=0?Math.max(0,warmRoute.hotMinutes-elapsed):0;
+    }
+    goal(sim,time){
         if(!this.task)return null;
         const {title,steps,kind}=this.task;
         const car=sim.activeCar();
         const need=kind&&(!car||kind!=='any'&&car.kind!==kind||this.active.vehicle&&car.id!==this.active.vehicle);
         const hint=this.active.vehicle?'Вернитесь в машину рейса':kind==='van'?'Сядьте в «Ток-6»':kind==='taxi'?'Сядьте в «Маяк 21»':'Сядьте за руль';
-        return {title,goal:need?hint:steps[this.active.step]+' · '+this.point.label+(this.passengers?' · В салоне '+this.passengers:''),reward:this.pay(this.active.id)};
+        const timed=this.task===warmRoute&&this.active.step>0;
+        const left=timed?this.hotMinutesLeft(time):0;
+        const heat=timed?(left?' · До остывания '+left+' мин':' · Без премии'):'';
+        return {title,goal:need?hint:steps[this.active.step]+' · '+this.point.label+(this.passengers?' · В салоне '+this.passengers:'')+heat,reward:this.pay(this.active.id)+(left?warmRoute.bonus:0)};
     }
     target(sim){
         if(!this.task)return null;
@@ -121,7 +143,7 @@ class CityCareer {
         return this.point;
     }
     action(sim){
-        if(!this.task||!canAct(sim)||distance(sim.player,this.point)>8)return null;
+        if(!this.task||!canAct(sim)||distance(sim.player,this.point)>(this.task.radius??8))return null;
         if(sim.activeCar()&&distance(sim.activeCar(),this.point)>9)return null;
         const car=sim.activeCar(),kind=this.task.kind;
         if(kind&&(!car||kind!=='any'&&car.kind!==kind||this.active.vehicle&&car.id!==this.active.vehicle))return null;
@@ -132,14 +154,18 @@ class CityCareer {
         if(!this.action(sim))return;
         const {id}=this.active,job=this.task;
         if(job.kind)this.active.vehicle=sim.driven;
-        if(++this.active.step<job.route.length)return {text:this.goal(sim).goal};
-        let pay=this.pay(id);
+        if(job===warmRoute&&this.active.step===0)this.active.collectedAt=this.active.lastMinute=time;
+        this.updateDeliveryTime(time);
+        if(++this.active.step<job.route.length)return {text:this.goal(sim,time).goal};
+        const bonus=job===warmRoute&&this.hotMinutesLeft(time)>0?job.bonus:0;
+        let pay=this.pay(id)+bonus;
         if(this.properties.includes('flat')&&day(time)>this.rentDay){pay+=180;this.rentDay=day(time);}
         this.counts[id]++;
         this.active=null;
         this.transact(sim,pay,job.title);
         const person=contacts[job.person];
-        return {done:true,text:job.title+' · +'+pay+' ₽',from:person[0],message:this.trust(job.person)===2?person[2]+' Теперь +120 ₽ за заказ.':'Спасибо! Расчёт по заказу «'+job.title+'» отправлен.'};
+        const note=job===warmRoute?(bonus?'Вахтёр уже разливает горячий кофе. Премия '+bonus+' ₽ включена.':'Вахтёр получил заказ. Кофе остыл, оплатила по обычной ставке.'):'Спасибо! Расчёт по заказу «'+job.title+'» отправлен.';
+        return {done:true,text:job.title+' · +'+pay+' ₽',from:person[0],message:note+(this.trust(job.person)===2?' '+person[2]+' Теперь +120 ₽ за заказ.':'')};
     }
     roll(time,random=Math.random){
         if(this.offer||this.active||time<this.nextEvent)return;
@@ -192,4 +218,4 @@ class CityCareer {
         return 'Автобус № 77 · '+point.label;
     }
 }
-module.exports={CityCareer,contacts,property,careers,offers,stops};
+module.exports={CityCareer,contacts,property,careers,offers,stops,routePoint};

@@ -103,6 +103,9 @@
 .k-look:active {
   cursor: grabbing;
 }
+.k-mouse-look .k-look {
+  cursor: default;
+}
 .k-top-shade {
   background: linear-gradient(180deg, #0815218c, transparent);
   bottom: auto;
@@ -1620,6 +1623,7 @@ svg[data-zoom="1"] .k-map-winter { display: none; }
 .k-career .k-job-card{border-left:3px solid #d69859;background:#1a2a36;padding:12px 16px}
 .k-career h3,.k-career p,.k-career figure{margin:3px 0 8px}
 .k-career img{display:block;width:100%;max-height:45vh;object-fit:contain;margin-bottom:8px}
+.k-career .k-warm-street{aspect-ratio:3.6;max-height:160px;object-fit:cover;object-position:50% 47%;border-radius:5px}
 .k-career a{color:#ffcf94}
 .k-photo[hidden],#hud[hidden]{display:none!important}
 .k-photo{position:fixed;inset:0;z-index:130;color:white;font:14px system-ui;display:flex;flex-direction:column;align-items:center;pointer-events:auto;touch-action:none}

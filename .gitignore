@@ -1,3 +1,9 @@
 /dist/
 /node_modules/
 /Kontur-77-*.html
+/unreal/Kontur77/Binaries/
+/unreal/Kontur77/DerivedDataCache/
+/unreal/Kontur77/Intermediate/
+/unreal/Kontur77/Saved/
+/unreal/Kontur77/.vs/
+/unreal/Kontur77/*.sln*

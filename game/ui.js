@@ -14,6 +14,7 @@ const population_profile_js_1 = require("./population-profile.js");
 const menu = require('./ui-menu.js');
 const atlasIndex = require('./atlas-index.js');
 const defaults = {
+    mouseLook: true,
     logo:true, favourites:[], musicVolume:1, engineVolume:1, voiceVolume:1, ambientVolume:1,
     battery:false, toggleHolds:false, freeOrbit:false, keyboardLook:1, cameraStep:0, carFollow:1, bindings:{}, cameraDistance: 'normal', steerStick: false, radioStation: 'district', soundProfile: 'headphones',
     pedestrianDensity: population_profile_js_1.defaultPopulation.pedestrians, trafficDensity: population_profile_js_1.defaultPopulation.traffic,
@@ -85,7 +86,7 @@ function createUI(host, onAction) {
       <div class="k-drive-readout"><span class="k-gear" title="Направление движения">N</span><b class="k-speed">0</b><small>км/ч</small><span class="k-lamps" title="Включены фары" aria-label="Включены фары" role="img" hidden>${(0, ui_icons_js_1.ico)('light', 15)}</span></div>
       <span class="k-vehicle-name"></span><div class="k-condition" role="progressbar" aria-label="Состояние машины" aria-valuemin="0" aria-valuemax="100"><i></i></div>
     </div>
-    <div class="k-desktop-keys"><span class="k-onfoot">${key('WASD')} Движение</span><span class="k-onfoot">${key('SHIFT')} Бег</span><span class="k-onfoot">${key('SPACE')} Прыжок</span><span class="k-vehicle-keys">${key('WASD')} Вождение</span><span class="k-vehicle-keys">${key('SPACE')} Ручник</span><span class="k-vehicle-keys">${key('F')} Фары</span><span class="k-vehicle-keys">${key('X')} Выйти</span><span class="k-mouse-key" title="Потяните мышью или проведите двумя пальцами по трекпаду">${(0, ui_icons_js_1.ico)('mouse', 13)} Обзор</span></div>
+    <div class="k-desktop-keys"><span class="k-onfoot">${key('WASD')} Движение</span><span class="k-onfoot">${key('SHIFT')} Бег</span><span class="k-onfoot">${key('SPACE')} Прыжок</span><span class="k-vehicle-keys">${key('WASD')} Вождение</span><span class="k-vehicle-keys">${key('SPACE')} Ручник</span><span class="k-vehicle-keys">${key('F')} Фары</span><span class="k-vehicle-keys">${key('X')} Выйти</span><span class="k-mouse-key">${(0, ui_icons_js_1.ico)('mouse', 13)} Обзор</span></div>
     <button type="button" data-action="interact" class="k-interact" hidden><span class="k-interact-icon">${(0, ui_icons_js_1.ico)('action', 19)}</span><strong></strong>${key('E')}</button>
     <div class="k-touch-controls">
       <div class="k-stick" role="group" aria-label="Джойстик движения"><div class="k-stick-guides" aria-hidden="true"></div><div class="k-stick-knob"></div></div>
@@ -136,6 +137,7 @@ function createUI(host, onAction) {
     const gasContacts = new Map();
     let sx = 0, sy = 0, lookX = 0, lookY = 0, running = false;
     let cameraPointer = null, stickPointer = null;
+    let hoverPoint = null, mouseLocked = false;
     let lastDraw = -Infinity, toastTimer = 0, offlineTimer = 0;
     let offlineLabel = 'Подготовка офлайн-версии';
     let garagePaint = '#4e8491';
@@ -280,6 +282,7 @@ function createUI(host, onAction) {
         root.classList.toggle('k-run-on', input.run);
     }
     function resetInput() {
+        hoverPoint = null;
         toggledRun = toggledRear = false;
         cancelHold();
         gasContacts.clear();
@@ -324,8 +327,14 @@ function createUI(host, onAction) {
     function setSettings(next) {
         for (const k of ['keyboardLook','carFollow','cameraStep'])
             if (Number.isFinite(next[k])) settings[k] = clamp(next[k],k==='keyboardLook'?.2:0,k==='keyboardLook'?2:1);
-        for (const k of ['battery','toggleHolds','freeOrbit'])
+        for (const k of ['battery','toggleHolds','freeOrbit','mouseLook'])
             if (typeof next[k]==='boolean') settings[k] = next[k];
+        root.classList.toggle('k-mouse-look', settings.mouseLook);
+        q('.k-mouse-key').title = settings.mouseLook
+            ? 'Двигайте мышью для обзора. Щелчок по игровому полю захватывает курсор, Esc открывает паузу'
+            : 'Потяните мышью или проведите двумя пальцами по трекпаду';
+        if (!settings.mouseLook)
+            releaseMouse();
         for (const k of ['musicVolume','engineVolume','voiceVolume','ambientVolume'])
             if (Number.isFinite(next[k])) settings[k] = clamp(next[k],0,1);
         if (typeof next.logo==='boolean') settings.logo=next.logo;
@@ -394,7 +403,7 @@ function createUI(host, onAction) {
         }
     }
     function desktopHelp() {
-        return `<div class="k-help"><span>${key('WASD')} или стрелки · движение</span><span>${key('E')} сесть / действие</span><span>${key('ЛКМ')} тянуть для обзора</span><span>Два пальца по трекпаду · обзор</span><span>${key('X')} выйти из машины</span><span>${key('Space')} ручник</span><span>${key('H')} сигнал</span><span>${key('C')} радио</span></div>`;
+        return `<div class="k-help"><span>${key('WASD')} или стрелки · движение</span><span>${key('E')} сесть / действие</span><span>${settings.mouseLook ? 'Мышь · обзор, '+key('ЛКМ')+' захват курсора' : key('ЛКМ')+' тянуть для обзора'}</span><span>Два пальца по трекпаду · обзор</span><span>${key('X')} выйти из машины</span><span>${key('Space')} ручник</span><span>${key('H')} сигнал</span><span>${key('C')} радио</span></div>`;
     }
     function settingsRow(name, title, min, max, step) {
         const value = Number(settings[name]);
@@ -429,7 +438,7 @@ function createUI(host, onAction) {
         if (panel === 'laptop') {
             const rows = Object.entries(laptop.bindings).map(([k,name]) => panelRow('bind-key','action',name,
                 '<kbd>'+escape(pendingBinding===k?'Нажмите клавишу':laptop.keyName(settings.bindings[k]??k))+'</kbd>',k)).join('');
-            return `<div class="k-list">${quarterReport}${toggleRow('battery','Питание от батареи · 30 кадров/с')}${toggleRow('toggleHolds','Бег и взгляд назад одним нажатием')}${settingsRow('keyboardLook','Скорость ручного обзора',.2,2,.1)}${settingsRow('cameraStep','Покачивание камеры при ходьбе',0,1,.1)}${settingsRow('carFollow','Автодоворот камеры за машиной',0,1,.1)}${rows}${panelRow('bind-reset','refresh','Вернуть исходные клавиши')}</div>`;
+            return `<div class="k-list">${quarterReport}${toggleRow('mouseLook','Обзор мышью без зажатой кнопки')}${toggleRow('battery','Питание от батареи · 30 кадров/с')}${toggleRow('toggleHolds','Бег и взгляд назад одним нажатием')}${settingsRow('keyboardLook','Скорость ручного обзора',.2,2,.1)}${settingsRow('cameraStep','Покачивание камеры при ходьбе',0,1,.1)}${settingsRow('carFollow','Автодоворот камеры за машиной',0,1,.1)}${rows}${panelRow('bind-reset','refresh','Вернуть исходные клавиши')}</div>`;
         }
         if (panel && externalPanels.has(panel))
             return externalPanels.get(panel).render();
@@ -527,6 +536,7 @@ function createUI(host, onAction) {
             focusPanel(focused);
     }
     function open(name, opener = document.activeElement) {
+        releaseMouse();
         if (!panel)
             returnFocus = opener;
         resetInput();
@@ -788,6 +798,38 @@ function createUI(host, onAction) {
     function lookSensitivity() {
         return view.driving ? (view.cockpit ? settings.cabinSensitivity : settings.carSensitivity) : settings.sensitivity;
     }
+    function releaseMouse() {
+        hoverPoint = null;
+        mouseLocked = false;
+        if (document.pointerLockElement === look)
+            document.exitPointerLock();
+    }
+    document.addEventListener('pointerlockchange', () => {
+        hoverPoint = null;
+        if (document.pointerLockElement === look) {
+            // A menu may have opened while the browser was granting the lock.
+            if (panel || host.hidden || !settings.mouseLook)
+                releaseMouse();
+            else
+                mouseLocked = true;
+        } else if (mouseLocked) {
+            // Some browsers consume Escape before it reaches keyDown.
+            mouseLocked = false;
+            if (!panel && !host.hidden)
+                open('pause');
+        }
+    });
+    function turnCamera(dx, dy) {
+        const sensitivity = lookSensitivity();
+        lookX += dx * sensitivity;
+        lookY += dy * sensitivity;
+    }
+    // Locked mouse events report relative motion even at the edge of the screen.
+    document.addEventListener('mousemove', e => {
+        if (mouseLocked && document.pointerLockElement === look && !panel && !host.hidden)
+            turnCamera(e.movementX, e.movementY);
+    });
+    look.addEventListener('pointerleave', () => { hoverPoint = null; });
     look.addEventListener('wheel', e => {
         if (panel || e.ctrlKey || e.metaKey || e.altKey)
             return;
@@ -802,11 +844,21 @@ function createUI(host, onAction) {
             lookY += clamp(e.deltaY * unit, -100, 100) * sensitivity;
     }, { passive: false });
     function cameraMove(e) {
+        if (e.pointerType === 'mouse' && settings.mouseLook && !cameraPointer) {
+            if (panel || host.hidden || e.target !== look || document.pointerLockElement || e.altKey || e.ctrlKey || e.metaKey) {
+                hoverPoint = null;
+                return;
+            }
+            if (hoverPoint)
+                turnCamera(e.clientX - hoverPoint.x, e.clientY - hoverPoint.y);
+            else
+                root.classList.add('k-hardware-input');
+            hoverPoint = { x: e.clientX, y: e.clientY };
+            return;
+        }
         if (cameraPointer?.id !== e.pointerId)
             return;
-        const sensitivity = lookSensitivity();
-        lookX += (e.clientX - cameraPointer.x) * sensitivity;
-        lookY += (e.clientY - cameraPointer.y) * sensitivity;
+        turnCamera(e.clientX - cameraPointer.x, e.clientY - cameraPointer.y);
         cameraPointer.x = e.clientX;
         cameraPointer.y = e.clientY;
     }
@@ -822,6 +874,9 @@ function createUI(host, onAction) {
         refreshInput();
     }
     root.addEventListener('pointerdown', (e) => {
+        hoverPoint = null;
+        if (e.pointerType === 'touch')
+            releaseMouse();
         if (e.pointerType === 'touch' || e.pointerType === 'mouse')
             root.classList.toggle('k-hardware-input', e.pointerType === 'mouse');
         const target = e.target;
@@ -877,6 +932,14 @@ function createUI(host, onAction) {
             (e.pointerType !== 'mouse' || e.button === 0 || e.button === 2)) {
             e.preventDefault();
             look.focus({ preventScroll: true });
+            if (e.pointerType === 'mouse' && e.button === 0 && settings.mouseLook) {
+                // Ordinary pointer movement still works without permission to lock.
+                if (!document.pointerLockElement && look.requestPointerLock)
+                    look.requestPointerLock()?.catch(() => {});
+                return;
+            }
+            if (document.pointerLockElement === look)
+                return;
             look.setPointerCapture(e.pointerId);
             cameraPointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
         }

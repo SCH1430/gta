@@ -34,7 +34,7 @@ function fixturePose(f, broken, elapsed, out) {
     return out.matrix;
 }
 const axis = new T.Vector3(), fallRotation = new T.Quaternion();
-function poleMesh(lamp, near) {
+function poleMesh(lamp, near, promenade=false) {
     const b = new model_geometry_js_1.Batch();
     if (lamp) {
         b.rod([0, 0, 0], [0, 5.57, 0], .087, '#74838a');
@@ -47,6 +47,27 @@ function poleMesh(lamp, near) {
             b.rod([0, 5.07, 0], [0, 5.81, 1.05], .022, '#7b8a8c');
             b.box(0, lampHeight + .095, 2.12, .48, .026, .86, '#b8c6ca');
             b.box(0, lampHeight - .095, 2.14, .41, .043, .82, '#778588');
+            if(promenade) {
+                // Attached in pole space so the pennant follows the lamp.
+                const x=.55;
+                for(const y of [3.13,4.9]){
+                    b.rod([0,y,0],[1.04,y,0],.022,'#263b46');
+                    b.rod([0,y-.077,0],[0,y+.077,0],.102,'#bc8850');
+                }
+                b.box(x,4.02,0,.77,1.72,.034,'#235262');
+                b.box(x,4.71,0,.77,.10,.04,'#d59747');
+                for(const side of [-1,1]) {
+                    const dz=side*.024;
+                    (0,model_geometry_js_1.stencil)(b,'77',[x,4.22,dz],.077,'#ffe1a0',side);
+                    for(let row=0;row<3;row++){
+                        const y=3.4+.127*row;
+                        for(let j=0;j<10;j++){
+                            const mark=k=>[x-.37+k*.074,y+.052*Math.cos(k*.94),dz];
+                            b.rod(mark(j),mark(j+1),.014,row===2?'#ede0ba':'#79b5bc',true);
+                        }
+                    }
+                }
+            }
         }
     }
     else {
@@ -133,6 +154,7 @@ function createFixtures(scene) {
     scene.add(group);
     const count = fixtures_js_1.fixtures.length;
     const lamp = new Instances(group, 'Опоры освещения', poleMesh(true, true), model_geometry_js_1.solid, count);
+    const promenade = new Instances(group, 'Фонари Канальной',poleMesh(true,true,true),model_geometry_js_1.solid,count);
     const silLamp = new Instances(group, 'Фонари вдали', poleMesh(true, false), model_geometry_js_1.solid, count);
     const signal = new Instances(group, 'Светофорные стойки', poleMesh(false, true), model_geometry_js_1.solid, count);
     const silSignal = new Instances(group, 'Светофоры вдали', poleMesh(false, false), model_geometry_js_1.solid, count);
@@ -143,7 +165,7 @@ function createFixtures(scene) {
     pools.mesh.renderOrder = 1;
     const debris = new Instances(group, 'Осколки рассеивателей', model_geometry_js_1.box, debrisMat, count * 5);
     const sparks = new Instances(group, 'Искры контакта', model_geometry_js_1.box, sparkInk, count * 8);
-    const draws = [lamp, silLamp, signal, silSignal, shoes, lamps, lenses, pools, debris, sparks];
+    const draws = [lamp, promenade, silLamp, signal, silSignal, shoes, lamps, lenses, pools, debris, sparks];
     const pose = new T.Object3D();
     let old, oldPhase = -1, x0 = Infinity, z0 = Infinity, animateUntil = -1, last = -1, circuits = new Set();
     let cut = false;
@@ -213,7 +235,8 @@ function createFixtures(scene) {
                     return;
                 const base = (0, world_layout_js_1.groundHeight)(f.x, f.z), near = d < 42 ** 2;
                 const m = fixturePose(f, record, elapsed, pose);
-                (lampPost ? (near ? lamp : silLamp) : (near ? signal : silSignal)).push(m);
+                const post=f.promenade?promenade:near?lamp:silLamp;
+                (lampPost ? post : (near ? signal : silSignal)).push(m);
                 if (near)
                     shoes.push(local.makeScale(.40, .105, .40).setPosition(f.x, base + .048, f.z));
                 if (powered) {

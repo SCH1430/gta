@@ -4,7 +4,18 @@ const T = require('../engine/three.module.min.js');
 const { Batch, tube } = require('./model-geometry.js');
 
 const rubber = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: .91, metalness: .015, envMapIntensity: .29 });
-const alloy = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: .37, metalness: .66, envMapIntensity: .96 });
+const alloy = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: .31, metalness: .48, envMapIntensity: .96 });
+const barrel=new T.CylinderGeometry(.5,.5,1,32);
+// The hub, tyre wall and brake disc remain concentric when the visible
+// spokes split or sweep. Wheel rotation is still around local X.
+const rimDesigns={
+    coupe: {count:5, radius:.762, split:.48, sweep:-.145, finish:'#d6deda', recess:'#505a5d'},
+    sedan: {count:8, radius:.708, split:.36, sweep:.075, finish:'#dce1da', recess:'#889297'},
+    patrol:{count:5, radius:.663, split:0, sweep:0, finish:'#8d9b9f', recess:'#394448'},
+    pickup:{count:6, radius:.608, split:.39, sweep:0, finish:'#999891', recess:'#4f5554'},
+    suv:   {count:5, radius:.562, split:0, sweep:0, finish:'#aaa58e', recess:'#525d57'},
+    van:   {count:7, radius:.636, split:0, sweep:.25, finish:'#b5c6c5', recess:'#687878'}
+};
 
 function tyreProfile(kind) {
     if (kind === 'suv' || kind === 'pickup')
@@ -30,8 +41,9 @@ function sidewallStamp(batch, point, side, width, radius) {
 function buildWheel(radius, side, kind) {
     const tyre = new Batch(), rim = new Batch(), brake = new Batch(), mount = new Batch();
     const cast = kind === 'coupe' || kind === 'sedan', ladoga = kind === 'hatch';
-    const count = cast ? 5 : ladoga ? 8 : 6, slices = 32;
-    const ring = cast ? .735 : kind === 'suv' || kind === 'pickup' ? .57 : .64;
+    const design=rimDesigns[kind];
+    const count = design?.count ?? (ladoga ? 8 : 6), slices = 32;
+    const ring = design?.radius ?? .64;
     const { width, crown, shoulder, steps, rows } = tyreProfile(kind);
     const sidewall = Math.max(width, .129), bead = sidewall - .006;
     const point = (x, r, a) => [side * x, radius * r * Math.sin(a), radius * r * Math.cos(a)];
@@ -56,7 +68,7 @@ function buildWheel(radius, side, kind) {
         rim.tri(point(.165, 0, a), point(.154, .225, a), point(.154, .225, next), cast ? '#a3aca8' : '#a6ada5', [side, 0, 0]);
     }
     for (let j = 0; j < count; j++) {
-        const a = j * 2 * Math.PI / count, span = Math.PI / count, skew = cast ? span * .26 : 0;
+        const a = j * 2 * Math.PI / count, span = Math.PI / count;
         const out = [side, 0, 0], at = (x, r, offset) => point(x, r, a + span * offset);
         if (ladoga) {
             rim.quad(at(.150, .213, -1), at(.150, .213, 1), at(.131, .382, 1), at(.131, .382, -1), '#7d8988', out);
@@ -64,10 +76,23 @@ function buildWheel(radius, side, kind) {
             rim.quad(at(.131, .382, .49), at(.131, .382, 1), at(.126, .565, 1), at(.126, .565, .42), '#8a9592', out);
             rim.quad(at(.131, .382, -.49), at(.131, .382, .49), at(.113, .426, .46), at(.113, .426, -.46), '#566063', out);
             rim.quad(at(.124, .528, -.46), at(.124, .528, .46), at(.126, .565, .42), at(.126, .565, -.42), '#a2aaa2', out);
+        } else if (design) {
+            const width=design.split?.16:.43, tip=ring-.049;
+            for(const fork of (design.split ? [-1,1] : [0])) {
+                const root=fork*.154, end=fork*design.split+design.sweep;
+                const a=at(.160,.19,root-width*1.22), b=at(.160,.19,root+width*1.22);
+                const c=at(.144,tip,end+width), d=at(.144,tip,end-width);
+                const bevel=at(.166,.352,root*.85+end*.15);
+                rim.tri(a,b,bevel,design.finish,out);
+                rim.tri(b,c,bevel,design.recess,out);
+                rim.tri(c,d,bevel,design.finish,out);
+                rim.tri(d,a,bevel,design.finish,out);
+                rim.quad(d,a,at(.127,.19,root-width*1.22),at(.122,tip,end-width),design.recess);
+            }
         } else {
-            const aOuter = a + skew - span * (cast ? .26 : .56), bOuter = a + skew + span * (cast ? .26 : .56);
-            rim.quad(at(.155, .185, cast ? -.39 : -.91), at(.155, .185, cast ? .39 : .91),
-                point(.136, ring - .055, bOuter), point(.136, ring - .055, aOuter), cast ? '#c4cdca' : '#869293', out);
+            const aOuter = a - span * .56, bOuter = a + span * .56;
+            rim.quad(at(.155, .185, -.91), at(.155, .185, .91),
+                point(.136, ring - .055, bOuter), point(.136, ring - .055, aOuter), '#869293', out);
         }
     }
     if (ladoga)
@@ -75,11 +100,11 @@ function buildWheel(radius, side, kind) {
             rim.box(...point(.165, .163, (j + .5) * Math.PI / 2), .011, .023, .023, '#bbc0b0');
 
     const disc = radius * (cast ? .565 : .47), dir = [0, 0, -side * Math.PI / 2];
-    const barrel=new T.CylinderGeometry(.5,.5,1,32);
     rim.add(barrel,[side*.165,0,0],[radius*.25,.012,radius*.25],cast?'#3f4a4d':'#707b7a',dir);
     rim.add(barrel,[side*.172,0,0],[radius*.154,.008,radius*.154],'#bbc3be',dir);
-    if (!ladoga) for(let bolt=0;bolt<count;bolt++) {
-        const a=(bolt+.5)*Math.PI*2/count;
+    const bolts=cast?5:6;
+    if (!ladoga) for(let bolt=0;bolt<bolts;bolt++) {
+        const a=(bolt+.5)*Math.PI*2/bolts;
         rim.add(tube,point(.162,.171,a),[.022,.011,.022],'#293336',dir);
         rim.add(tube,point(.168,.171,a),[.013,.008,.013],'#c5c7be',dir);
     }

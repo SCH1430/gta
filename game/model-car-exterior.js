@@ -61,17 +61,17 @@ function screenTrim(kind, s, roofWidth) {
     return named(body, 'window-frit-and-demister', polymer);
 }
 
-function headlampOptics(kind, emission, side) {
+function headlampOptics(kind, emission, side, series) {
     const bounds = new T.Box3().setFromArray(emission.pos);
     const center = bounds.getCenter(new T.Vector3()), extent = bounds.getSize(new T.Vector3());
     const silver = new Batch(), glazing = new Batch();
-    const round = kind === 'suv', lensW = Math.max(.055, extent.x * .50 + .017), lensH = Math.max(.028, extent.y * .50 + .014);
+    const round = kind === 'suv'||kind==='taxi'||(kind==='hatch'&&!series), lensW = Math.max(.055, extent.x * .50 + .017), lensH = Math.max(.028, extent.y * .50 + .014);
     const slope = kind === 'coupe' ? side * extent.z / Math.max(.06, extent.x) * .77 : 0;
     const level = kind === 'coupe' ? center.z - .018 : bounds.min.z;
     const contour = round ? Array.from({ length: 14 }, (_, i) => [Math.cos(i * Math.PI / 7), Math.sin(i * Math.PI / 7)])
         : [[-.84, -1], [.83, -1], [1, -.68], [1, .62], [.84, 1], [-.81, 1], [-1, .62], [-1, -.64]];
     const profile={sedan:[-.14,.07],patrol:[-.14,.07],hatch:[.07,.13],coupe:[.36,.25],pickup:[.11,.035],van:[-.035,.04],taxi:[.15,.12],wagon:[.21,.17],utility:[0,.023],towtruck:[-.06,.065]}[kind];
-    if (profile) for(const p of contour) {
+    if (profile&&!round) for(const p of contour) {
         const across=p[0]*side;
         p[1]=p[1]*(1-profile[1]*(1-across)) + across*profile[0];
     }
@@ -240,8 +240,8 @@ function underside(kind, s) {
     return named(frame, 'undercarriage-and-protection', metal);
 }
 
-function buildCarExterior(kind, s, roofWidth, body, lights) {
-    const optics = lights.map((lamp, i) => headlampOptics(kind, lamp, i === 0 ? -1 : 1));
+function buildCarExterior(kind, s, roofWidth, body, lights, series) {
+    const optics = lights.map((lamp, i) => headlampOptics(kind, lamp, i === 0 ? -1 : 1, series));
     const { liners, suspension, snow } = wheelWells(kind, s);
     const { frame, cap } = chargingFlap(kind, s, body);
     const glass = screenTrim(kind, s, roofWidth);

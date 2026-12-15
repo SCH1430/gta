@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { createPerson, cabinAppearance } = require('../game/model-people.js');
 const { groundHeight, surfaceAt } = require('../game/world-layout.js');
 const { seatedJacketGeometry } = require('../game/human-cloth.js');
+const { civilians, streetWardrobe } = require('../game/human-kits.js');
 
 test('UV wrap seams on the coat receive matching normals under a horizontal light',()=>{
     const T=require('../engine/three.module.min.js'), light=new T.Vector3(1,.06,.20).normalize();
@@ -97,7 +98,7 @@ test('all resident builds fit through the entrance and under the tram shelter, s
     const { houseEntry } = require('../game/house-layout.js');
     const { marketShelter } = require('../game/world-railway.js');
     const flat = () => 0;
-    for (let id = 0; id < 15; id++) {
+    for (let id = 0; id < civilians.length; id++) {
         const person = createPerson('resident', id);
         const headTop = () => {
             const head = person.root.getObjectByName('anatomical-face');
@@ -204,4 +205,62 @@ test('a headlight only causes a squint while the eyes are in its beam and face t
     assert.ok(headlightGlare(walker, [beam]) > 0);
     assert.equal(headlightGlare({ ...walker, yaw: 0 }, [beam]), 0);
     assert.equal(headlightGlare(walker, [{ ...beam, left: false }]), 0);
+});
+
+test('all 30 street identities have corresponding finite faces and distinct distance models', () => {
+    const ids = new Set(), faces = new Set(), distant = new Set();
+    for (let i=0;i<civilians.length;i++) {
+        const id = streetWardrobe('ambient-walker-'+i, -1);
+        ids.add(id);
+        const model = cabinAppearance('resident', id);
+        assert.equal(model.variant, id);
+        for (const mesh of [model.head,model.far.rest]) {
+            for (const attribute of ['position','normal','color'])
+                assert.ok(mesh.geometry.attributes[attribute].array.every(Number.isFinite),id+' '+attribute);
+        }
+        faces.add(model.head.geometry);
+        distant.add(model.far.rest.geometry);
+    }
+    assert.equal(ids.size,30);
+    assert.equal(faces.size,ids.size);
+    assert.equal(distant.size,ids.size);
+    assert.equal(cabinAppearance('resident',30),cabinAppearance('resident',0));
+});
+
+test('each pedestrian has a separate articulated skeleton, pointing palm and head tilt', () => {
+    const person=createPerson('resident',29,'road'), other=createPerson('resident',29,'road');
+    const joint = name=>person.skeleton.getBoneByName(name);
+    assert.equal(person.skeleton.bones.length,16);
+    assert.equal(joint('head').parent,joint('neck'));
+    const wrist=joint('right-wrist'), palm=wrist.getObjectByName('winter-glove');
+    assert.ok(wrist.isBone && wrist.parent===joint('right-elbow'));
+    assert.notEqual(wrist,other.skeleton.getBoneByName('right-wrist'));
+    const original=palm.geometry, tilt=joint('head').quaternion.clone();
+    for(let i=0;i<12;i++) person.update(.04,0,false,{conversation:true,pointing:true,ground:()=>0});
+    assert.notEqual(palm.geometry,original);
+    assert.equal(other.skeleton.getBoneByName('right-wrist').getObjectByName('winter-glove').geometry, original);
+    assert.ok(tilt.angleTo(joint('head').quaternion)>.01);
+    person.update(.05,0,false,{carry:'thermos',ground:()=>0});
+    assert.equal(wrist.quaternion.w,1);
+    person.resetMotion();
+    person.update(.05,0,false,{ground:()=>0});
+    assert.equal(palm.geometry,original);
+});
+
+test('breakfast is carried in both hands, stowed in a seat and received by the school caretaker', () => {
+    const baker=createPerson('resident',16,'baker');
+    assert.ok(baker.root.getObjectByName('headwear-toque'));
+    for(const person of [createPerson('hero'),createPerson('resident',22,'security')]) {
+        const flask = person.root.getObjectByName('carried-thermos');
+        const bag = person.root.getObjectByName('carried-breakfast');
+        person.update(.08,0,false,{carry:'thermos'});
+        assert.ok(flask.visible && !bag.visible);
+        person.update(.08,0,false,{carry:'breakfast'});
+        assert.ok(flask.visible && bag.visible);
+        assert.ok(flask.position.x<-.10 && bag.position.x>.15);
+        person.update(.08,0,false,{carry:'breakfast',seated:1});
+        assert.ok(!flask.visible && !bag.visible);
+        person.update(.08,0);
+        assert.ok(!flask.visible && !bag.visible);
+    }
 });

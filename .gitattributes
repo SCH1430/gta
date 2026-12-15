@@ -12,3 +12,5 @@
 *.mp3 binary
 *.woff2 binary
 *.webp binary
+*.uasset binary
+*.umap binary

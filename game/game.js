@@ -52,6 +52,7 @@ const garage_service_js_1 = require("./garage-service.js");
 const garage_bay_js_1 = require("./garage-bay.js");
 const parcel_hands_js_1 = require("./parcel-hands.js");
 const parcel_view_js_1 = require("./parcel-view.js");
+const {createPickup,frontPassenger,deliveryProp,seatDelivery}=require('./career-view.js');
 const free_drive_js_1 = require("./free-drive.js");
 const player_outfit_js_1 = require("./player-outfit.js");
 const weather_js_1 = require("./weather.js");
@@ -130,6 +131,7 @@ async function start(boot, listen) {
     const development=()=>calendar.development(sim,jobs,life).stage;
     const setCalendar=()=>{
         sim.clockOffset=garage.calendarWait;
+        life.updateDeliveryTime(calendarMinutes());
         sim.season=calendar.seasonAt(life.season,calendarMinutes());
         sim.marketRestored=!!jobs.receipt(95);
         sim.shiftOutcome=jobs.receipt(94)?.outcome;
@@ -172,7 +174,7 @@ async function start(boot, listen) {
     const audio = new audio_js_1.GameAudio();
     const townNews = new radio_news_js_1.TownRadioNews();
     const ui = (0, ui_js_1.createUI)(document.querySelector('#hud'), action);
-    const pickup=require('./career-view.js').createPickup(scene);
+    const pickup=createPickup(scene),showSeatDelivery=seatDelivery(hero);
     const social=require('./street-social.js').socialScene(scene,text=>ui.notify(text));
     const districtPlay = require('./district-play.js').createDistrictPlay(scene, ui, (dt, conditions) => ({
         sim, player:sim.player, car:sim.activeCar() ?? null, dt, minutes:clockMinutes(), calendarMinutes:calendarMinutes(),
@@ -340,16 +342,18 @@ async function start(boot, listen) {
     const careerAction=require('./career-panels.js').careerPanels(ui,()=>({life,sim,fare:development()>=3?20:35,time:calendarMinutes(),jobs,garage,journal,audio,photo,follow,tracks,escape:escaped}));
     if (storage_js_1.recoveryNotice)
         ui.notify(storage_js_1.recoveryNotice);
-    let saveWarned = false;
+    let saveWarned = false, savesPending = 0;
     function persist() {
         life.reconcile(sim);
         if (!storage_js_1.canSaveGame() || desk.changing || trial)
             return;
-        void (0, storage_js_1.saveGame)(snapshot()).catch(() => {
+        const write = (0, storage_js_1.saveGame)(snapshot());
+        savesPending++;
+        void write.catch(() => {
             if (!saveWarned)
                 ui.notify('Не удалось сохранить прогресс на устройстве.');
             saveWarned = true;
-        });
+        }).finally(()=>{savesPending--;});
     }
     let audioStarted = false;
     function phoneSignal() {
@@ -975,7 +979,7 @@ async function start(boot, listen) {
         const chapter=mainSession?null:shift.nextChapter(sim,jobs);
         const next=chapter?{title:chapter.title,goal:'Откройте главу в телефоне · '+chapter.steps[0],reward:chapter.pay}:
             !mainSession&&sim.mission>=3&&!life.closed?{title:'Пять глав завершены',goal:'Подведите итоги смены в телефоне',reward:0}:campaignObjective;
-        const objective = life.active ? life.goal(sim) : stop ? { title: outer_tour_js_1.tourTitle, goal: stop.action, reward: outer_tour_js_1.tourReward } : jobs.current() ?? next, opts = actions();
+        const objective = life.active ? life.goal(sim,calendarMinutes()) : stop ? { title: outer_tour_js_1.tourTitle, goal: stop.action, reward: outer_tour_js_1.tourReward } : jobs.current() ?? next, opts = actions();
         const current = life.active&&!sim.home.inside&&!jobs.active?life.target(sim):null;
         const routeKey=current?[life.active.id,life.active.step,sim.driven,current.label].join('|'):'';
         if(routeKey!==workRoute){
@@ -1026,7 +1030,8 @@ async function start(boot, listen) {
     const localStats = { fps: 0, renderMs: 0, calls: 0, triangles: 0 };
     if (debug) {
         Object.defineProperty(window, 'konturDiagnostics', { get: () => ({
-                ...localStats, season:sim.season, work:life.active?{...life.active}:null, improvements:development(), districtPlay:districtPlay.save(), scale: graphics.scale, quality: graphics.quality, graphics: graphics.mode, release: '4.0.2', population: sim.populationStatus, garage: garage.save(), replay: { duration: recorder.duration, viewing: !!replayView?.active }, parcels: parcels.save(), freeDrive: !!mainSession, outerTour: tour.save(), zone: sim.home.zone, actions: actions(), jobs: jobs.save(), tramOnboard: sim.tramRider.onboard, interior: sim.home.inside, room: sim.home.inside ? (0, house_layout_js_1.houseRoom)(sim.player.x, sim.player.z, sim.player.y) : null,
+                saving:savesPending>0,
+                ...localStats, season:sim.season, work:life.active?{...life.active}:null, improvements:development(), districtPlay:districtPlay.save(), scale: graphics.scale, quality: graphics.quality, graphics: graphics.mode, release: '5.2.0', population: sim.populationStatus, garage: garage.save(), replay: { duration: recorder.duration, viewing: !!replayView?.active }, parcels: parcels.save(), freeDrive: !!mainSession, outerTour: tour.save(), zone: sim.home.zone, actions: actions(), jobs: jobs.save(), tramOnboard: sim.tramRider.onboard, interior: sim.home.inside, room: sim.home.inside ? (0, house_layout_js_1.houseRoom)(sim.player.x, sim.player.z, sim.player.y) : null,
                 fixtureState: world.getFixtureState(), outsidePosition: { ...sim.hero }, houseDoorOpen: sim.home.open, district: sim.district(), brokenFixtures: structuredClone(sim.brokenFixtures), darkJunctions: [...sim.darkJunctions], transition: sim.transition ? structuredClone(sim.transition) : null, handoff: sim.handoff,
                 groundY: sim.home.inside ? (0, house_layout_js_1.houseFloor)(sim.player.x, sim.player.z, sim.player.y) : (0, world_layout_js_1.groundHeight)(sim.hero.x, sim.hero.z), surface: sim.home.inside ? 'concrete' : (0, world_layout_js_1.surfaceAt)(sim.hero.x, sim.hero.z), street: world.getStreetState(), trackCount: tracks.activeCount,
                 cameraArm: follow.distance, eye: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, renderer: gl ? 'WebGL 2' : 'Canvas 2D software', width: canvas.width, height: canvas.height, position: { ...sim.player }, cameraYaw: follow.yaw,
@@ -1366,7 +1371,10 @@ async function start(boot, listen) {
             hero.update(dt, p.speed, airborne, {
                 ...sim.streetPose, snowfall: inside ? 0 : conditions.snow, wind: inside ? 0 : Math.hypot(conditions.gustX, conditions.gustZ),
                 glare: headlightGlare(p, beams), cold: !inside && conditions.temperature < 2, ice:inside?0:weather_js_1.roadIceAt(p.x,p.z,conditions), conversation: !!speaker, glance: speaker ? Math.atan2(Math.sin(listening), Math.cos(listening)) : 0,
-                ground: floor, pushDoor: sim.home.grip, coat: sim.home.coat, carry: carried ? 'block' : parcels.held ? 'crate' : jobs.carryNightTape || sim.mission === 2 && sim.stage > 0 ? 'tape' : undefined, wetness: inside ? 0 : conditions.wet, vault: p.vault, vaultHand: p.vaultHand, squeeze: p.squeeze, duck: p.duck,
+                ground: floor, pushDoor: sim.home.grip, coat: sim.home.coat,
+                carry: carried ? 'block' : parcels.held ? 'crate' : jobs.carryNightTape || sim.mission === 2 && sim.stage > 0 ? 'tape'
+                    : transfer || exchange || sim.home.grip || p.vault!=null ? undefined : deliveryProp(life.active),
+                wetness: inside ? 0 : conditions.wet, vault: p.vault, vaultHand: p.vaultHand, squeeze: p.squeeze, duck: p.duck,
                 hasBlock: carried, handoff: sim.handoff, handoffRole: exchange, handTarget: sim.handoffPoint ?? undefined,
                 ...boarding.actorPose(transitionCar, transfer, floor),
                 neighbourhood: !transfer && !exchange && !car ? sim.neighbourhoodPose : undefined
@@ -1419,13 +1427,14 @@ async function start(boot, listen) {
                 record.poseAt = sim.elapsed;
                 const door = transferring ? transfer : undefined, pursuitDoor = sim.patrolDoorFor(c.id);
                 model.update(Math.min(.14, poseDt), c.speed, c.steer, c.lights, c.braking, 1 - c.health / 100, {
-                    doorSide: door?.side ?? pursuitDoor?.side, doorOpen: door?.doorOpen ?? pursuitDoor?.open, occupied: occupied && !door, passenger:life.active?.vehicle===c.id && life.passengers>0, hasBlock: carried && occupied,
+                    doorSide: door?.side ?? pursuitDoor?.side, doorOpen: door?.doorOpen ?? pursuitDoor?.open, occupied: occupied && !door, passenger:life.active?.vehicle===c.id && frontPassenger(life.active), hasBlock: carried && occupied,
                     cameraDistance: camera.position.distanceTo(model.root.position), cameraPosition:camera.position, snowfall: conditions.snow, wetness: conditions.wet, daylight: conditions.daylight,
                     npcDriver: !door && c.id !== sim.driven && (c.auto || c.police && Math.abs(c.speed) > .2),
                     scrapes: c.scrapes, systems: c.systems, impactLean: sim.impactLean(c), coat: sim.home.coat, patrolActive: patrolLight(c), patrolClock: sim.elapsed, indicator: trafficLight(c),
                     cockpit: sim.motorPool.cockpit && c.id === sim.driven, groundHeight: (x, z) => c.carriedBy ? c.y : sim.motorPool.road(x, z, sim)
                 });
             }
+        showSeatDelivery(life.active,car,car&&cars.get(car.id)?.model);
         if (car)
             outfit(cars.get(car.id)?.model.root.getObjectByName('seated-player'), garage.outfit);
         showCrates(parcels.ground, focus.x, focus.z, outside);

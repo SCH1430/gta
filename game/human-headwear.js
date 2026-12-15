@@ -19,14 +19,23 @@ const hats = {
     10: { cut: 'shell', main: '#546a70', trim: '#3c474a', badge: '#c59b52' },
     12: { cut: 'rail', main: '#576368', trim: '#3d4c4e', badge: '#c47953' },
     13: { cut: 'flat', main: '#78635c', trim: '#594944', badge: '#b79b83' },
-    14: { cut: 'earband', main: '#647765', trim: '#415553', badge: '#a9a679' }
+    14: { cut: 'earband', main: '#647765', trim: '#415553', badge: '#a9a679' },
+    16: { cut:'knit', slim:true, main:'#43534b', trim:'#38453e', badge:'#dad9bc' },
+    19: { cut:'flat', main:'#875747', trim:'#683c34', badge:'#c49452' },
+    20: { cut:'earband', main:'#303945', trim:'#1d2d3b', badge:'#985137' },
+    22: { cut:'rail', main:'#475262', trim:'#292e3b', badge:'#d9b769' },
+    23: { cut:'knit', main:'#e1b448', trim:'#c6893b', badge:'#f6e0b4', pom:true },
+    25: { cut:'rail', main:'#516d92', trim:'#243854', badge:'#f6cf86' },
+    27: { cut:'earband', main:'#cf775a', trim:'#ae4630', badge:'#e2b995' },
+    28: { cut:'flat', main:'#635349', trim:'#56423b', badge:'#cbb087' }
 };
 const serviceCap = { cut: 'flat', main: '#58656f', trim: '#35454f', badge: '#c0a787' };
-const messengerCap = { cut: 'knit', main: '#d06b2a', trim: '#833e25', badge: '#ffd487', pom:true };
+const messengerCap = { cut: 'knit', main: '#d06b2a', trim: '#833e25', badge: '#ffd487', slim:true };
 const marketCap = { cut:'knit',main:'#d2b18d',trim:'#9c4956',badge:'#f3ce92',pom:true };
 const workshopBand = { cut:'earband',main:'#843b2a',trim:'#ba603f',badge:'#ffcd8a' };
 const sportCap = { cut:'knit', slim:true, main:'#445969', trim:'#394b63', badge:'#afbfbb' };
-const uniformHats = { electric: hats[5], freight: hats[10], guard: serviceCap, station: hats[0], post: hats[4], sport: sportCap };
+const cookCap = { cut:'toque', main:'#fff5e0', trim:'#e7dac1', badge:'#bc7341' };
+const uniformHats = { electric: hats[5], freight: hats[10], guard: serviceCap, station: hats[0], post: hats[4], sport: sportCap, baker:cookCap };
 function wearableHeadwear(role, variant, kit) {
     if (uniformHats[kit]) return uniformHats[kit];
     return role==='vendor'?marketCap:role==='mechanic'?workshopBand:role === 'dispatcher' ? serviceCap : role === 'courier' ? messengerCap : role === 'resident' ? hats[variant - 1] : undefined;
@@ -192,7 +201,28 @@ function headwearGeometry(role, id, variant, detail = true, kit) {
     if (!hat)
         return;
     const surface = new human_head_shapes_js_1.Surface();
-    if (hat.cut === 'earband') {
+    if (hat.cut === 'toque') {
+        // A narrow cotton band supports a softly gathered white crown.
+        const n=detail?56:20;
+        const rows=[
+            [.191,.092,.109,0,hat.trim],[.198,.095,.111,0,hat.main],
+            [.225,.097,.112,0,hat.main],[.232,.094,.109,0,hat.trim],
+            [.242,.111,.125,.6,hat.main],[.268,.122,.133,1,hat.main],
+            [.296,.117,.128,1,hat.main],[.318,.087,.099,.73,hat.main],
+            [.326,.045,.054,.4,hat.main],[.323,0,0,0,hat.trim]
+        ];
+        const color = new T.Color();
+        for (const [j,[y,w,d,pleat,tone]] of rows.entries()) {
+            for (let i=0;i<=n;i++) {
+                const a=2*Math.PI*i/n;
+                const fold=pleat*Math.cos(14*a+.27*j);
+                const k=surface.vertex((w+.005*fold)*Math.sin(a),y+.007*Math.cos(a)+.002*fold,
+                    .01-(d+.005*fold)*Math.cos(a),i/n*7,j*.28,color.set(tone).multiplyScalar(.94+.061*fold));
+                if (i&&j) surface.quad(k-n-2,k-1,k,k-n-1);
+            }
+        }
+    }
+    else if (hat.cut === 'earband') {
         addEarBand(surface, hat, id, variant, detail);
     }
     else {
@@ -207,7 +237,7 @@ function headwearGeometry(role, id, variant, detail = true, kit) {
 }
 const lensMaterial = new T.MeshPhongMaterial({ color: '#9ebec0', transparent: true, opacity: .18,
     depthWrite: false, side: T.DoubleSide, shininess: 98, specular: '#c0d3cb' });
-const glassesByVariant = { 2: 'wire', 5: 'oval', 9: 'heavy', 12: 'wire', 14: 'oval' };
+const glassesByVariant = { 2:'wire', 5:'oval', 9:'heavy', 12:'wire', 14:'oval', 16:'oval', 20:'wire', 23:'heavy', 25:'wire', 28:'heavy', 29:'oval' };
 const glassesDesigns = {
     heavy: { width: .022, height: .0115, radius: .00155, angle: .52, top: '#55483c', side: '#757b76' },
     wire: { width: .020, height: .0105, radius: .00084, angle: .88, top: '#a19b84', side: '#777c72' },
@@ -270,7 +300,7 @@ function spectacles(id, variant, design, name) {
     return frames;
 }
 function workAccessories(role, id, variant, indoor, kit) {
-    const hat = !indoor && wearableHeadwear(role, variant, kit);
+    const hat = (!indoor || kit==='baker') && wearableHeadwear(role, variant, kit);
     const residentGlasses = role === 'resident' ? glassesByVariant[variant] : undefined;
     if (hat) {
         const geometry = headwearGeometry(role, id, variant, true, kit);
